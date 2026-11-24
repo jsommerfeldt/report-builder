@@ -35,9 +35,8 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
   const minHeight=Math.min(popupMinHeight,maxHeight);
   const preferred=custom??initial;
   const compactFilters=compact && panel==='filters';
-  const paneSize=compact?initial:preferred;
-  const width=compactFilters?Math.min(312,maxWidth):clamp(paneSize.width,minWidth,maxWidth);
-  const height=clamp(compactFilters?Math.min(460,initial.height):paneSize.height,minHeight,maxHeight);
+  const width=compactFilters?Math.min(312,maxWidth):clamp(preferred.width,minWidth,maxWidth);
+  const height=clamp(compactFilters?Math.min(460,initial.height):preferred.height,minHeight,maxHeight);
   const x=clamp(preferred.x,bounds.left,bounds.right-width);
   const y=clamp(preferred.y,popupGap,bounds.bottom-height);
   const rect={x,y,width,height};
@@ -101,7 +100,7 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
         title={'Close '+title} onClick={onClose}><Icon name="close" size={16}/></button>
     </div>
     <div className="query-scroll">{children}</div>
-    {!compact && (Object.keys(resizeEdges) as Array<keyof typeof resizeEdges>).map(edge=><button key={edge}
+    {!compactFilters && (Object.keys(resizeEdges) as Array<keyof typeof resizeEdges>).map(edge=><button key={edge}
       type="button" className="query-resize-handle" data-edge={edge}
       aria-label={'Resize '+title+' from '+edge.replace('-',' ')} title={'Resize '+title+' using drag or arrow keys'}
       onPointerDown={e=>startGesture(edge,e)} onPointerMove={trackGesture} onLostPointerCapture={stopGesture}
