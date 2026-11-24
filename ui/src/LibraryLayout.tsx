@@ -6,7 +6,7 @@ import {Destination} from './useFieldDrag';
 
 const objectMinWidth=240;
 const popups={
-  fields:{id:'columns-pane',title:'Columns',icon:'grid',width:472,minWidth:456,help:columnsHelp},
+  fields:{id:'columns-pane',title:'Columns',icon:'grid',width:504,minWidth:456,help:columnsHelp},
   filters:{id:'filters-pane',title:'Filters',icon:'filter',width:400,minWidth:336,help:filtersHelp},
 } as const;
 const destinations=['fields','filters'] as const;
@@ -18,7 +18,9 @@ function popupDefaults(workspace:Workspace,bounds:PopupBounds,objectsWidth:numbe
   const gap=12;
   const rightInset=compact?0:20;
   const rightEdge=right-rightInset;
-  const height=Math.min(Math.round(workspace.previewHeight*.65),Math.max(0,bottom-popupGap));
+  const maxHeight=Math.max(0,bottom-popupGap);
+  const columnsHeight=Math.min(Math.round(workspace.previewHeight*.8),maxHeight);
+  const filtersHeight=Math.min(Math.round(workspace.previewHeight*.65),maxHeight);
   const previewTop=compact?workspace.objectsHeight:0;
   const top=previewTop+52;
   const roomForPair=!compact && rightEdge-workspace.railWidth-objectsWidth>=popups.fields.width+gap+popups.filters.width;
@@ -27,19 +29,19 @@ function popupDefaults(workspace:Workspace,bounds:PopupBounds,objectsWidth:numbe
     const width=Math.min(popups[key].width,Math.max(0,right-left));
     return {x:Math.max(left,rightEdge-width),y,width,height:h};
   };
-  const fields=panel('fields',defaultY,height);
-  const filters=panel('filters',defaultY,height);
+  const fields=panel('fields',defaultY,columnsHeight);
+  const filters=panel('filters',defaultY,filtersHeight);
   if(roomForPair)return {fields:{...fields,x:filters.x-gap-fields.width},filters};
   if(!bothOpen)return {fields,filters};
 
-  const stackedHeight=Math.min(height,bottom-top)-gap;
+  const stackedHeight=Math.min(columnsHeight,bottom-top)-gap;
   if(stackedHeight>=2*popupMinHeight){
     const fieldsHeight=clamp(stackedHeight*.47,popupMinHeight,stackedHeight-popupMinHeight);
     return {fields:panel('fields',top,fieldsHeight),filters:panel('filters',top+fieldsHeight+gap,stackedHeight-fieldsHeight)};
   }
   // In a short viewport, stagger the title bars so either window can be brought forward.
   const offset=46;
-  const cascadeHeight=Math.min(height,Math.max(popupMinHeight,bottom-top-offset));
+  const cascadeHeight=Math.min(filtersHeight,Math.max(popupMinHeight,bottom-top-offset));
   const cascadeTop=Math.max(popupGap,Math.min(top,bottom-cascadeHeight-offset));
   return {fields:panel('fields',cascadeTop,cascadeHeight),filters:panel('filters',cascadeTop+offset,cascadeHeight)};
 }

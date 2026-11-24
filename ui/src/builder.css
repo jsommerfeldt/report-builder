@@ -267,6 +267,7 @@ button.field-row { width: 100%; text-align: left; }
 .query-controls[data-compact=true] .filter-move { grid-template-columns: 13px 20px; gap: 5px; }
 .query-controls[data-compact=true] .filter-move .column-ordinal { display: grid; width: 100%; color: var(--accent-hover); }
 .query-controls[data-compact=true] .filter-content { grid-template-columns: minmax(0, 1fr) 24px; align-items: center; }
+.query-controls[data-compact=true] .filter-name { font-weight: 400; }
 .query-controls[data-compact=true] .filter-condition { display: grid; place-items: center; height: 24px; }
 .query-controls[data-compact=true] .filter-condition > span { display: none; }
 .query-controls[data-compact=true] .filter-condition > svg { display: block; }
