@@ -4,8 +4,6 @@ import {FieldOptions} from './FieldOptions';
 import {Icon} from './Icon';
 import {EditableColumnName} from './EditableColumnName';
 import {ValuePicker} from './ValuePicker';
-import {CardDisclosure,QueryCard} from './QueryCard';
-import {filtersHelp} from './QueryHelp';
 import {DropField,useFieldDrag} from './useFieldDrag';
 
 const labels:Record<FilterOp,string> = {
@@ -48,41 +46,27 @@ function changeCondition(rule:ReportFilter,op:FilterOp):ReportFilter {
 export type FilterEditor = {index:number;rule:ReportFilter;moveField?:string;overlapField?:string}|null;
 interface Props { fields:Field[]; entities:Catalog['entities']; rules:ReportFilter[]; lookup:ReportClient['values']; onChange(rules:ReportFilter[]):void;
   columnNames?:ColumnNames; rename(field:Field,name:string):void;
-  drop:DropField; onInteraction(field:string|null):void; onPreviewHover(active:boolean):void; outputFields:string[]; incomingColumn?:string;
-  editor:FilterEditor;setEditor(value:FilterEditor):void;onAdd:React.MouseEventHandler<HTMLButtonElement>;showDropTarget:boolean;disclosure:CardDisclosure }
-export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEditor,onAdd,showDropTarget,disclosure,columnNames,rename,
-  drop,onInteraction,onPreviewHover,outputFields,incomingColumn}:Props) {
+  drop:DropField; onInteraction(field:string|null):void; onPreviewHover(active:boolean):void; outputFields:string[];
+  editor:FilterEditor;setEditor(value:FilterEditor):void;onAdd:React.MouseEventHandler<HTMLButtonElement>;showDropTarget:boolean;open:boolean }
+export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEditor,onAdd,showDropTarget,open,columnNames,rename,
+  drop,onInteraction,onPreviewHover,outputFields}:Props) {
   const editing = editor && fields.find(f=>f.id===editor.rule.field);
   const {begin,moved}=useFieldDrag(drop,'filters',onInteraction,onPreviewHover);
   const blocked=(field:Field)=>outputFields.includes(field.id) && editor?.overlapField!==field.id &&
     !rules.some(rule=>rule.field===field.id);
-  const canReceive=!editor && (rules.length<32 || rules.some(rule=>rule.field===incomingColumn));
   const addButton=useRef<HTMLButtonElement>(null);
   const formRef=useRef<HTMLFormElement>(null);
   const editorIndex=editor?.index;
   const editorField=editor?.rule.field;
   const editorCondition=editor?.rule.op;
   useLayoutEffect(()=>{
-    if(disclosure.expanded && editorIndex!==undefined){
+    if(open && editorIndex!==undefined){
       formRef.current?.querySelector<HTMLSelectElement>('select:not(:disabled)')?.focus({preventScroll:true});
     }
-  },[disclosure.expanded,editorIndex]);
+  },[open,editorIndex]);
   useLayoutEffect(()=>{
-    if(!disclosure.expanded || editorIndex===undefined)return;
-    const card=formRef.current?.closest<HTMLElement>('.query-card');
-    const query=card?.closest<HTMLElement>('.query-scroll');
-    if(!card || !query)return;
-    if(getComputedStyle(query).overflowY==='visible'){
-      card.scrollIntoView({block:'nearest'});
-      return;
-    }
-    const viewport=query.getBoundingClientRect();
-    const bounds=card.getBoundingClientRect();
-    const padding=parseFloat(getComputedStyle(query).paddingTop);
-    if(bounds.top<viewport.top || bounds.bottom>viewport.bottom){
-      query.scrollTop+=bounds.top-viewport.top-padding;
-    }
-  },[disclosure.expanded,editorIndex,editorField,editorCondition]);
+    if(open && editorIndex!==undefined)formRef.current?.closest('.query-scroll')?.scrollTo({top:0});
+  },[open,editorIndex,editorField,editorCondition]);
   const value=editor?.rule.value;
   const relative=value!==undefined && isPeriod(value)?value:null;
   const selected=selectedValues(value);
@@ -102,11 +86,9 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
     next[editor.index] = {...editor.rule,value:editor.rule.op==='blank'?'':typeof value==='string'?value.trim():value};
     onChange(next);closeEditor();
   }
-  return <QueryCard title="Filters" icon="filter" className="filters" dropZone={canReceive?'filters':undefined}
-    showDropTarget={showDropTarget} disclosure={disclosure} help={filtersHelp}
-    status={editor && !disclosure.expanded && !showDropTarget?'Filter draft':undefined}>
+  return <>
     {editor ? <form id="filter-editor" ref={formRef} className="filter-editor" onSubmit={commit}>
-      <h5>{editor.index<rules.length?'Edit Filter':'New Filter'}</h5>
+      <h4>{editor.index<rules.length?'Edit Filter':'New Filter'}</h4>
       {editor.moveField && <p className="hint">Apply the filter to finish the move. Cancel to restore the column.</p>}
       <div className="filter-editor-selects">
         <div className="filter-control"><label htmlFor="filter-field">Field</label>
@@ -184,5 +166,5 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
         <Icon name="plus" size={14}/>Add filter{showDropTarget && <span className="hint" aria-hidden="true">Drop a field here</span>}
       </button>
     </div>}
-  </QueryCard>;
+  </>;
 }

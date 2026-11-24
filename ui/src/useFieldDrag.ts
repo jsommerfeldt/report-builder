@@ -41,22 +41,22 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
     function paint(x:number,y:number) {
       const target=document.elementFromPoint(x,y)?.closest<HTMLElement>('[data-library-zone]')??null;
       const hit=dragSource==='filters' && target?.dataset.libraryZone==='filters'?null:target;
-      // An open Query must stay available as a field crosses the gap from Objects.
-      const query=dragSource==='objects' && hit?.dataset.libraryZone==='preview'
-        ? document.querySelector('#query-pane:not([hidden])')?.getBoundingClientRect()
-        : undefined;
-      const approachingQuery=query && x<=query.right && y<=query.bottom && (x<query.left || y<query.top);
-      const nextPreviewHover=hit?.dataset.libraryZone==='preview' && !approachingQuery;
+      // Leave windows available when crossing Preview on the way from Objects to an open target.
+      const overPreview=dragSource==='objects' && hit?.dataset.libraryZone==='preview';
+      const approachingPopup=overPreview && Array.from(document.querySelectorAll('[data-builder-popup]:not([hidden])')).some(popup=>{
+        const rect=popup.getBoundingClientRect();
+        return x<=rect.right && y<=rect.bottom && (x<rect.left || y<rect.top);
+      });
+      const nextPreviewHover=overPreview && !approachingPopup;
       if(nextPreviewHover!==previewHover){
         previewHover=nextPreviewHover;
         onPreviewHover(previewHover);
       }
       if(hit!==zone){
         leave(false);zone=hit;
-        if(zone?.dataset.libraryZone==='fields'){
-          const list=zone.querySelector<HTMLElement>('.field-stack')!;
-          motion=new ReorderMotion(list,'y',Array.from(list.querySelectorAll('[data-column]')),id,grip);
-        }else zone?.classList.add('library-drop-hover');
+        const list=zone?.dataset.libraryZone==='fields'?zone.querySelector<HTMLElement>('.field-stack'):null;
+        if(list)motion=new ReorderMotion(list,'y',Array.from(list.querySelectorAll('[data-column]')),id,grip);
+        else zone?.classList.add('library-drop-hover');
       }
       motion?.update(x,y);
       if(zone?.dataset.libraryZone==='preview'){
@@ -110,10 +110,13 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
     function escape(e:KeyboardEvent) {if(e.key==='Escape')cancel();}
     function finish(p:PointerEvent) {
       if(p.pointerId!==pointer)return;
-      track(p);const name=zone?.dataset.libraryZone,slot=motion?.destination(),position=previewSlot;cleanup(false);
+      track(p);
+      const name=zone?.dataset.libraryZone,slot=motion?.destination(),position=previewSlot;
+      const dropIntoColumns=name==='fields' && (!motion || slot || dragSource==='filters');
+      cleanup(false);
       try {
         if(name==='filters')drop(id,'filters',dragSource,undefined,undefined,p.ctrlKey && dragSource==='fields');
-        if(name==='fields' && (slot || dragSource==='filters'))drop(id,'fields',dragSource,slot?.anchor,slot?.after,p.ctrlKey && dragSource==='filters');
+        if(dropIntoColumns)drop(id,'fields',dragSource,slot?.anchor,slot?.after,p.ctrlKey && dragSource==='filters');
         if(name==='preview')drop(id,'preview',dragSource,position?.anchor,position?.after);
       } finally {
         onInteraction(null);

@@ -85,15 +85,18 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
   const [objectPick,setObjectPick]=useState<{destination:Destination;trigger:HTMLButtonElement}|null>(null);
   const objectSearch=useRef<HTMLInputElement>(null);
   const [objectsCollapsed,setObjectsCollapsed]=useState(false);
-  const [queryOpen,setQueryOpen]=useState(false);
-  const queryToggle=useRef<HTMLButtonElement>(null);
-  const queryClose=useRef<HTMLButtonElement>(null);
+  const [openPanels,setOpenPanels]=useState<Destination[]>([]);
+  const panelButtons=useRef<Partial<Record<Destination,HTMLButtonElement|null>>>({});
   const previewPane=useRef<HTMLElement>(null);
-  const [expandedCards,setExpandedCards]=useState<Partial<Record<Destination,boolean>>>(()=>newReport?{fields:true}:{});
   const [pickedField,setPickedField]=useState<{source:DragSource;id:string}|null>(null);
-  const [queryHint,setQueryHint]=useState('');
+  const [popupHint,setPopupHint]=useState<{panel:Destination;message:string}|null>(null);
   const [previewDropActive,setPreviewDropActive]=useState(false);
-  const queryVisible=queryOpen && !previewDropActive;
+  const fieldsOpen=openPanels.includes('fields');
+  const filtersOpen=openPanels.includes('filters');
+  const fieldsTarget=!!pickedField && pickedField.source!=='fields';
+  const filtersTarget=!!pickedField && pickedField.source!=='filters';
+  const filtersAcceptDrop=!filterEditor && ((definition.filters?.length??0)<32 ||
+    (pickedField?.source==='fields' && !!definition.filters?.some(rule=>rule.field===pickedField.id)));
   const [notice,setNotice] = useState('');
   const generation = useRef(0);
   const byId = useMemo(() => Object.fromEntries(catalog.fields.map(f => [f.id, f])) as Record<string,Field>, [catalog]);
@@ -187,32 +190,27 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     });
     setNotice('');setError('');
   }
-  function cardDisclosure(card:Destination) {
-    return {
-      expanded:expandedCards[card]??false,
-      setExpanded:(value:boolean)=>setExpandedCards(prev=>({...prev,[card]:value})),
-    };
+  function activatePanel(panel:Destination) {
+    setOpenPanels(prev=>prev[prev.length-1]===panel?prev:[...prev.filter(item=>item!==panel),panel]);
   }
-  function revealDestination(card:Destination) {
-    setQueryOpen(true);
-    setQueryHint('');
-    cardDisclosure(card).setExpanded(true);
+  function revealDestination(panel:Destination) {
+    activatePanel(panel);
+    setPopupHint(null);
   }
-  function toggleQuery() {
-    if(queryOpen){closeQuery();return;}
-    setQueryOpen(true);
-    requestAnimationFrame(()=>queryClose.current?.focus({preventScroll:true}));
+  function togglePanel(panel:Destination) {
+    if(openPanels.includes(panel))closePanel(panel);
+    else activatePanel(panel);
   }
-  function closeQuery() {
-    setObjectPick(null);
-    if(pendingMove)setFilterEditor(null);
-    setQueryHint('');
-    setQueryOpen(false);
-    requestAnimationFrame(()=>queryToggle.current?.focus({preventScroll:true}));
+  function closePanel(panel:Destination) {
+    setObjectPick(prev=>prev?.destination===panel?null:prev);
+    if(panel==='filters' && pendingMove)setFilterEditor(null);
+    setPopupHint(prev=>prev?.panel===panel?null:prev);
+    setOpenPanels(prev=>prev.filter(item=>item!==panel));
+    requestAnimationFrame(()=>panelButtons.current[panel]?.focus({preventScroll:true}));
   }
   function pickObject(destination:Destination,trigger:HTMLButtonElement) {
     setObjectsCollapsed(false);
-    setQueryHint('');
+    setPopupHint(null);
     setObjectPick({destination,trigger});
   }
   function cancelObjectPick(returnFocus:boolean) {
@@ -221,9 +219,9 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     if(returnFocus)objectPick.trigger.focus({preventScroll:true});
     return true;
   }
-  function explainQueryAction(hint:string) {
-    setQueryHint(hint);
-    setQueryOpen(true);
+  function explainQueryAction(panel:Destination,message:string) {
+    setPopupHint({panel,message});
+    activatePanel(panel);
   }
   function startFilter(id:string,source:DragSource,copy:boolean) {
     const count=definition.filters?.length??0;
@@ -234,7 +232,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
       if(moving)changeFields(definition.fields.filter(key=>key!==id));
     }else{
       if(count>=32){
-        explainQueryAction('Remove a filter before adding another.');
+        explainQueryAction('filters','Remove a filter before adding another.');
         return;
       }
       setFilterEditor({index:count,rule:newFilterRule(field),moveField:moving?id:undefined,
@@ -266,10 +264,10 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     const inFilters=definition.filters?.some(rule=>rule.field===id);
     if((objectPick?.destination==='filters' && inColumns && !inFilters) ||
       (objectPick?.destination!=='filters' && !inColumns && inFilters)){
-      explainQueryAction('Drag this field from Objects, or hold Ctrl while dragging it between Columns and Filters, to use it in both sections.');
+      explainQueryAction(objectPick?.destination??'fields','Drag this field onto the sidebar button, or hold Ctrl while dragging it between Columns and Filters, to use it in both.');
       return;
     }
-    setQueryHint('');
+    setPopupHint(null);
     if(objectPick)dropField(id,objectPick.destination,'objects');
     else toggle(id);
   }
@@ -292,8 +290,8 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     if (!discardOK()) return;
     setWorking(true); setModalError('');
     try { const r=await client.open(id);
-      setEditorSession(n=>n+1);setFilterEditor(null);setObjectPick(null);setPickedField(null);setPreviewDropActive(false);setQueryHint('');
-      setQueryOpen(false);setExpandedCards({});
+      setEditorSession(n=>n+1);setFilterEditor(null);setObjectPick(null);setPickedField(null);setPreviewDropActive(false);setPopupHint(null);
+      setOpenPanels([]);
       setSaved(r); setTitle(r.name); setBaseTitle(r.name); setRenaming(false); setDefinition(r.definition); setBaseline(definitionKey(r.definition));
       setResult(null); setDialog(null); setNotice('Dataset opened'); void run(r.definition);
     } catch(e) {setModalError(message(e));} finally {setWorking(false);}
@@ -338,40 +336,43 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     </header>
     </div>
     <main className="editor-content" onKeyDown={e=>{
-      if(queryOpen && !pickedField && e.key==='Escape' && !e.defaultPrevented && !(e.target as HTMLElement).closest('dialog[open]')){
+      const target=e.target as HTMLElement;
+      if(openPanels.length && !pickedField && e.key==='Escape' && !e.defaultPrevented && !target.closest('dialog[open]')){
         e.preventDefault();
-        closeQuery();
+        const panel=target.closest<HTMLElement>('[data-builder-popup]')?.dataset.builderPopup as Destination|undefined;
+        closePanel(panel??openPanels[openPanels.length-1]);
       }
     }}>
-      <LibraryLayout newReport={newReport} editorSession={editorSession} queryVisible={queryVisible} toggleQuery={toggleQuery} closeQuery={closeQuery}
+      <LibraryLayout newReport={newReport} editorSession={editorSession} openPanels={openPanels}
+        togglePanel={togglePanel} closePanel={closePanel} activatePanel={activatePanel} panelButtons={panelButtons}
         previewPane={previewPane}
         objectsCollapsed={objectsCollapsed} toggleObjects={()=>{
           if(!objectsCollapsed)setObjectPick(null);
           setObjectsCollapsed(!objectsCollapsed);
         }}
-        queryToggle={queryToggle} queryClose={queryClose}
         library={<FieldLibrary key={editorSession} catalog={catalog} fields={selectedFields} selectField={selectObjectField}
           searchRef={objectSearch} pickingFilter={objectPick?.destination==='filters'} cancelPick={cancelObjectPick}
-          drop={dropField} onInteraction={id=>trackField('objects',id)} onPreviewHover={setPreviewDropActive}/>}>
-        <div className="query-body" id="query-contents">
-          <div className="query-scroll">
-            {queryHint && <p className="query-drag-hint" role="status">{queryHint}</p>}
-            <FieldsPanel key={'fields-'+editorSession} fields={columns} outputIds={outputIds} disclosure={cardDisclosure('fields')}
+          drop={dropField} onInteraction={id=>trackField('objects',id)} onPreviewHover={setPreviewDropActive}/>}
+        panels={{
+          fields:{visible:fieldsOpen && !previewDropActive,highlight:fieldsTarget,acceptsDrop:true,content:<>
+            {popupHint?.panel==='fields' && <p className="query-drag-hint" role="status">{popupHint.message}</p>}
+            <FieldsPanel fields={columns} outputIds={outputIds}
               entities={catalog.entities} columnNames={definition.columnNames} rename={renameColumn}
               onAdd={e=>pickObject('fields',e.currentTarget)}
               order={definition.order??[]} drop={dropField} onInteraction={id=>trackField('fields',id)} onPreviewHover={setPreviewDropActive}
-              remove={toggle} sort={changeSort} showDropTarget={pickedField?.source==='objects' || pickedField?.source==='filters'}
+              remove={toggle} sort={changeSort} showDropTarget={fieldsTarget}
               groupBy={groupBy} summary={grouped} canSummarize={summaryIds.length>0} onSummaryChange={setSummary}
               aggregations={definition.aggregations} onAggregationChange={changeAggregation}/>
-            <FiltersPanel key={editorSession} fields={catalog.fields} entities={catalog.entities} lookup={lookup} rules={definition.filters??[]}
-              columnNames={definition.columnNames} rename={renameColumn} disclosure={cardDisclosure('filters')}
+          </>},
+          filters:{visible:filtersOpen && !previewDropActive,highlight:filtersTarget,acceptsDrop:filtersAcceptDrop,content:<>
+            {popupHint?.panel==='filters' && <p className="query-drag-hint" role="status">{popupHint.message}</p>}
+            <FiltersPanel fields={catalog.fields} entities={catalog.entities} lookup={lookup} rules={definition.filters??[]}
+              columnNames={definition.columnNames} rename={renameColumn} open={filtersOpen}
               editor={filterEditor} setEditor={setFilterEditor} drop={dropField} onInteraction={id=>trackField('filters',id)} onPreviewHover={setPreviewDropActive}
-              outputFields={definition.fields} incomingColumn={pickedField?.source==='fields'?pickedField.id:undefined}
-              showDropTarget={pickedField?.source==='objects' || pickedField?.source==='fields'}
+              outputFields={definition.fields} showDropTarget={filtersTarget && filtersAcceptDrop}
               onAdd={e=>pickObject('filters',e.currentTarget)} onChange={changeFilters}/>
-          </div>
-        </div>
-      </LibraryLayout>
+          </>},
+        }}/>
       <PreviewPane paneRef={previewPane} data={displayData} outputIds={outputIds} byId={byId} error={error}
         entities={catalog.entities} columnNames={definition.columnNames} move={moveOutputColumn}
         rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}

@@ -31,7 +31,7 @@ export const filtersHelp={
         <li>Each enabled filter must match. Use the switch on a filter to pause it.</li>
         <li><strong>Is not</strong> excludes selected values. <strong>Does not contain</strong> excludes text containing what you enter. Both skip blanks.</li>
         <li>Use <strong>Match case</strong> for capitalization and <strong>relative to now</strong> for a date range that updates each time you run the dataset.</li>
-        <li>Hold <strong>Ctrl</strong> while dragging between <strong>Columns</strong> and <strong>Filters</strong> to keep the field in both.</li>
+        <li>Drop a field onto a window or its sidebar button. Hold <strong>Ctrl</strong> when dragging between <strong>Columns</strong> and <strong>Filters</strong> to keep the field in both.</li>
       </ul>
     </details>
   </div>,

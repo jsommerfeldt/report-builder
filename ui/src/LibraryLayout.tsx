@@ -1,35 +1,59 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect,useRef,useState} from 'react';
 import {Icon} from './Icon';
+import {columnsHelp,filtersHelp} from './QueryHelp';
+import {clamp,PopupRect,popupGap,popupMinHeight,QueryPopup} from './QueryPopup';
+import {Destination} from './useFieldDrag';
 
-const editorPanes={
-  objects:{id:'objects-pane',label:'Objects',initial:248,min:240},
-  query:{id:'query-pane',label:'Query',initial:472,min:456},
+const objectMinWidth=240;
+const popups={
+  fields:{id:'columns-pane',title:'Columns',icon:'grid',width:472,minWidth:456,help:columnsHelp},
+  filters:{id:'filters-pane',title:'Filters',icon:'filter',width:400,minWidth:336,help:filtersHelp},
 } as const;
-type EditorPane=keyof typeof editorPanes;
-function stored(key:string) { try { return localStorage.getItem('report-builder.library.'+key); } catch {return null;} }
-function remember(key:string,value:string) { try { localStorage.setItem('report-builder.library.'+key,value); } catch { /* Private browsing can disable storage. */ } }
-const layoutPrefix=(newReport:boolean)=>newReport?'new-report-':'';
-const edgeGap=8;
-const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,Math.round(value)));
-const resizeEdges={
-  'top-left':[-1,-1],top:[0,-1],'top-right':[1,-1],right:[1,0],
-  'bottom-right':[1,1],bottom:[0,1],'bottom-left':[-1,1],left:[-1,0],
-} as const;
-type ResizeEdge=keyof typeof resizeEdges;
-type PopupRect={x:number;y:number;width:number;height:number};
+const destinations=['fields','filters'] as const;
+type Workspace={width:number;height:number;objectsHeight:number;railWidth:number;previewHeight:number};
+type PopupBounds={left:number;right:number;bottom:number};
 
-interface DividerProps {
-  pane:EditorPane; max:number; value:number; onResize(value:number):void;
+function popupDefaults(workspace:Workspace,bounds:PopupBounds,objectsWidth:number,compact:boolean,bothOpen:boolean):Record<Destination,PopupRect> {
+  const {left,right,bottom}=bounds;
+  const gap=12;
+  const rightInset=compact?0:20;
+  const rightEdge=right-rightInset;
+  const height=Math.min(Math.round(workspace.previewHeight*.85),Math.max(0,bottom-popupGap));
+  const previewTop=compact?workspace.objectsHeight:0;
+  const top=previewTop+52;
+  const roomForPair=!compact && rightEdge-workspace.railWidth-objectsWidth>=popups.fields.width+gap+popups.filters.width;
+  const defaultY=compact?top:Math.max(top,workspace.height*.23);
+  const panel=(key:Destination,y:number,h:number):PopupRect=>{
+    const width=Math.min(popups[key].width,Math.max(0,right-left));
+    return {x:Math.max(left,rightEdge-width),y,width,height:h};
+  };
+  const fields=panel('fields',defaultY,height);
+  const filters=panel('filters',defaultY,height);
+  if(roomForPair)return {fields:{...fields,x:filters.x-gap-fields.width},filters};
+  if(!bothOpen)return {fields,filters};
+
+  const stackedHeight=Math.min(height,bottom-top)-gap;
+  if(stackedHeight>=2*popupMinHeight){
+    const fieldsHeight=clamp(stackedHeight*.47,popupMinHeight,stackedHeight-popupMinHeight);
+    return {fields:panel('fields',top,fieldsHeight),filters:panel('filters',top+fieldsHeight+gap,stackedHeight-fieldsHeight)};
+  }
+  // In a short viewport, stagger the title bars so either window can be brought forward.
+  const offset=46;
+  const cascadeHeight=Math.min(height,Math.max(popupMinHeight,bottom-top-offset));
+  const cascadeTop=Math.max(popupGap,Math.min(top,bottom-cascadeHeight-offset));
+  return {fields:panel('fields',cascadeTop,cascadeHeight),filters:panel('filters',cascadeTop+offset,cascadeHeight)};
 }
 
-function PaneDivider({pane,max,value,onResize}:DividerProps) {
-  const {id,label,min}=editorPanes[pane];
-  const drag=useRef<{x:number; value:number} | null>(null);
-  function resize(next:number) {
-    onResize(Math.max(min, Math.min(Math.round(next),max)));
-  }
-  return <div className="pane-resize" role="separator" tabIndex={0} aria-label={label+' pane width'} aria-controls={id}
-    aria-orientation="vertical" aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} aria-valuetext={value+' pixels'}
+function readObjectWidth(key:string) {
+  try {return Math.max(objectMinWidth,Number(localStorage.getItem(key))||248);}
+  catch {return 248;}
+}
+
+function PaneDivider({max,value,onResize}:{max:number;value:number;onResize(value:number):void}) {
+  const drag=useRef<{x:number;value:number}|null>(null);
+  function resize(next:number) {onResize(clamp(next,objectMinWidth,max));}
+  return <div className="pane-resize" role="separator" tabIndex={0} aria-label="Objects pane width" aria-controls="objects-pane"
+    aria-orientation="vertical" aria-valuemin={objectMinWidth} aria-valuemax={max} aria-valuenow={value} aria-valuetext={value+' pixels'}
     title="Drag to resize or use the arrow keys"
     onPointerDown={e=>{
       if(e.button!==0 || !e.isPrimary)return;
@@ -39,51 +63,36 @@ function PaneDivider({pane,max,value,onResize}:DividerProps) {
     onPointerMove={e=>{if(drag.current)resize(drag.current.value+e.clientX-drag.current.x);}}
     onLostPointerCapture={()=>{drag.current=null;}}
     onKeyDown={e=>{
-      const stops:Record<string,number>={ArrowLeft:value-16,ArrowRight:value+16,Home:min,End:max};
+      const stops:Record<string,number>={ArrowLeft:value-16,ArrowRight:value+16,Home:objectMinWidth,End:max};
       if(e.key in stops){e.preventDefault();resize(stops[e.key]);}
     }}/>;
 }
 
 interface LayoutProps {
-  library:React.ReactNode; children:React.ReactNode; newReport:boolean; editorSession:number;
-  queryVisible:boolean; toggleQuery():void; closeQuery():void;
+  library:React.ReactNode; newReport:boolean; editorSession:number;
+  panels:Record<Destination,{content:React.ReactNode;visible:boolean;highlight:boolean;acceptsDrop:boolean}>;
+  openPanels:Destination[]; togglePanel(panel:Destination):void; closePanel(panel:Destination):void; activatePanel(panel:Destination):void;
   objectsCollapsed:boolean; toggleObjects():void;
-  queryToggle:React.Ref<HTMLButtonElement>; queryClose:React.Ref<HTMLButtonElement>;
+  panelButtons:React.MutableRefObject<Partial<Record<Destination,HTMLButtonElement|null>>>;
   previewPane:React.RefObject<HTMLElement>;
 }
-export function LibraryLayout({library,children,newReport,editorSession,queryVisible,toggleQuery,closeQuery,queryToggle,queryClose,
-  objectsCollapsed,toggleObjects,previewPane}:LayoutProps) {
-  const prefix=layoutPrefix(newReport);
-  const [preferred,setPreferred]=useState(()=>({
-    objects:Math.max(editorPanes.objects.min,Number(stored(prefix+'objects-width'))||editorPanes.objects.initial),
-    query:Math.max(editorPanes.query.min,Number(stored(prefix+'query-width'))||editorPanes.query.initial),
-  }));
-  const [queryHeight,setQueryHeight]=useState(0);
-  const [queryPosition,setQueryPosition]=useState<{x:number;y:number}|null>(null);
-  const [workspace,setWorkspace]=useState(()=>({
+export function LibraryLayout({library,newReport,editorSession,panels,openPanels,togglePanel,closePanel,activatePanel,objectsCollapsed,
+  toggleObjects,panelButtons,previewPane}:LayoutProps) {
+  const key='report-builder.library.'+(newReport?'new-report-':'')+'objects-width';
+  const [preferredWidth,setPreferredWidth]=useState(()=>readObjectWidth(key));
+  const [workspace,setWorkspace]=useState<Workspace>(()=>({
     width:document.documentElement.clientWidth,height:document.documentElement.clientHeight,objectsHeight:0,railWidth:0,previewHeight:0,
   }));
   const layout=useRef<HTMLElement>(null);
   const objects=useRef<HTMLElement>(null);
   const rail=useRef<HTMLDivElement>(null);
-  const popup=useRef<HTMLElement>(null);
-  const gesture=useRef<(PopupRect & {mode:'move'|ResizeEdge;pointer:number;startX:number;startY:number})|null>(null);
+  const closeButtons=useRef<Partial<Record<Destination,HTMLButtonElement|null>>>({});
   const compact=workspace.width<=700;
-  const maxObjects=Math.max(editorPanes.objects.min,Math.floor(workspace.width*.4));
-  const objectsWidth=Math.min(preferred.objects,maxObjects);
-  const leftLimit=workspace.railWidth+edgeGap;
-  const widthLimit=workspace.width-leftLimit-edgeGap;
-  const heightLimit=Math.max(0,workspace.height-2*edgeGap);
-  const minWidth=Math.min(editorPanes.query.min,widthLimit);
-  const minHeight=Math.min(156,heightLimit);
-  const queryWidth=clamp(preferred.query,minWidth,widthLimit);
-  const height=queryHeight?clamp(queryHeight,minHeight,heightLimit):Math.min(heightLimit,Math.round(workspace.previewHeight*.85));
-  const defaultX=compact?leftLimit:workspace.width-queryWidth-28;
-  const defaultY=compact?(objectsCollapsed?0:workspace.objectsHeight)+52:workspace.height*.23;
-  const x=clamp(queryPosition?.x??defaultX,leftLimit,workspace.width-queryWidth-edgeGap);
-  const y=clamp(queryPosition?.y??defaultY,edgeGap,workspace.height-height-edgeGap);
-  const maxQueryHeight=workspace.height-y-edgeGap;
-  useEffect(()=>setQueryHeight(0),[editorSession]);
+  const maxObjects=Math.max(objectMinWidth,Math.floor(workspace.width*.4));
+  const objectsWidth=Math.min(preferredWidth,maxObjects);
+  const bounds={left:workspace.railWidth+popupGap,right:workspace.width-popupGap,bottom:workspace.height-popupGap};
+  const initial=popupDefaults(workspace,bounds,objectsCollapsed?0:objectsWidth,compact,openPanels.length===2);
+  const active=openPanels[openPanels.length-1];
   useEffect(()=>{
     const editor=layout.current?.parentElement;
     const objectPane=objects.current;
@@ -100,83 +109,45 @@ export function LibraryLayout({library,children,newReport,editorSession,queryVis
     observer.observe(preview);
     return ()=>observer.disconnect();
   },[previewPane]);
-  function resize(pane:EditorPane,value:number) {
-    if(value===(pane==='objects'?objectsWidth:queryWidth))return;
-    setPreferred(current=>({...current,[pane]:value}));
-    remember(prefix+pane+'-width',String(value));
+  function resizeObjects(width:number) {
+    if(width===objectsWidth)return;
+    setPreferredWidth(width);
+    try {localStorage.setItem(key,String(width));} catch { /* Private browsing can disable storage. */ }
   }
-  function moveQuery(left:number,top:number,width:number,height:number) {
-    setQueryPosition({x:clamp(left,leftLimit,workspace.width-width-edgeGap),
-      y:clamp(top,edgeGap,workspace.height-height-edgeGap)});
-  }
-  function resizeQuery(edge:ResizeEdge,rect:PopupRect,dx:number,dy:number) {
-    const [horizontal,vertical]=resizeEdges[edge];
-    const right=rect.x+rect.width, bottom=rect.y+rect.height;
-    const left=horizontal<0?clamp(rect.x+dx,leftLimit,right-minWidth):rect.x;
-    const top=vertical<0?clamp(rect.y+dy,edgeGap,bottom-minHeight):rect.y;
-    const nextRight=horizontal>0?clamp(right+dx,left+minWidth,workspace.width-edgeGap):right;
-    const nextBottom=vertical>0?clamp(bottom+dy,top+minHeight,workspace.height-edgeGap):bottom;
-    setQueryPosition({x:left,y:top});
-    if(horizontal)resize('query',nextRight-left);
-    if(vertical)setQueryHeight(nextBottom-top);
-  }
-  function startGesture(mode:'move'|ResizeEdge,e:React.PointerEvent<HTMLElement>) {
-    if(!e.isPrimary || e.button!==0 || !popup.current)return;
-    const {width,height}=popup.current.getBoundingClientRect();
-    gesture.current={mode,pointer:e.pointerId,startX:e.clientX,startY:e.clientY,x,y,width,height};
-    e.currentTarget.setPointerCapture(e.pointerId);
-  }
-  function trackGesture(e:React.PointerEvent<HTMLElement>) {
-    const start=gesture.current;
-    if(!start || e.pointerId!==start.pointer)return;
-    const dx=e.clientX-start.startX, dy=e.clientY-start.startY;
-    if(start.mode==='move')moveQuery(start.x+dx,start.y+dy,start.width,start.height);
-    else resizeQuery(start.mode,start,dx,dy);
-  }
-  function stopGesture() {gesture.current=null;}
-  function keyboardGesture(mode:'move'|ResizeEdge,e:React.KeyboardEvent<HTMLButtonElement>) {
-    const directions:Record<string,[number,number]>={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]};
-    const delta=directions[e.key];
-    if(!popup.current || !delta)return;
-    e.preventDefault();
-    const {width,height}=popup.current.getBoundingClientRect();
-    if(mode==='move')moveQuery(x+delta[0],y+delta[1],width,height);
-    else resizeQuery(mode,{x,y,width,height},delta[0],delta[1]);
-  }
+
   return <section ref={layout} className="build-report" aria-label="Build Dataset">
     <div ref={rail} className="builder-rail" role="group" aria-label="Builder sidebar">
       <button type="button" className="secondary-btn" aria-expanded={!objectsCollapsed}
-        aria-controls={editorPanes.objects.id} aria-label={objectsCollapsed?'Expand Objects':'Collapse Objects'}
+        aria-controls="objects-pane" aria-label={objectsCollapsed?'Expand Objects':'Collapse Objects'}
         title={objectsCollapsed?'Expand Objects':'Collapse Objects'} onClick={toggleObjects}>
         <Icon name="layers" size={16}/>
       </button>
-      <button ref={queryToggle} type="button" className="secondary-btn" aria-haspopup="dialog"
-        aria-controls={editorPanes.query.id} aria-expanded={queryVisible} aria-label="Query" title="Query" onClick={toggleQuery}>
-        <Icon name="fields" size={15}/>
-      </button>
+      {destinations.map(panel=>{
+        const {id,title,icon}=popups[panel];
+        const {visible,acceptsDrop,highlight}=panels[panel];
+        return <button key={panel} ref={button=>{panelButtons.current[panel]=button;}}
+          type="button" className="secondary-btn" aria-haspopup="dialog" aria-controls={id}
+          aria-expanded={visible} aria-label={title} title={title}
+          data-library-zone={acceptsDrop && highlight?panel:undefined} data-field-target={acceptsDrop && highlight || undefined}
+          onClick={()=>{
+            togglePanel(panel);
+            if(!openPanels.includes(panel))requestAnimationFrame(()=>closeButtons.current[panel]?.focus({preventScroll:true}));
+          }}><Icon name={icon} size={16}/></button>;
+      })}
     </div>
-    <aside ref={objects} id={editorPanes.objects.id} className="builder-pane library-wrap" hidden={objectsCollapsed}
+    <aside ref={objects} id="objects-pane" className="builder-pane library-wrap" hidden={objectsCollapsed}
       aria-label="Objects" style={{'--pane-width':objectsWidth+'px'} as React.CSSProperties}>
       <div id="library-contents" className="library-contents">{library}</div>
-      {!objectsCollapsed && <PaneDivider pane="objects" value={objectsWidth} max={maxObjects} onResize={value=>resize('objects',value)}/>}
+      {!objectsCollapsed && <PaneDivider value={objectsWidth} max={maxObjects} onResize={resizeObjects}/>}
     </aside>
-    <section ref={popup} id={editorPanes.query.id} className="builder-pane query-controls" role="dialog" aria-labelledby="query-pane-heading"
-      hidden={!queryVisible} style={{width:queryWidth,height,maxHeight:maxQueryHeight,insetInlineStart:x,insetBlockStart:y}}>
-      <div className="builder-pane-heading">
-        <div className="query-title-bar" onPointerDown={e=>startGesture('move',e)} onPointerMove={trackGesture} onLostPointerCapture={stopGesture}>
-          <h3 id="query-pane-heading"><Icon name="fields" size={16}/>Query</h3>
-          <button type="button" className="icon-button query-move" aria-label="Move Query" title="Move Query using drag or arrow keys"
-            onKeyDown={e=>keyboardGesture('move',e)}><Icon name="grip" size={16}/></button>
-        </div>
-        <button ref={queryClose} type="button" className="icon-button" aria-label="Close Query" title="Close Query" onClick={closeQuery}>
-          <Icon name="close" size={16}/>
-        </button>
-      </div>
-      {children}
-      {(Object.keys(resizeEdges) as ResizeEdge[]).map(edge=><button key={edge} type="button" className="query-resize-handle"
-        data-edge={edge} aria-label={'Resize Query from '+edge.replace('-',' ')} title="Resize Query using drag or arrow keys"
-        onPointerDown={e=>startGesture(edge,e)} onPointerMove={trackGesture} onLostPointerCapture={stopGesture}
-        onKeyDown={e=>keyboardGesture(edge,e)}>{edge==='bottom-right' && <Icon name="resize" size={14}/>}</button>)}
-    </section>
+    {destinations.map(panel=>{
+      const {id,title,icon,minWidth,help}=popups[panel];
+      const {content,visible,acceptsDrop,highlight}=panels[panel];
+      return <QueryPopup key={panel+'-'+editorSession} panel={panel} id={id} title={title} icon={icon}
+        visible={visible} active={active===panel} initial={initial[panel]} bounds={bounds} minimumWidth={minWidth}
+        acceptsDrop={acceptsDrop} highlight={acceptsDrop && highlight} help={help}
+        closeRef={button=>{closeButtons.current[panel]=button;}}
+        onClose={()=>closePanel(panel)} onActivate={()=>activatePanel(panel)}>{content}</QueryPopup>;
+    })}
   </section>;
 }

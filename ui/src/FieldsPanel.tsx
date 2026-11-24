@@ -2,14 +2,12 @@ import React,{useState} from 'react';
 import {Aggregation,aggregationLabels,Catalog,ColumnNames,Definition,Field,Order,sourceColumn} from './client';
 import {Icon} from './Icon';
 import {DropField,useFieldDrag} from './useFieldDrag';
-import {CardDisclosure,QueryCard} from './QueryCard';
-import {columnsHelp} from './QueryHelp';
 import {EditableColumnName} from './EditableColumnName';
 
 const numericOptions:Aggregation[]=['sum','avg','min','max','count'];
 
 interface Props {
-  fields:Field[]; outputIds:string[]; order:Order[]; drop:DropField; showDropTarget:boolean; disclosure:CardDisclosure;
+  fields:Field[]; outputIds:string[]; order:Order[]; drop:DropField; showDropTarget:boolean;
   onAdd:React.MouseEventHandler<HTMLButtonElement>;
   onInteraction(field:string|null):void;
   onPreviewHover(active:boolean):void;
@@ -20,15 +18,14 @@ interface Props {
   onAggregationChange(id:string,value:Aggregation|'none'):void;
 }
 
-export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreviewHover,onAdd,remove,sort,showDropTarget,disclosure,columnNames,entities,rename,
+export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreviewHover,onAdd,remove,sort,showDropTarget,columnNames,entities,rename,
   groupBy,summary,canSummarize,onSummaryChange,aggregations,onAggregationChange}:Props) {
   const [expanded,setExpanded]=useState(true);
   const {begin,moved}=useFieldDrag(drop,'fields',onInteraction,onPreviewHover);
   const settings=new Map(order.map(item=>[item.field,item]));
   const priorities=order.filter(item=>item.enabled!==false).map((_,i)=>i+1);
   const visible=expanded?fields:fields.slice(0,3);
-  return <QueryCard title="Columns" icon="grid" className="selection" dropZone="fields" showDropTarget={showDropTarget}
-    disclosure={disclosure} help={columnsHelp}>
+  return <>
     {fields.length===0 ? <div className="field-stack">
       <button type="button" className="query-add" aria-controls="library-contents" onClick={onAdd}>
         <Icon name="plus" size={14}/>Add column{showDropTarget && <span className="hint" aria-hidden="true">Drop a field here</span>}
@@ -94,5 +91,5 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
     {canSummarize && !groupBy.length && <label className="totals-option">
       <input type="checkbox" checked={summary} onChange={e=>onSummaryChange(e.target.checked)}/>Totals only
     </label>}
-  </QueryCard>;
+  </>;
 }
