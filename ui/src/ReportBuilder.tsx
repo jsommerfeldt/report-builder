@@ -342,6 +342,15 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
       <LibraryLayout newReport={newReport} editorSession={editorSession} openPanels={openPanels}
         togglePanel={togglePanel} closePanel={closePanel} activatePanel={activatePanel} panelButtons={panelButtons}
         previewPane={previewPane}
+        saveAction={<>
+          <button type="button" className="primary-btn save-dataset" data-dirty={dirty}
+            aria-label="Save dataset" title={'Save dataset · '+saveStatus}
+            aria-describedby="dataset-save-status" disabled={!hasOutput || renaming || !!pendingMove}
+            onClick={()=>{setCollision(null);setModalError('');setName(title);setDialog('save');}}>
+            <Icon name="save" size={16}/>
+          </button>
+          <span id="dataset-save-status" className="sr-only" role="status">{saveStatus}</span>
+        </>}
         objectsCollapsed={objectsCollapsed} toggleObjects={()=>{
           if(!objectsCollapsed)setObjectPick(null);
           setObjectsCollapsed(!objectsCollapsed);
@@ -369,13 +378,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
               onAdd={e=>pickObject('filters',e.currentTarget)} onChange={changeFilters}/>
           </>},
         }}/>
-      <PreviewPane saveAction={<>
-        <button type="button" className="primary-btn save-dataset" data-dirty={dirty}
-          title={saveStatus} aria-describedby="dataset-save-status" disabled={!hasOutput || renaming || !!pendingMove}
-          onClick={()=>{setCollision(null);setModalError('');setName(title);setDialog('save');}}>
-          <Icon name="save" size={16}/>Save dataset</button>
-        <span id="dataset-save-status" className="sr-only" role="status">{saveStatus}</span>
-      </>} paneRef={previewPane} data={displayData} outputIds={outputIds} byId={byId} error={error}
+      <PreviewPane paneRef={previewPane} data={displayData} outputIds={outputIds} byId={byId} error={error}
         entities={catalog.entities} columnNames={definition.columnNames} move={moveOutputColumn}
         rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}
         runPreview={()=>void run(definition)} canRunPreview={hasOutput && !pendingMove} previewCurrent={previewCurrent}/>

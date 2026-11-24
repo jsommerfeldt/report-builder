@@ -22,12 +22,12 @@ export function resultLabel(field:Field, aggregation?:Aggregation, name?:string)
   if(aggregation==='unique')return 'Unique count of '+field.label;
   return aggregation && aggregation!=='sum'?aggregationLabels[aggregation]+' of '+field.label:field.label;
 }
-interface Props { saveAction:React.ReactNode; data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:string;
+interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:string;
   entities:Catalog['entities']; columnNames?:ColumnNames; paneRef:React.Ref<HTMLElement>;
   rename(field:Field,name:string):void;
   move(id:string,anchor:string,after:boolean):void;
   hasFields: boolean; runPreview():void; canRunPreview:boolean; previewCurrent:boolean; }
-export function PreviewPane({saveAction,data,outputIds:ids,byId,entities,columnNames,paneRef,busy,error,hasFields,move,rename,
+export function PreviewPane({data,outputIds:ids,byId,entities,columnNames,paneRef,busy,error,hasFields,move,rename,
   runPreview,canRunPreview,previewCurrent}:Props) {
   const table=useRef<HTMLTableElement>(null);
   const [widths,setWidths]=useState<Record<string,number>>({});
@@ -97,10 +97,9 @@ export function PreviewPane({saveAction,data,outputIds:ids,byId,entities,columnN
           onClick={runPreview}><Icon name="play" size={14}/></button>
         <h2 id="preview-heading"><Icon name="grid" size={16}/>Preview</h2>
       </div>
-      <div className="preview-actions">
-        {manual && <button className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>}
-        {saveAction}
-      </div>
+      {manual && <div className="preview-actions">
+        <button className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>
+      </div>}
     </div>
     <span className="sr-only" id="preview-run-status" role="status">{previewStatus}</span>
     {error && <div className="alert preview-alert" role="alert">{error}{data && ' The table shows the previous preview.'}</div>}

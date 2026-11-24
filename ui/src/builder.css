@@ -63,7 +63,7 @@
   position: relative;
   display: grid;
   flex: none;
-  grid-template-rows: calc(var(--pane-heading-height) - 1px) auto;
+  grid-template-rows: calc(var(--pane-heading-height) - 1px) repeat(2, 32px) minmax(32px, 1fr);
   align-content: start;
   place-items: center;
   row-gap: 7px;
@@ -89,6 +89,7 @@
 }
 .builder-rail > button, .library-toolbar > :is(.library-search, .objects-toggle-all) { height: 32px; min-height: 0; }
 .builder-rail > button { width: 32px; padding: 0; }
+.builder-rail > .save-dataset { align-self: end; margin-block-end: 8px; }
 .builder-rail .secondary-btn { color: var(--accent-hover); }
 .builder-rail .secondary-btn[aria-expanded=true] {
   color: var(--surface);
