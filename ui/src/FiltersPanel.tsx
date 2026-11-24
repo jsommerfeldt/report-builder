@@ -145,7 +145,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
             onKeyDown={e=>{
               if(e.shiftKey && e.key==='ArrowUp'){e.preventDefault();drop(f.id,'fields','filters');}
             }}
-            onClick={e=>{if(e.detail===0)drop(f.id,'fields','filters');}}><Icon name="grip" size={14}/></button>
+            onClick={e=>{if(e.detail===0)drop(f.id,'fields','filters');}}><Icon name="grip" size={14}/><span className="column-ordinal" aria-hidden="true">{i+1}</span></button>
           <div className="filter-content">
             <div className="filter-name" id={'filter-name-'+i}>
               <EditableColumnName name={name} source={sourceColumn(f,entities)} onRename={next=>rename(f,next)}
@@ -155,7 +155,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
               title={description} onPointerDown={e=>begin(e,f.id)} onClick={e=>{
                 if(moved.current && e.detail>0){moved.current=false;return;}
                 setEditor({index:i,rule:{...r}});
-              }}>{description}</button>
+              }}><span>{description}</span><Icon name="edit" size={14}/></button>
           </div>
           <button type="button" role="switch" className="switch" aria-checked={r.enabled}
             aria-label={'Enable filter '+(i+1)+' on '+name}

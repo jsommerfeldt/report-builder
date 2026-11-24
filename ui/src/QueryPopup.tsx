@@ -34,15 +34,15 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
   const minWidth=Math.min(minimumWidth,maxWidth);
   const minHeight=Math.min(popupMinHeight,maxHeight);
   const preferred=custom??initial;
-  const width=clamp(preferred.width,minWidth,maxWidth);
-  const height=clamp(preferred.height,minHeight,maxHeight);
+  const width=clamp(compact?(panel==='fields'?472:352):preferred.width,minWidth,maxWidth);
+  const height=clamp(compact?Math.min(260,initial.height):preferred.height,minHeight,maxHeight);
   const x=clamp(preferred.x,bounds.left,bounds.right-width);
   const y=clamp(preferred.y,popupGap,bounds.bottom-height);
   const rect={x,y,width,height};
 
   function adjust(mode:GestureMode,start:PopupRect,dx:number,dy:number) {
     if(mode==='move'){
-      setCustom({...start,x:clamp(start.x+dx,bounds.left,bounds.right-start.width),
+      setCustom({...preferred,x:clamp(start.x+dx,bounds.left,bounds.right-start.width),
         y:clamp(start.y+dy,popupGap,bounds.bottom-start.height)});
       return;
     }
@@ -88,18 +88,18 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
         onPointerMove={trackGesture} onLostPointerCapture={stopGesture}>
         <h3 id={id+'-heading'}><Icon name={icon} size={16}/>{title}</h3>
       </div>
-      <label className="query-compact-control" title="Compact view">
+      {panel==='filters' && <label className="query-compact-control" title="Compact view">
         <span>Compact view</span>
         <button type="button" role="switch" className="switch" aria-label="Compact view" aria-checked={compact}
           onClick={()=>setCompact(value=>!value)}><span/></button>
-      </label>
+      </label>}
       <button ref={helpButton} type="button" className="icon-button query-help" aria-label={help.title}
         aria-haspopup="dialog" title={help.title} onClick={()=>setHelpOpen(true)}><Icon name="help" size={16}/></button>
       <button ref={closeRef} type="button" className="icon-button" aria-label={'Close '+title}
         title={'Close '+title} onClick={onClose}><Icon name="close" size={16}/></button>
     </div>
     <div className="query-scroll">{children}</div>
-    {(Object.keys(resizeEdges) as Array<keyof typeof resizeEdges>).map(edge=><button key={edge}
+    {!compact && (Object.keys(resizeEdges) as Array<keyof typeof resizeEdges>).map(edge=><button key={edge}
       type="button" className="query-resize-handle" data-edge={edge}
       aria-label={'Resize '+title+' from '+edge.replace('-',' ')} title={'Resize '+title+' using drag or arrow keys'}
       onPointerDown={e=>startGesture(edge,e)} onPointerMove={trackGesture} onLostPointerCapture={stopGesture}
