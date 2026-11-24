@@ -18,7 +18,7 @@ function popupDefaults(workspace:Workspace,bounds:PopupBounds,objectsWidth:numbe
   const gap=12;
   const rightInset=compact?0:20;
   const rightEdge=right-rightInset;
-  const height=Math.min(Math.round(workspace.previewHeight*.85),Math.max(0,bottom-popupGap));
+  const height=Math.min(Math.round(workspace.previewHeight*.65),Math.max(0,bottom-popupGap));
   const previewTop=compact?workspace.objectsHeight:0;
   const top=previewTop+52;
   const roomForPair=!compact && rightEdge-workspace.railWidth-objectsWidth>=popups.fields.width+gap+popups.filters.width;

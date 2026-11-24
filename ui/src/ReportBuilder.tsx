@@ -111,6 +111,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     [client,definition.version]);
   const key = definitionKey(definition);
   const dirty = key !== baseline || title!==baseTitle;
+  const saveStatus=dirty?'Unsaved changes':saved?'Saved':'Draft';
   const shown = hasOutput ? result : null;
   const previewCurrent=Boolean(shown && !error && shown.key===previewKey(definition,outputIds));
   const displayData=useMemo(()=>{
@@ -326,12 +327,11 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
       <div className="editor-actions">
         {!onReports && <button type="button" className="secondary-btn" onClick={openList}>
           <Icon name="folder" size={16}/>Saved datasets</button>}
-        <div className="save-actions">
-          <p role="status" className={'doc-status'+(dirty?' unsaved':'')}>{dirty?'Unsaved changes':saved?'Saved':'Draft'}</p>
-          <button type="button" className="primary-btn" disabled={!hasOutput || renaming || !!pendingMove}
-            onClick={()=>{setCollision(null);setModalError('');setName(title);setDialog('save');}}>
-            <Icon name="save" size={16}/>Save dataset</button>
-        </div>
+        <button type="button" className="primary-btn save-dataset" data-dirty={dirty}
+          title={saveStatus} aria-describedby="dataset-save-status" disabled={!hasOutput || renaming || !!pendingMove}
+          onClick={()=>{setCollision(null);setModalError('');setName(title);setDialog('save');}}>
+          <Icon name="save" size={16}/>Save dataset</button>
+        <span id="dataset-save-status" className="sr-only" role="status">{saveStatus}</span>
       </div>
     </header>
     </div>
