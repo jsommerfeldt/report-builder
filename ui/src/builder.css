@@ -237,6 +237,7 @@ button.field-row { width: 100%; text-align: left; }
 .field-grouping { padding-inline-start: 4px; }
 .field-direction[aria-checked=true]:enabled { color: var(--accent-hover); background: var(--accent-subtle); }
 .remove-field, .remove-rule { display: grid; place-items: center; padding: 4px; border-radius: var(--radius); color: var(--muted); }
+.remove-field { color: var(--danger); }
 .remove-field:hover, .remove-rule:hover:enabled { background: var(--danger-subtle); color: var(--danger); }
 .query-add {
   display: flex;
