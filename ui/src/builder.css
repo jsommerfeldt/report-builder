@@ -337,10 +337,15 @@ button.field-row { width: 100%; text-align: left; }
   width: 28px;
   min-height: 28px;
   padding: 0;
-  background: var(--preview-run-fill, var(--danger));
+  background-color: var(--preview-run-fill, var(--danger));
+  transition: background-color 160ms ease-out, filter 160ms ease-out;
 }
-.preview-run[data-current=true] { --preview-run-fill: var(--green); }
+.preview-run[data-current=true] { --preview-run-fill: var(--accent-hover); }
+.preview-run[aria-busy=true]:disabled { opacity: 1; cursor: progress; }
 .preview-run:hover:enabled { filter: brightness(.9); }
+@media (prefers-reduced-motion: reduce) {
+  .preview-heading .preview-run.primary-btn { transition: none; }
+}
 .preview-actions { justify-content: flex-end; flex-wrap: wrap; margin-inline-start: auto; padding-block: 5px; }
 .preview-alert { margin: 12px 16px 0; }
 .preview .table-scroll { align-self: flex-start; max-width: calc(100% - 32px); min-height: 0; margin: 12px 16px 16px; border: 1px solid var(--line); border-radius: var(--radius); }

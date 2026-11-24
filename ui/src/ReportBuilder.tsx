@@ -112,7 +112,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
   const key = definitionKey(definition);
   const dirty = key !== baseline || title!==baseTitle;
   const shown = hasOutput ? result : null;
-  const previewCurrent=Boolean(shown && !busy && !error && shown.key===previewKey(definition,outputIds));
+  const previewCurrent=Boolean(shown && !error && shown.key===previewKey(definition,outputIds));
   const displayData=useMemo(()=>{
     if(!shown)return null;
     const original=shown.data;

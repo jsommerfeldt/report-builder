@@ -91,11 +91,11 @@ export function PreviewPane({data,outputIds:ids,byId,entities,columnNames,paneRe
   return <section ref={paneRef} className="preview" id="report-preview" aria-labelledby="preview-heading" data-library-zone="preview">
     <div className="pane-header preview-head">
       <div className="preview-heading">
-        <h2 id="preview-heading"><Icon name="grid" size={16}/>Preview</h2>
         <button type="button" className="primary-btn preview-run" data-current={previewCurrent}
           aria-label="Run preview" aria-describedby="preview-run-status" aria-controls="report-preview"
           aria-busy={busy} title={'Run preview · '+previewStatus} disabled={busy || !canRunPreview}
           onClick={runPreview}><Icon name="play" size={14}/></button>
+        <h2 id="preview-heading"><Icon name="grid" size={16}/>Preview</h2>
       </div>
       {(manual || data) && <div className="preview-actions">
         {manual && <button className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>}
