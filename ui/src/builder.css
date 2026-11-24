@@ -173,7 +173,8 @@ button.field-row { width: 100%; text-align: left; }
 .query-controls[data-field-target] > .builder-pane-heading { background: var(--accent-subtle); }
 .query-controls.library-drop-hover { outline: 2px solid var(--accent); }
 .query-title-bar { display: flex; align-items: center; gap: 8px; flex: 1; align-self: stretch; cursor: move; touch-action: none; user-select: none; }
-.query-title-bar .query-move { margin-inline-start: auto; cursor: move; }
+.query-title-bar:focus-visible { outline-offset: -2px; }
+.query-compact-control { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; cursor: pointer; }
 .query-resize-handle {
   position: absolute;
   z-index: 4;
@@ -209,6 +210,15 @@ button.field-row { width: 100%; text-align: left; }
 .field-headings { padding-block: 5px; border-inline: 1px solid transparent; border-radius: var(--radius); background: var(--raised); color: var(--text); font-size: 11px; font-weight: 650; }
 .field-headings > span:not(:first-child) { text-align: center; }
 .field-line { position: relative; min-height: 34px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); }
+.field-setting { display: contents; }
+.field-setting-caption { display: none; }
+.query-controls[data-compact=false] .field-headings { display: none; }
+.query-controls[data-compact=false] .field-line { grid-template-columns: repeat(4, minmax(0, 1fr)) 24px; min-width: 0; gap: 6px; padding: 6px 8px; }
+.query-controls[data-compact=false] .column-order { grid-column: 1 / -2; grid-row: 1; }
+.query-controls[data-compact=false] .remove-field { grid-column: -2; grid-row: 1; }
+.query-controls[data-compact=false] .field-setting { display: grid; align-self: start; gap: 3px; min-width: 0; }
+.query-controls[data-compact=false] .field-setting-caption { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); }
+.query-controls[data-compact=false] .field-sort { justify-self: start; margin-block: 3px; }
 .column-order { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px; min-width: 0; }
 .move-field { display: grid; grid-template-columns: 13px 20px; align-items: center; min-height: 24px; gap: 5px; padding: 2px 0; text-align: left; font-size: 12px; cursor: grab; touch-action: none; user-select: none; }
 .move-field:active { cursor: grabbing; }
@@ -237,7 +247,7 @@ button.field-row { width: 100%; text-align: left; }
 .field-grouping { padding-inline-start: 4px; }
 .field-direction[aria-checked=true]:enabled { color: var(--accent-hover); background: var(--accent-subtle); }
 .remove-field, .remove-rule { display: grid; place-items: center; padding: 4px; border-radius: var(--radius); color: var(--muted); }
-.remove-field { color: var(--danger); }
+.remove-field { min-height: 23px; padding: 2px; border: 1px solid var(--line-control); background: var(--surface); color: var(--danger); }
 .remove-field:hover, .remove-rule:hover:enabled { background: var(--danger-subtle); color: var(--danger); }
 .query-add {
   display: flex;
@@ -267,6 +277,8 @@ button.field-row { width: 100%; text-align: left; }
 .filter-content { display: grid; gap: 2px; min-width: 0; padding: 3px 1px; text-align: left; font-size: 12px; }
 .filter-name { min-width: 0; font-weight: 650; }
 .filter-condition { padding: 0 3px; color: var(--muted); text-align: start; overflow-wrap: anywhere; touch-action: none; }
+.query-controls[data-compact=true] .filter-content { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: 4px; }
+.query-controls[data-compact=true] .filter-condition { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filter-condition:hover { color: var(--accent-hover); text-decoration: underline; }
 .rule-off .filter-content { color: var(--muted); }
 .switch { flex: none; width: 28px; height: 16px; padding: 2px; border-radius: 10px; background: #6c7882; }
@@ -406,4 +418,7 @@ th[data-preview-field] { user-select: none; touch-action: pan-y; cursor: grab; }
 @media (max-width: 395px) {
   .title-edit { grid-template-columns: minmax(0, 1fr); }
   .editor-actions .primary-btn svg { display: none; }
+}
+@media (max-width: 350px) {
+  .query-compact-control > span { display: none; }
 }

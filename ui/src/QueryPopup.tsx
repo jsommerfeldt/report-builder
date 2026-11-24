@@ -26,6 +26,7 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
   help,closeRef,onClose,onActivate}:Props) {
   const [custom,setCustom]=useState<PopupRect|null>(null);
   const [helpOpen,setHelpOpen]=useState(false);
+  const [compact,setCompact]=useState(panel==='fields');
   const helpButton=useRef<HTMLButtonElement>(null);
   const gesture=useRef<{rect:PopupRect;mode:GestureMode;pointer:number;startX:number;startY:number}|null>(null);
   const maxWidth=Math.max(0,bounds.right-bounds.left);
@@ -64,7 +65,7 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
     if(start && e.pointerId===start.pointer)adjust(start.mode,start.rect,e.clientX-start.startX,e.clientY-start.startY);
   }
   function stopGesture() {gesture.current=null;}
-  function keyboardGesture(mode:GestureMode,e:React.KeyboardEvent<HTMLButtonElement>) {
+  function keyboardGesture(mode:GestureMode,e:React.KeyboardEvent<HTMLElement>) {
     const delta=directions[e.key];
     if(!delta)return;
     e.preventDefault();
@@ -77,16 +78,21 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
 
   return <section id={id} className="builder-pane query-controls" role="dialog"
     aria-labelledby={id+'-heading'} hidden={!visible} data-builder-popup={panel} data-active={active || undefined}
-    data-field-target={highlight || undefined} data-library-zone={acceptsDrop?panel:undefined}
+    data-compact={compact} data-field-target={highlight || undefined} data-library-zone={acceptsDrop?panel:undefined}
     onPointerDownCapture={onActivate} onFocusCapture={onActivate}
     style={{width,height,insetInlineStart:x,insetBlockStart:y}}>
     <div className="builder-pane-heading">
-      <div className="query-title-bar" onPointerDown={e=>startGesture('move',e)}
+      <div className="query-title-bar" role="group" tabIndex={0} aria-label={'Move '+title}
+        aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" title={'Move '+title+' using drag or arrow keys'}
+        onKeyDown={e=>keyboardGesture('move',e)} onPointerDown={e=>startGesture('move',e)}
         onPointerMove={trackGesture} onLostPointerCapture={stopGesture}>
         <h3 id={id+'-heading'}><Icon name={icon} size={16}/>{title}</h3>
-        <button type="button" className="icon-button query-move" aria-label={'Move '+title}
-          title={'Move '+title+' using drag or arrow keys'} onKeyDown={e=>keyboardGesture('move',e)}><Icon name="grip" size={16}/></button>
       </div>
+      <label className="query-compact-control" title="Compact view">
+        <span>Compact view</span>
+        <button type="button" role="switch" className="switch" aria-label="Compact view" aria-checked={compact}
+          onClick={()=>setCompact(value=>!value)}><span/></button>
+      </label>
       <button ref={helpButton} type="button" className="icon-button query-help" aria-label={help.title}
         aria-haspopup="dialog" title={help.title} onClick={()=>setHelpOpen(true)}><Icon name="help" size={16}/></button>
       <button ref={closeRef} type="button" className="icon-button" aria-label={'Close '+title}

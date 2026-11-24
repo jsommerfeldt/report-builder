@@ -138,6 +138,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
       {rules.length>0 && <ul className="filter-list" aria-label="Filter rules">{rules.map((r,i)=>{
         const f=fields.find(field=>field.id===r.field)!;
         const name=columnNames?.[f.id]??f.label;
+        const description=describe(r,f);
         return <li key={i} className={'filter-rule-grid'+(!r.enabled?' rule-off':'')}>
           <button type="button" className="filter-move" aria-label={'Move '+name+' to Columns'} aria-keyshortcuts="Shift+ArrowUp"
             title="Drag to Columns or press Shift+Up" onPointerDown={e=>begin(e,f.id)}
@@ -151,10 +152,10 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
                 dragged={moved} onPointerDown={e=>begin(e,f.id)}/>
             </div>
             <button type="button" className="filter-condition" aria-label={'Edit filter '+(i+1)} aria-describedby={'filter-name-'+i}
-              title={sourceColumn(f,entities)} onPointerDown={e=>begin(e,f.id)} onClick={e=>{
+              title={description} onPointerDown={e=>begin(e,f.id)} onClick={e=>{
                 if(moved.current && e.detail>0){moved.current=false;return;}
                 setEditor({index:i,rule:{...r}});
-              }}>{describe(r,f)}</button>
+              }}>{description}</button>
           </div>
           <button type="button" role="switch" className="switch" aria-checked={r.enabled}
             aria-label={'Enable filter '+(i+1)+' on '+name}

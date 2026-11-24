@@ -65,23 +65,37 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
             {!included && <small className="hint field-hidden">Hidden by grouping</small>}
           </div>
         </div>
-        {f.measure ? <select className="field-grouping" aria-label={'Aggregation for '+label}
-          title="Choose a calculation or keep this column for detail rows" value={method??'sum'}
-          onChange={e=>onAggregationChange(f.id,e.target.value as Aggregation|'none')}>
-          <option value="none">None</option>
-          {numericOptions.map(value=><option key={value} value={value}>{aggregationLabels[value]}</option>)}
-        </select> : <span className="hint">{method && method!=='none'?aggregationLabels[method]:null}</span>}
-        <button type="button" className="switch field-sort" role="switch" aria-checked={enabled} disabled={!included}
-          aria-label={'Sort by '+label} title={enabled?'Exclude from row sorting':'Include in row sorting'}
-          onClick={()=>sort({field:f.id,direction,enabled:!enabled})}><span/></button>
-        <select className="field-priority" aria-label={'Sort priority for '+label} title="Priority 1 sorts first"
-          disabled={!included || !enabled} value={enabled?setting?.priority:''}
-          onChange={e=>sort({field:f.id,direction,enabled:true,priority:Number(e.target.value)})}>
-          {enabled?priorities.map(n=><option key={n} value={n}>{n}</option>):<option value="">—</option>}
-        </select>
-        <button type="button" className="field-direction" role="switch" aria-checked={desc} disabled={!included || !enabled}
-          aria-label={'Descending order for '+label} title={desc?'Descending. Switch to ascending.':'Ascending. Switch to descending.'}
-          onClick={()=>sort({field:f.id,direction:desc?'asc':'desc',enabled:true})}>{desc?'↓ Desc':'↑ Asc'}</button>
+        <div className="field-setting field-calculation">
+          {f.measure ? <>
+            <span className="field-setting-caption" aria-hidden="true">Calculation</span>
+            <select className="field-grouping" aria-label={'Aggregation for '+label}
+              title="Choose a calculation or keep this column for detail rows" value={method??'sum'}
+              onChange={e=>onAggregationChange(f.id,e.target.value as Aggregation|'none')}>
+              <option value="none">None</option>
+              {numericOptions.map(value=><option key={value} value={value}>{aggregationLabels[value]}</option>)}
+            </select>
+          </> : <span className="hint">{method && method!=='none'?aggregationLabels[method]:null}</span>}
+        </div>
+        <div className="field-setting">
+          <span className="field-setting-caption" aria-hidden="true">Sort</span>
+          <button type="button" className="switch field-sort" role="switch" aria-checked={enabled} disabled={!included}
+            aria-label={'Sort by '+label} title={enabled?'Exclude from row sorting':'Include in row sorting'}
+            onClick={()=>sort({field:f.id,direction,enabled:!enabled})}><span/></button>
+        </div>
+        <div className="field-setting">
+          <span className="field-setting-caption" aria-hidden="true">Priority</span>
+          <select className="field-priority" aria-label={'Sort priority for '+label} title="Priority 1 sorts first"
+            disabled={!included || !enabled} value={enabled?setting?.priority:''}
+            onChange={e=>sort({field:f.id,direction,enabled:true,priority:Number(e.target.value)})}>
+            {enabled?priorities.map(n=><option key={n} value={n}>{n}</option>):<option value="">—</option>}
+          </select>
+        </div>
+        <div className="field-setting">
+          <span className="field-setting-caption" aria-hidden="true">Direction</span>
+          <button type="button" className="field-direction" role="switch" aria-checked={desc} disabled={!included || !enabled}
+            aria-label={'Descending order for '+label} title={desc?'Descending. Switch to ascending.':'Ascending. Switch to descending.'}
+            onClick={()=>sort({field:f.id,direction:desc?'asc':'desc',enabled:true})}>{desc?'↓ Desc':'↑ Asc'}</button>
+        </div>
         <button type="button" className="remove-field" aria-label={'Remove '+label} onClick={()=>remove(f.id)}><Icon name="close" size={12}/></button>
       </div>;
     })}</div>
