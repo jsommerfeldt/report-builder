@@ -210,7 +210,8 @@ button.field-row { width: 100%; text-align: left; }
 .move-field:active { cursor: grabbing; }
 .move-field > svg { color: var(--soft); }
 .column-ordinal { display: grid; place-items: center; min-height: 18px; border-radius: var(--radius); background: var(--accent-subtle); color: var(--accent-hover); font-size: 10px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.field-name { min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.35; }
+.field-name, .filter-name { min-width: 0; font-weight: 600; }
+.field-name { font-size: 12px; line-height: 1.35; }
 .field-hidden, .column-name-button > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .field-hidden { font-weight: 400; }
 .column-name-button { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; padding: 2px 3px; border-radius: var(--radius); text-align: start; vertical-align: middle; }
@@ -260,14 +261,12 @@ button.field-row { width: 100%; text-align: left; }
 .filter-move:active { cursor: grabbing; }
 .query-drag-hint { margin-bottom: 10px; padding: 8px; border-radius: var(--radius); background: var(--accent-subtle); color: var(--accent-hover); font-size: 12px; }
 .filter-content { display: grid; gap: 2px; min-width: 0; padding: 3px 1px; text-align: left; font-size: 12px; }
-.filter-name { min-width: 0; font-weight: 650; }
 .filter-condition { padding: 0 3px; color: var(--muted); text-align: start; overflow-wrap: anywhere; touch-action: none; }
 .filter-condition > svg, .filter-move .column-ordinal { display: none; }
 .query-controls[data-compact=true] .filter-rule-grid { grid-template-columns: 38px minmax(0, 1fr) 36px 22px; }
 .query-controls[data-compact=true] .filter-move { grid-template-columns: 13px 20px; gap: 5px; }
 .query-controls[data-compact=true] .filter-move .column-ordinal { display: grid; width: 100%; color: var(--accent-hover); }
 .query-controls[data-compact=true] .filter-content { grid-template-columns: minmax(0, 1fr) 24px; align-items: center; }
-.query-controls[data-compact=true] .filter-name { font-weight: 400; }
 .query-controls[data-compact=true] .filter-condition { display: grid; place-items: center; height: 24px; }
 .query-controls[data-compact=true] .filter-condition > span { display: none; }
 .query-controls[data-compact=true] .filter-condition > svg { display: block; }
