@@ -39,21 +39,23 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
   const placeholder=field.kind==='date'?'Search or enter YYYY-MM-DD':
     field.kind==='datetime'?'Search or enter YYYY-MM-DD HH:MM':'Search or enter a value';
   return <div className="value-picker">
-    <div className="filter-value-heading"><label htmlFor="filter-value-search">{multiple?'Values':'Value'}</label>
-      {changeCase && <label className="filter-case"><input type="checkbox" checked={caseSensitive??false}
-        onChange={e=>changeCase(e.target.checked)}/>Match case</label>}
-      {multiple && selected.length>0 && <span className="hint">{selected.length} selected</span>}
+    <label className="filter-value-label" htmlFor="filter-value-search">{multiple?'Values':'Value'}</label>
+    <div className="filter-value-search">
+      <input id="filter-value-search" type="search" maxLength={160} value={query} placeholder={placeholder}
+        onChange={e=>search(e.target.value)} onKeyDown={e=>{
+          if(e.key!=='Enter' || e.nativeEvent.isComposing)return;
+          e.preventDefault();
+          const matched=options.find(v=>v===text)??options.find(v=>same(v,text));
+          if(custom || (matched && !contains(selected,matched) && (!multiple || selected.length<256))){
+            choose(matched??text);
+            search('');
+          }
+        }}/>
+      {changeCase && <button type="button" className="secondary-btn match-case" aria-label="Match case"
+        aria-pressed={caseSensitive??false} title="Match case" onClick={()=>changeCase(!caseSensitive)}>
+        <span aria-hidden="true">Aa</span>
+      </button>}
     </div>
-    <input id="filter-value-search" type="search" maxLength={160} value={query} placeholder={placeholder}
-      onChange={e=>search(e.target.value)} onKeyDown={e=>{
-        if(e.key!=='Enter' || e.nativeEvent.isComposing)return;
-        e.preventDefault();
-        const matched=options.find(v=>v===text)??options.find(v=>same(v,text));
-        if(custom || (matched && !contains(selected,matched) && (!multiple || selected.length<256))){
-          choose(matched??text);
-          search('');
-        }
-      }}/>
     {selected.length>0 && <div className="picked-values" aria-label="Chosen values">{selected.map(v=><button type="button" key={v} aria-label={'Remove value '+v}
       onClick={()=>change(selected.filter(x=>x!==v))}>{v}<Icon name="close" size={11}/></button>)}</div>}
     {custom && <button className="text-action custom-value" type="button" onClick={()=>{choose(text);search('');}}>Use “{text}”</button>}

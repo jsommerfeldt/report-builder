@@ -33,10 +33,11 @@ function allowsMultiple(op:FilterOp) {return op==='in' || op==='neq';}
 function selectedValues(value:ReportFilter['value']|undefined) {
   return Array.isArray(value)?value:typeof value==='string' && value?[value]:[];
 }
-function describe(rule:ReportFilter,field:Field) {
+function summarize(rule:ReportFilter,field:Field) {
   const value=rule.value;
   if(isPeriod(value))return (value.direction==='last'?'Last':'Next')+' '+value.amount+' '+(value.amount===1?value.unit.slice(0,-1):value.unit);
-  return [label(rule.op,field),Array.isArray(value)?value.join(', '):value,rule.caseSensitive?'· Match case':''].filter(Boolean).join(' ');
+  const count=selectedValues(value).length;
+  return [label(rule.op,field),count?count+' selected':'',rule.caseSensitive?'Match case':''].filter(Boolean).join(' · ');
 }
 function changeCondition(rule:ReportFilter,op:FilterOp):ReportFilter {
   const selected=selectedValues(rule.value);
@@ -78,7 +79,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
     const index=editor?.index;
     setEditor(null);
     requestAnimationFrame(()=>{
-      const editButtons=overview.current?.querySelectorAll<HTMLButtonElement>('.filter-condition');
+      const editButtons=overview.current?.querySelectorAll<HTMLButtonElement>('.filter-edit');
       (index===undefined?overview.current:editButtons?.[index]??overview.current)?.focus();
     });
   }
@@ -142,7 +143,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
       {rules.length ? <ul className="filter-list" aria-label="Filter rules">{rules.map((r,i)=>{
         const f=fields.find(field=>field.id===r.field)!;
         const name=columnNames?.[f.id]??f.label;
-        const description=describe(r,f);
+        const summary=summarize(r,f);
         return <li key={i} className={'filter-rule-grid'+(!r.enabled?' rule-off':'')} onPointerDown={e=>beginRow(e,f.id)}>
           <button type="button" className="move-field" aria-label={'Move '+name+' to Columns'} aria-keyshortcuts="Shift+ArrowUp"
             title="Drag to Columns or press Shift+Up" onPointerDown={e=>begin(e,f.id)}
@@ -155,12 +156,13 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
               <EditableColumnName name={name} source={sourceColumn(f,entities)} onRename={next=>rename(f,next)}
                 dragged={moved} onPointerDown={e=>begin(e,f.id)}/>
             </div>
-            <button type="button" className="filter-condition" aria-label={'Edit filter '+(i+1)} aria-describedby={'filter-name-'+i}
-              title={description} onPointerDown={e=>begin(e,f.id)} onClick={e=>{
-                if(moved.current && e.detail>0){moved.current=false;return;}
-                setEditor({index:i,rule:{...r}});
-              }}><span>{description}</span><Icon name="edit" size={14}/></button>
+            <span className="filter-summary" title={summary}>{summary}</span>
           </div>
+          <button type="button" className="icon-button filter-edit" aria-label={'Edit filter '+(i+1)} aria-describedby={'filter-name-'+i}
+            title="Edit filter" onPointerDown={e=>begin(e,f.id)} onClick={e=>{
+              if(moved.current && e.detail>0){moved.current=false;return;}
+              setEditor({index:i,rule:{...r}});
+            }}><Icon name="edit" size={14}/></button>
           <button type="button" role="switch" className="switch" aria-checked={r.enabled}
             aria-label={'Enable filter '+(i+1)+' on '+name}
             onClick={()=>onChange(rules.map((x,j)=>j===i?{...x,enabled:!x.enabled}:x))}><span/></button>
