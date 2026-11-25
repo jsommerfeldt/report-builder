@@ -265,16 +265,13 @@ button.field-row { width: 100%; text-align: left; }
 .filter-list .rule-off { background: var(--surface); }
 .query-drag-hint { margin-bottom: 10px; padding: 8px; border-radius: var(--radius); background: var(--accent-subtle); color: var(--accent-hover); font-size: 12px; }
 .filter-content { display: grid; gap: 2px; min-width: 0; padding-block: 3px; text-align: left; font-size: 12px; }
-.filter-summary, .filter-single-value, .filter-static-name { padding-inline: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.filter-summary, .filter-single-value { color: var(--muted); }
-.filter-single-value { display: none; }
+.filter-summary, .filter-static-name { padding-inline: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-summary { color: var(--muted); }
 .filter-static-name { display: block; padding-block: 2px; }
 .filter-edit.icon-button { width: 24px; height: 24px; touch-action: none; }
 .filter-edit.icon-button:is(:hover:enabled,[aria-expanded=true]) { background: var(--accent-subtle); color: var(--accent-hover); }
 .query-controls[data-compact=true] .filter-content { padding-block: 0; }
-.query-controls[data-compact=true] .filter-content:has(.filter-single-value) { grid-template-columns: minmax(0, 1fr) fit-content(45%); align-items: center; }
 .query-controls[data-compact=true] .filter-summary { display: none; }
-.query-controls[data-compact=true] .filter-single-value { display: block; }
 .rule-off .filter-content { color: var(--muted); }
 .switch { flex: none; width: 28px; height: 16px; padding: 2px; border-radius: 10px; background: #6c7882; }
 .switch span { display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); }

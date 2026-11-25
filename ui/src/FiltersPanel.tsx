@@ -188,7 +188,6 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
         const draft=i===rules.length;
         const expanded=editorIndex===i;
         const summary=draft?'New filter':summarize(r,f);
-        const values=selectedValues(r.value);
         return <li key={i} className={'filter-rule'+(!r.enabled?' rule-off':'')} data-expanded={expanded}>
           <div className="filter-rule-grid" onPointerDown={e=>{if(!editor)beginRow(e,f.id,i);}}>
             <button type="button" className="move-field" aria-label={'Move '+name+' to Columns'} aria-keyshortcuts="Shift+ArrowUp" disabled={!!editor}
@@ -204,7 +203,6 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
                     dragged={moved} onPointerDown={e=>begin(e,f.id,i)}/>}
               </div>
               <span className="filter-summary" title={summary}>{summary}</span>
-              {!draft && values.length===1 && <span className="filter-single-value" title={summary}>{values[0]}</span>}
             </div>
             <button type="button" className="icon-button filter-edit" aria-label={'Edit filter '+(i+1)} aria-describedby={'filter-name-'+i}
               aria-expanded={expanded} aria-controls={expanded?'filter-editor':undefined} disabled={!!editor && !expanded}
