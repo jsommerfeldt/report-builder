@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Catalog,LibraryClient,Preview,ReportClient,SavedInfo,SavedReport,sourceColumn} from './client';
+import {Catalog,datasetFields,LibraryClient,Preview,ReportClient,SavedInfo,SavedReport,sourceColumn} from './client';
 import {ReportBuilder} from './ReportBuilder';
 import {numericResult,resultCell,resultLabel} from './PreviewPane';
 import {Icon} from './Icon';
@@ -36,7 +36,8 @@ function ReportResults({report,catalog,library,onReports}:{report:SavedInfo;cata
       e=>{if(active)setError(e instanceof Error?e.message:'The dataset could not be run.');});
     return ()=>{active=false;};
   },[report,library,offset,retry]);
-  const fields=data?.fields.map(id=>catalog.fields.find(field=>field.id===id)!)??[];
+  const available=datasetFields(catalog.fields,data?.measures);
+  const fields=data?.fields.map(id=>available.find(field=>field.id===id)!)??[];
   return <div><WorkspaceBar onReports={onReports}/><main className="run-main">
     <div className="doc-status"><Icon name="grid" size={15}/>Dataset results</div>
     <h1 ref={title} tabIndex={-1}>{report.name}</h1>

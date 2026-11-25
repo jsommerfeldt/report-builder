@@ -26,7 +26,8 @@ CSV_COLUMNS_WITH_WAREHOUSES = {
 }
 COMPANIES = ("0001", "0030")
 LEGACY_COMPANY = "0030"
-ENTITIES = {"sales": "Sales", "customer": "Customers", "product": "Products", "trip": "Trips", "warehouse": "Warehouses"}
+ENTITIES = {"sales": "Sales", "customer": "Customers", "product": "Products", "trip": "Trips", "warehouse": "Warehouses",
+            "measure": "Measures"}
 # entity -> (CSV relation, fact foreign key, dimension primary key)
 RELATIONSHIPS = {
     "customer": ("dim_customers", "customer_key", "customer_key"),
@@ -49,7 +50,7 @@ class Field:
 
     @property
     def measure(self):
-        return self.kind in ("currency", "quantity")
+        return self.kind in ("currency", "quantity", "percent")
 
 
 FIELDS = (
@@ -83,8 +84,10 @@ FIELDS = (
 )
 BY_ID = {field.id: field for field in FIELDS}
 MEASURES = tuple(field.column for field in FIELDS if field.measure)
-NUMERIC_AGGREGATIONS = ("sum", "avg", "min", "max", "count", "none")
+MEASURE_AGGREGATIONS = ("sum", "avg", "min", "max", "count")
+NUMERIC_AGGREGATIONS = (*MEASURE_AGGREGATIONS, "none")
 DIMENSION_AGGREGATIONS = ("first", "last", "count", "unique")
+DECIMAL_PATTERN = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
 PREVIEW_LIMIT = 50
 STARTER = {"version": 1, "source": "sales", "mode": "summary",
            "fields": ["customer.shippingstate", "product.productnumber", "sales.sales", "sales.shipquantitycseq"],
@@ -95,9 +98,50 @@ class InvalidDefinition(ValueError):
     pass
 
 
+def validate_measures(measures):
+    if not isinstance(measures, dict):
+        raise InvalidDefinition("Invalid dataset measures.")
+
+    def validate_aggregate(term):
+        if not isinstance(term, dict) or set(term) != {"field", "aggregation"}:
+            raise InvalidDefinition("Choose a numeric field and aggregation for the measure.")
+        field = BY_ID.get(term["field"]) if isinstance(term["field"], str) else None
+        if not field or not field.measure or term["aggregation"] not in MEASURE_AGGREGATIONS:
+            raise InvalidDefinition("Choose a supported aggregation on a numeric source field.")
+
+    for key, measure in measures.items():
+        if not isinstance(key, str) or not re.fullmatch(r"measure\.[a-zA-Z0-9_-]{1,80}", key):
+            raise InvalidDefinition("Invalid measure ID.")
+        required = {"name", "format", "left"}
+        if not isinstance(measure, dict) or set(measure) not in (required, required | {"operator", "right"}):
+            raise InvalidDefinition("Incomplete measure formula.")
+        name = measure["name"]
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80 or re.search(r"[\x00-\x1f\x7f]", name):
+            raise InvalidDefinition("Enter a measure name of 1 to 80 characters.")
+        if measure["format"] not in ("currency", "quantity", "percent"):
+            raise InvalidDefinition("Choose a measure display format.")
+        validate_aggregate(measure["left"])
+        if "operator" in measure:
+            if measure["operator"] not in ("+", "-", "*", "/"):
+                raise InvalidDefinition("Choose a supported measure operation.")
+            right = measure["right"]
+            if isinstance(right, dict) and set(right) == {"constant"}:
+                value = right["constant"]
+                if not isinstance(value, str) or len(value) > 160 or not DECIMAL_PATTERN.fullmatch(value):
+                    raise InvalidDefinition("Enter a decimal number for the measure constant.")
+            else:
+                validate_aggregate(right)
+    return {key: {**m, "name": m["name"].strip()} for key, m in measures.items()}
+
+
+def dataset_fields(measures):
+    return {**BY_ID, **{key: Field("measure", key.split(".", 1)[1], m["name"], m["format"])
+                       for key, m in measures.items()}}
+
+
 def filter_operand(field, value, *, case_sensitive=False):
     if field.measure:
-        if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", value):
+        if not DECIMAL_PATTERN.fullmatch(value):
             raise InvalidDefinition("Enter a decimal number for " + field.label + ".")
         return Decimal(value)
     if field.kind == "date":
@@ -129,17 +173,19 @@ def relative_range(field, value, now):
     return start.isoformat(), end.isoformat()
 
 
-def validate_filters(rules):
+def validate_filters(rules, fields=BY_ID):
     if not isinstance(rules, list):
         raise InvalidDefinition("Filters must be a list of rules.")
     for rule in rules:
         if not isinstance(rule, dict) or set(rule) - {"caseSensitive", "scope"} != {"field", "op", "value", "enabled"}:
             raise InvalidDefinition("Invalid filter format.")
         key, op, value = rule["field"], rule["op"], rule["value"]
-        if not isinstance(key, str) or key not in BY_ID or type(rule["enabled"]) is not bool:
+        if not isinstance(key, str) or key not in fields or type(rule["enabled"]) is not bool:
             raise InvalidDefinition("Choose an available filter field.")
-        field = BY_ID[key]
+        field = fields[key]
         scope = rule.get("scope", "input")
+        if field.entity == "measure" and scope != "output":
+            raise InvalidDefinition("A measure filters Output rows.")
         if scope not in ("input", "output") or (scope == "output" and not field.measure):
             raise InvalidDefinition("Choose Input rows or Output rows. Output rows requires a numeric column.")
         if "caseSensitive" in rule and (type(rule["caseSensitive"]) is not bool or
@@ -174,28 +220,35 @@ def validate_filters(rules):
 def summary_fields(definition):
     group_by = definition.get("groupBy")
     aggregations = definition.get("aggregations", {})
+    measures = definition.get("measures", {})
     return [key for key in definition["fields"] if
-            (aggregations.get(key) != "none" if BY_ID[key].measure
+            key in measures or (aggregations.get(key) != "none" if BY_ID[key].measure
              else key in aggregations or group_by is None or key in group_by)]
 
 
 def validate_definition(value):
     if (not isinstance(value, dict)
-            or set(value) - {"filters", "order", "groupBy", "aggregations", "columnNames"}
+            or set(value) - {"filters", "order", "groupBy", "aggregations", "columnNames", "measures"}
             != {"version", "source", "mode", "fields"}):
         raise InvalidDefinition("The dataset definition has an unsupported format.")
     if type(value["version"]) is not int or value["version"] not in (1, 2) or value["source"] != "sales":
         raise InvalidDefinition("The dataset source or definition version is unavailable.")
     if value["mode"] not in ("detail", "summary"):
         raise InvalidDefinition("Choose a detail or summary preview.")
+    measures = validate_measures(value.get("measures", {}))
+    fields = dataset_fields(measures)
     ids = value["fields"]
-    if not isinstance(ids, list) or not 1 <= len(ids) <= len(FIELDS):
+    if not isinstance(ids, list) or not 1 <= len(ids) <= len(fields):
         raise InvalidDefinition("Choose at least one available field.")
-    if any(not isinstance(key, str) or key not in BY_ID for key in ids) or len(set(ids)) != len(ids):
+    if any(not isinstance(key, str) or key not in fields for key in ids) or len(set(ids)) != len(ids):
         raise InvalidDefinition("Each selected field must be available and appear once.")
     result = {"version": value["version"], "source": "sales", "mode": value["mode"], "fields": list(ids)}
+    if measures:
+        result["measures"] = measures
+        if value["mode"] == "detail" and any(key in measures for key in ids):
+            raise InvalidDefinition("Select grouped results to display a measure.")
     if "filters" in value:
-        result["filters"] = validate_filters(value["filters"])
+        result["filters"] = validate_filters(value["filters"], fields)
     if "columnNames" in value:
         names = value["columnNames"]
         available = set(ids) | {rule["field"] for rule in result.get("filters", ())}
@@ -209,7 +262,7 @@ def validate_definition(value):
             result["columnNames"] = {key: name.strip() for key, name in names.items()}
     if "groupBy" in value:
         group_by = value["groupBy"]
-        dimensions = {key for key in ids if not BY_ID[key].measure}
+        dimensions = {key for key in ids if not fields[key].measure}
         if (not isinstance(group_by, list) or len(group_by) > len(dimensions)
                 or any(not isinstance(key, str) or key not in dimensions for key in group_by)
                 or len(set(group_by)) != len(group_by)):
@@ -218,7 +271,7 @@ def validate_definition(value):
     if "aggregations" in value:
         aggregations = value["aggregations"]
         if not isinstance(aggregations, dict) or any(
-            key not in ids or method not in (NUMERIC_AGGREGATIONS if BY_ID[key].measure else DIMENSION_AGGREGATIONS)
+            key not in ids or key in measures or method not in (NUMERIC_AGGREGATIONS if fields[key].measure else DIMENSION_AGGREGATIONS)
             for key, method in aggregations.items()
         ):
             raise InvalidDefinition("Choose a supported aggregation for each selected column.")

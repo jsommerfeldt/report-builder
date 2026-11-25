@@ -200,6 +200,17 @@ button.field-row { width: 100%; text-align: left; }
 .totals-option input { width: 14px; height: 14px; flex: none; accent-color: var(--accent); }
 .configuration-scroll:focus-visible { outline-offset: -2px; }
 .configuration-scroll { overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; scrollbar-color: var(--line-control) transparent; }
+.new-measure.secondary-btn { margin-block-end: 8px; min-height: 28px; padding: 3px 8px; color: var(--accent-hover); }
+.measure-editor { display: grid; gap: 8px; margin-block-end: 10px; padding: 10px; background: var(--surface); border: 1px solid var(--build-line); border-radius: var(--radius); }
+.measure-editor h4 { margin: 0; font-size: 13px; }
+.measure-editor label, .measure-editor legend { font-size: 12px; font-weight: 600; }
+.measure-editor label { display: grid; gap: 3px; }
+.measure-editor fieldset { display: grid; gap: 5px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.measure-editor legend { padding: 0 0 3px; }
+.measure-term { display: grid; grid-template-columns: clamp(84px, 32%, 104px) minmax(0, 1fr); gap: 5px; }
+.measure-editor :is(input, select) { width: 100%; min-width: 0; min-height: 30px; padding: 3px 6px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--surface); font-size: 12px; font-weight: 400; }
+.edit-formula, .measure-filter-scope { color: var(--accent-hover); }
+.measure-filter-scope { justify-self: end; font-size: 12px; }
 .field-stack, .filter-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .field-control-grid { display: grid; grid-template-columns: minmax(133px, 1fr) 75px 36px 41px 45px 20px; align-items: center; gap: 4px; padding: 3px 5px; }
 .configuration-scroll .field-control-grid { min-width: 408px; }

@@ -7,6 +7,7 @@ import {EditableColumnName} from './EditableColumnName';
 
 const dollars = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD'});
 const quantity = new Intl.NumberFormat('en-US', {maximumFractionDigits:4});
+const percent = new Intl.NumberFormat('en-US', {style:'percent',maximumFractionDigits:2});
 export function numericResult(field:Field,aggregation?:Aggregation) {
   return field.measure || aggregation==='count' || aggregation==='unique';
 }
@@ -14,6 +15,7 @@ export function resultCell(value: string | null, field: Field, aggregation?:Aggr
   if (value === null || value === '') return <span className="empty-value" aria-label="Blank">—</span>;
   if (aggregation === 'count' || aggregation === 'unique') return quantity.format(Number(value));
   if (field.kind === 'currency') return dollars.format(Number(value));
+  if (field.kind === 'percent') return percent.format(Number(value));
   if (field.kind === 'quantity') return quantity.format(Number(value));
   return value;
 }

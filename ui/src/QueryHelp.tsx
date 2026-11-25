@@ -5,9 +5,10 @@ export const columnsHelp={
   title:'Columns Help',
   body:<div className="query-help-content">
     <ul className="query-help-list">
-      <li>Click a field in <strong>Objects</strong> to add it. Use <strong>Run preview</strong> beside the Preview title to load rows.</li>
+      <li>Click a field in <strong>Objects</strong> to add it. Use <strong>Run preview</strong> above Save to load rows.</li>
       <li>Drag a column row to reorder it. Turn on <strong>Sort</strong> to order the results by that column.</li>
       <li>For totals by state, add <strong>Shipping State</strong> and <strong>Sales</strong> to a new dataset. Keep <strong>Sum</strong> selected on Sales.</li>
+      <li>Choose <strong>+ Measure</strong> for a calculation such as total sales divided by shipped case equivalents. Find it again under <strong>Objects → Measures</strong>.</li>
     </ul>
     <details className="query-help-more">
       <summary>Compare detail rows and grouped totals</summary>
@@ -22,7 +23,7 @@ export const filtersHelp={
     <ol className="query-help-list">
       <li>Drag a field from <strong>Objects</strong> or <strong>Columns</strong> into <strong>Filters</strong>, or focus the field and press <strong>Shift+Down</strong>.</li>
       <li>Choose a <strong>Condition</strong>, then select or enter any values it needs.</li>
-      <li>Choose <strong>Apply filter</strong>, then <strong>Run preview</strong> beside the Preview title.</li>
+      <li>Choose <strong>Apply filter</strong>, then <strong>Run preview</strong> above Save.</li>
     </ol>
     <p className="query-help-example">To keep sales shipped to MN or WI, set <strong>Shipping State</strong> to <strong>is</strong> and select <strong>MN</strong> and <strong>WI</strong>.</p>
     <details className="query-help-more">

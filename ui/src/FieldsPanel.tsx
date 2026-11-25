@@ -1,14 +1,13 @@
 import React from 'react';
-import {Aggregation,aggregationLabels,Catalog,ColumnNames,Definition,Field,Order,sourceColumn} from './client';
+import {Aggregation,aggregationLabels,Catalog,ColumnNames,Definition,Field,numericAggregations,Order,sourceColumn} from './client';
 import {Icon} from './Icon';
 import {DropField,useFieldDrag} from './useFieldDrag';
 import {EditableColumnName} from './EditableColumnName';
 
-const numericOptions:Aggregation[]=['sum','avg','min','max','count'];
-
 interface Props {
   fields:Field[]; outputIds:string[]; order:Order[]; drop:DropField; showDropTarget:boolean;
   onAdd:React.MouseEventHandler<HTMLButtonElement>;
+  onEditMeasure(id:string):void;
   onInteraction(field:string|null):void;
   onPreviewHover(active:boolean):void;
   columnNames?:ColumnNames; entities:Catalog['entities']; rename(field:Field,name:string):void;
@@ -19,7 +18,7 @@ interface Props {
 }
 
 export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreviewHover,onAdd,remove,sort,showDropTarget,columnNames,entities,rename,
-  groupBy,summary,canSummarize,onSummaryChange,aggregations,onAggregationChange}:Props) {
+  groupBy,summary,canSummarize,onSummaryChange,aggregations,onAggregationChange,onEditMeasure}:Props) {
   const {begin,beginRow,moved}=useFieldDrag(drop,'fields',onInteraction,onPreviewHover);
   const settings=new Map(order.map(item=>[item.field,item]));
   const priorities=order.filter(item=>item.enabled!==false).map((_,i)=>i+1);
@@ -65,12 +64,13 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
           </div>
         </div>
         <div className="field-setting field-calculation">
-          {f.measure ? <>
+          {f.entity==='measure'?<button type="button" className="field-grouping edit-formula" aria-label={'Edit formula for '+label}
+            onClick={()=>onEditMeasure(f.id)}>Edit formula</button>:f.measure ? <>
             <select className="field-grouping" aria-label={'Aggregation for '+label}
               title="Choose a calculation or keep this column for detail rows" value={method??'sum'}
               onChange={e=>onAggregationChange(f.id,e.target.value as Aggregation|'none')}>
               <option value="none">None</option>
-              {numericOptions.map(value=><option key={value} value={value}>{aggregationLabels[value]}</option>)}
+              {numericAggregations.map(value=><option key={value} value={value}>{aggregationLabels[value]}</option>)}
             </select>
           </> : <span className="hint">{method && method!=='none'?aggregationLabels[method]:null}</span>}
         </div>
@@ -95,7 +95,7 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
       </div>;
     })}</div>
     </div>}
-    {canSummarize && !groupBy.length && <label className="totals-option">
+    {canSummarize && !groupBy.length && !fields.some(f=>f.entity==='measure') && <label className="totals-option">
       <input type="checkbox" checked={summary} onChange={e=>onSummaryChange(e.target.checked)}/>Totals only
     </label>}
   </>;

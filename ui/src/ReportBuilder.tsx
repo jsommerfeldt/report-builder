@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {Aggregation, Catalog, Collision, ColumnNames, Definition, Field, Order, Preview, ReportClient, ReportFilter,
+import {Aggregation, Catalog, Collision, ColumnNames, datasetFields, Definition, Field, Measure, Order, Preview, ReportClient, ReportFilter,
   RequestError, SavedInfo, SavedReport} from './client';
 import {Modal} from './Modal';
 import {FieldLibrary} from './FieldLibrary';
@@ -8,6 +8,7 @@ import {PreviewPane} from './PreviewPane';
 import {FilterEditor,FiltersPanel,newFilterRule} from './FiltersPanel';
 import {LibraryLayout} from './LibraryLayout';
 import {FieldsPanel} from './FieldsPanel';
+import {MeasureEditor} from './MeasureEditor';
 import {Destination,DragSource,DropField} from './useFieldDrag';
 import {WorkspaceBar} from './WorkspaceBar';
 
@@ -23,20 +24,26 @@ function placeField(fields:string[],id:string,anchor?:string,after?:boolean) {
   return reordered;
 }
 
-function definitionKey(d:Definition) {
+function definitionKey(d:Definition,preview=false) {
+  const definitions=d.measures??{};
+  const measures=Object.keys(definitions).sort().filter(id=>!preview || d.fields.includes(id)).map(id=>{
+    const m=definitions[id], right=m.right;
+    return [id,preview?null:m.name,preview?null:m.format,m.left.field,m.left.aggregation,m.operator??null,
+      right && ('constant' in right?right.constant:[right.field,right.aggregation])];
+  });
   return JSON.stringify([d.version,d.source,d.mode,d.fields,d.groupBy?[...d.groupBy].sort():null,(d.filters ?? []).map(r=>{
     const value=r.value;
     const operand=typeof value==='object' && !Array.isArray(value)?[value.direction,value.amount,value.unit]:value;
     return [r.field,r.op,operand,r.enabled,r.caseSensitive??false,r.scope??'input'];
   }),
     d.fields.map(id=>{const o=d.order?.find(item=>item.field===id);return [id,o?.direction??'asc',!!o && o.enabled!==false,o?.priority??null,d.aggregations?.[id]??'sum'];}),
-    Object.entries(d.columnNames??{}).sort()]);
+    Object.entries(d.columnNames??{}).sort(),measures]);
 }
 const message = (e: unknown) => e instanceof Error ? e.message : 'The operation failed.';
 // Display names and output column order do not change the calculated rows.
 function previewKey(d:Definition,outputIds:string[]) {
   return definitionKey({...d,fields:[...outputIds].sort(),groupBy:undefined,columnNames:undefined,
-    aggregations:d.mode==='summary'?d.aggregations:undefined});
+    aggregations:d.mode==='summary'?d.aggregations:undefined},true);
 }
 function includesDimension(d:Definition,id:string) {
   return d.groupBy?.includes(id)??true;
@@ -67,19 +74,23 @@ function withFilters(d:Definition,filters:ReportFilter[],byId:Record<string,Fiel
     if(!fields.includes(id))fields.push(id);
     if(d.mode==='summary' && aggregations[id]==='none')delete aggregations[id];
   }
-  return updateFieldSelection({...d,aggregations},fields,filters,byId);
+  const mode=fields.some(id=>d.measures?.[id])?'summary':d.mode;
+  return updateFieldSelection({...d,mode,aggregations},fields,filters,byId);
 }
 interface BuilderProps {catalog:Catalog; client:ReportClient; initialReport?:SavedReport; folderId?:string|null; onReports?():void}
 interface Draft {definition:Definition;title:string}
 interface EditHistory {entries:Draft[];index:number}
 
-export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:BuilderProps) {
-  const blank=useMemo<Definition>(()=>({version:catalog.starter.version,source:'sales',mode:'summary',fields:[]}),[catalog.starter.version]);
-  const initial = initialReport?.definition ?? (onReports ? blank : catalog.starter);
+export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folderId,onReports}:BuilderProps) {
+  const blank=useMemo<Definition>(()=>({version:sourceCatalog.starter.version,source:'sales',mode:'summary',fields:[]}),[sourceCatalog.starter.version]);
+  const initial = initialReport?.definition ?? (onReports ? blank : sourceCatalog.starter);
   const newReport=Boolean(onReports && !initialReport);
   const initialTitle=initialReport?.name ?? (onReports ? 'Untitled dataset' : 'Sales by state and product');
   const [history,setHistory]=useState<EditHistory>(()=>({entries:[{definition:initial,title:initialTitle}],index:0}));
   const {definition,title}=history.entries[history.index];
+  const catalog=useMemo(()=>({...sourceCatalog,fields:datasetFields(sourceCatalog.fields,definition.measures)}),[sourceCatalog,definition.measures]);
+  const numericSources=useMemo(()=>sourceCatalog.fields.filter(f=>f.measure),[sourceCatalog]);
+  const [measureEditor,setMeasureEditor]=useState<{id?:string}|null>(null);
   const [baseTitle,setBaseTitle]=useState(title);
   const [renaming,setRenaming]=useState(false);
   const [collision,setCollision]=useState<Collision|null>(null);
@@ -110,7 +121,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
   const fieldsTarget=!!pickedField && pickedField.source!=='fields';
   const filtersTarget=!!pickedField && pickedField.source!=='filters';
   const filtersAcceptDrop=!filterEditor;
-  const historyLocked=renaming || !!dialog || !!pickedField || (filtersOpen && !!filterEditor);
+  const historyLocked=renaming || !!dialog || !!pickedField || !!measureEditor || (filtersOpen && !!filterEditor);
   const [notice,setNotice] = useState('');
   const generation = useRef(0);
   const byId = useMemo(() => Object.fromEntries(catalog.fields.map(f => [f.id, f])) as Record<string,Field>, [catalog]);
@@ -118,6 +129,9 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
   const columns=selectedFields.map(id=>byId[id]);
   const groupBy=definition.fields.filter(id=>!byId[id].measure && !definition.aggregations?.[id] && includesDimension(definition,id));
   const grouped=definition.mode==='summary';
+  const groupingNotice=grouped?undefined:groupBy.length
+    ?'This measure summarizes sales by '+groupBy.map(id=>definition.columnNames?.[id]??byId[id].label).join(', ')+'.'
+    :'This measure summarizes all matching sales in one row.';
   const summaryIds=useMemo(()=>summaryFields(definition,byId),[definition,byId]);
   const outputIds=grouped?summaryIds:definition.fields;
   const hasOutput=outputIds.length>0;
@@ -184,7 +198,8 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
   }
   function keepOutputColumn(id:string) {
     const name=definition.columnNames?.[id]??byId[id].label;
-    explainQueryAction('fields','Change the output filter for '+name+' to Input rows or remove it before hiding this column.');
+    explainQueryAction('fields',definition.measures?.[id]?'Remove the output filter for '+name+' before hiding this measure.':
+      'Change the output filter for '+name+' to Input rows or remove it before hiding this column.');
   }
   function changeFields(fields:string[]) {
     const dependent=definition.filters?.find(rule=>rule.scope==='output' && !fields.includes(rule.field));
@@ -192,7 +207,9 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
       keepOutputColumn(dependent.field);
       return;
     }
-    changeDefinition(prev=>updateFieldSelection(prev,fields,prev.filters,byId));
+    const summarize=!!groupingNotice && fields.some(id=>definition.measures?.[id]);
+    if(summarize && !window.confirm(groupingNotice+' Add the measure?'))return;
+    changeDefinition(prev=>updateFieldSelection(summarize?{...prev,mode:'summary'}:prev,fields,prev.filters,byId));
     setNotice('');setError('');
   }
   function changeFilters(filters:ReportFilter[]) {
@@ -202,10 +219,28 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
   }
   function renameColumn(field:Field,value:string) {
     changeDefinition(prev=>{
+      const measure=prev.measures?.[field.id];
+      if(measure)return {...prev,measures:{...prev.measures,[field.id]:{...measure,name:value}}};
       const columnNames={...prev.columnNames};
       if(value===field.label)delete columnNames[field.id];
       else columnNames[field.id]=value;
       return {...prev,columnNames};
+    });
+  }
+  function applyMeasure(measure:Measure) {
+    if(!measureEditor)return;
+    const editing=measureEditor.id;
+    const id=editing??'measure.'+crypto.randomUUID();
+    changeDefinition(prev=>({...prev,mode:editing?prev.mode:'summary',measures:{...prev.measures,[id]:measure},
+      fields:editing?prev.fields:[...prev.fields,id]}));
+    closeMeasureEditor(id);
+    setPopupHint(null);setNotice('');setError('');
+  }
+  function closeMeasureEditor(id?:string) {
+    setMeasureEditor(null);
+    requestAnimationFrame(()=>{
+      const edit=id && document.querySelector<HTMLButtonElement>('[data-column="'+id+'"] .edit-formula');
+      (edit || document.querySelector<HTMLButtonElement>('.new-measure'))?.focus();
     });
   }
   function toggle(id:string) {
@@ -261,7 +296,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     else activatePanel(panel);
   }
   function closePanel(panel:Destination) {
-    if(panel==='fields')setColumnPickTrigger(null);
+    if(panel==='fields'){setColumnPickTrigger(null);setMeasureEditor(null);}
     if(panel==='filters' && pendingMove)setFilterEditor(null);
     setPopupHint(prev=>prev?.panel===panel?null:prev);
     setOpenPanels(prev=>prev.filter(item=>item!==panel));
@@ -287,7 +322,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     const field=byId[id];
     if(!field || filterEditor)return;
     const required=definition.filters?.some(rule=>rule.field===id && rule.scope==='output');
-    const moving=source==='fields' && !copy && !required;
+    const moving=source==='fields' && !copy && !required && field.entity!=='measure';
     setFilterEditor({index:count,rule:newFilterRule(field),moveField:moving?id:undefined});
     setColumnPickTrigger(null);
     revealDestination('filters');
@@ -342,6 +377,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     try { const r=await client.open(id);
       setEditorSession(n=>n+1);setFilterEditor(null);setColumnPickTrigger(null);setPickedField(null);setPreviewDropActive(false);setPopupHint(null);
       setOpenPanels([]);
+      setMeasureEditor(null);
       setHistory({entries:[{definition:r.definition,title:r.name}],index:0});
       setSaved(r); setBaseTitle(r.name); setRenaming(false); setBaseline(definitionKey(r.definition));
       setResult(null); setDialog(null); setNotice('Dataset opened'); void run(r.definition);
@@ -405,7 +441,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
           <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
           <button type="button" className="primary-btn save-dataset" data-dirty={dirty}
             aria-label="Save dataset" title={'Save dataset · '+saveStatus}
-            aria-describedby="dataset-save-status" disabled={!hasOutput || renaming || !!pendingMove}
+            aria-describedby="dataset-save-status" disabled={!hasOutput || renaming || !!pendingMove || !!measureEditor}
             onClick={()=>{setCollision(null);setModalError('');setName(title);setDialog('save');}}>
             <Icon name="save" size={16}/>
           </button>
@@ -421,7 +457,13 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
         panels={{
           fields:{visible:fieldsOpen && !previewDropActive,highlight:fieldsTarget,acceptsDrop:true,content:<>
             {popupHint?.panel==='fields' && <p className="query-drag-hint" role="status">{popupHint.message}</p>}
+            {measureEditor?<MeasureEditor key={measureEditor.id??'new'} fields={numericSources}
+              initial={measureEditor.id?definition.measures?.[measureEditor.id]:undefined} groupingNotice={groupingNotice}
+              onApply={applyMeasure} onCancel={()=>closeMeasureEditor(measureEditor.id)}/>:
+              <button type="button" className="secondary-btn new-measure" aria-label="New measure" disabled={!numericSources.length}
+                onClick={()=>{setColumnPickTrigger(null);setMeasureEditor({});}}><Icon name="plus" size={13}/>Measure</button>}
             <FieldsPanel fields={columns} outputIds={outputIds}
+              onEditMeasure={id=>{setColumnPickTrigger(null);setMeasureEditor({id});}}
               entities={catalog.entities} columnNames={definition.columnNames} rename={renameColumn}
               onAdd={e=>pickColumn(e.currentTarget)}
               order={definition.order??[]} drop={dropField} onInteraction={id=>trackField('fields',id)} onPreviewHover={setPreviewDropActive}
@@ -434,7 +476,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
             <FiltersPanel fields={catalog.fields} entities={catalog.entities} lookup={lookup} rules={definition.filters??[]}
               columnNames={definition.columnNames} rename={renameColumn} open={filtersOpen}
               editor={filterEditor} setEditor={setFilterEditor} drop={dropField} onInteraction={id=>trackField('filters',id)} onPreviewHover={setPreviewDropActive}
-              selectedFields={definition.fields} mode={definition.mode} aggregations={definition.aggregations} onChange={changeFilters}/>
+              selectedFields={definition.fields} mode={definition.mode} groupingNotice={groupingNotice} aggregations={definition.aggregations} onChange={changeFilters}/>
           </>},
         }}/>
       <PreviewPane paneRef={previewPane} data={displayData} outputIds={outputIds} byId={byId} error={error}

@@ -17,7 +17,7 @@ const scopeHints={
 };
 const defaultPeriod:RelativePeriod={direction:'last',amount:7,unit:'days'};
 export function newFilterRule(field:Field):ReportFilter {
-  return {field:field.id,enabled:true,op:'in',value:[]};
+  return {field:field.id,enabled:true,op:'in',value:[],...(field.entity==='measure'?{scope:'output' as const}:{})};
 }
 function temporal(field:Field) {return field.kind==='date' || field.kind==='datetime';}
 function label(op:FilterOp, field:Field) {
@@ -60,10 +60,10 @@ export type FilterEditor = {index:number;rule:ReportFilter;moveField?:string}|nu
 interface Props { fields:Field[]; entities:Catalog['entities']; rules:ReportFilter[]; lookup:ReportClient['values']; onChange(rules:ReportFilter[]):void;
   columnNames?:ColumnNames; rename(field:Field,name:string):void;
   drop:DropField; onInteraction(field:string|null):void; onPreviewHover(active:boolean):void;
-  selectedFields:string[]; mode:Mode; aggregations?:Definition['aggregations'];
+  selectedFields:string[]; mode:Mode; groupingNotice?:string; aggregations?:Definition['aggregations'];
   editor:FilterEditor;setEditor(value:FilterEditor):void;open:boolean }
 export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEditor,open,columnNames,rename,
-  drop,onInteraction,onPreviewHover,selectedFields,mode,aggregations}:Props) {
+  drop,onInteraction,onPreviewHover,selectedFields,mode,groupingNotice,aggregations}:Props) {
   const editing = editor && fields.find(f=>f.id===editor.rule.field);
   const {begin,beginRow,moved}=useFieldDrag(drop,'filters',onInteraction,onPreviewHover);
   const overview=useRef<HTMLDivElement>(null);
@@ -97,11 +97,12 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   function outputHint(field:Field) {
     const name=columnNames?.[field.id]??field.label;
     const method=aggregations?.[field.id]??'sum';
-    const result=mode==='summary'?aggregationLabels[method==='none'?'sum':method]+' of '+name:name;
+    const result=mode==='summary' && field.entity!=='measure'?aggregationLabels[method==='none'?'sum':method]+' of '+name:name;
     const changes=!selectedFields.includes(field.id)?' Adds '+name+' to Columns.'
       :mode==='summary' && method==='none'?' Sets its aggregation to Sum.'
       :editor?.moveField?' Keeps it in Columns.':'';
-    return 'Filters each result row by '+result+'.'+changes;
+    return ['Filters each result row by '+result+'.'+changes, field.entity==='measure'?groupingNotice:'',
+      field.kind==='percent'?'Enter 0.25 for 25%.':''].filter(Boolean).join(' ');
   }
   function closeEditor() {
     const index=editor?.index;
@@ -128,7 +129,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
         {(showValues || editing.measure) && <div className="filter-value-heading">
           {showValues && <label className="filter-value-label filter-condition-label" htmlFor="filter-condition">Condition</label>}
           {showValues && editing.kind==='text' && <MatchCaseButton enabled={editor.rule.caseSensitive} change={changeCase}/>}
-          {editing.measure && <div className="filter-scope-control">
+          {editing.entity==='measure'?<span className="measure-filter-scope">Output rows</span>:editing.measure && <div className="filter-scope-control">
             <span id="filter-scope-label">Apply to</span>
             <div className="filter-scope-options" role="radiogroup" aria-labelledby="filter-scope-label"
               aria-describedby={outputScope?'filter-output-hint':undefined}>

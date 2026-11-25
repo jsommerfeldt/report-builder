@@ -48,10 +48,14 @@ In **Trash**, choose **Delete permanently** and confirm to remove a saved report
 
 1. In **Objects**, expand Sales, Customers, Products, Trips, or Warehouses, or search for a field. Click a field to add it or drag it into **Columns**. Drag columns to reorder them. **Warehouse Code**, **Warehouse Name**, and **Warehouse Company** describe the warehouse recorded on the sale.
 2. In **Columns**, non-numeric fields group the results by default. For numeric fields, use the dropdown to choose a calculation. **Count** counts nonblank values, and **None** keeps a column for detail rows. When no columns define groups, clear **Totals only** to see one row per sale. The **?** icon shows both views.
-3. In **Columns**, turn on **Sort** for each visible column and choose **Asc** or **Desc**. **Run preview** beside the **Preview** title displays the first 50 matching rows after sorting and sizes columns to those rows. Hover over a column name to see its original table and column, or click the name to edit it in place.
+3. In **Columns**, turn on **Sort** for each visible column and choose **Asc** or **Desc**. **Run preview** above **Save dataset** in the sidebar displays the first 50 matching rows after sorting and sizes columns to those rows. Hover over a column name to see its original table and column, or click the name to edit it in place.
 4. Choose **Save dataset** and give the definition a name. Choose **Datasets** to return to the library. Saving an existing dataset updates its revision. If another tab saved first, reopen that revision before editing again.
 
 With no groups selected, **Totals only** calculates the selected aggregations across all matching sales in one row.
+
+Choose **Columns → + Measure** to create a named calculation for the current dataset. For **Sales per Case Equivalent**, select **Sum** of **Sales**, **÷ Divide**, and **Sum** of **Shipped Case Equivalents**. Choose **Currency**, add the measure, and run Preview. The source columns can stay in Objects. Adding **Sales Company** groups the result by company. Without a grouping column the formula uses all matching sales. Division by zero displays a blank.
+
+Use **Edit formula** in Columns to change a measure. Removing its column keeps the formula under **Objects → Measures** for reuse in this dataset. Measure filters apply to **Output rows** after aggregation and before sorting. For a percentage threshold, enter the ratio (for example, `0.25` for 25%).
 
 With the expanded snapshot active, a new report includes sales for `0001` and `0030`. Use **Sales Company** to group or filter by the company on the sale. Older reports still use `0030` and open with an editable **Sales Company** filter. Change or remove that filter to adjust the scope, then run the preview and save the report. An unassigned trip displays blank trip fields.
 

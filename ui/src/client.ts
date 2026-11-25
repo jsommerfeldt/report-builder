@@ -1,6 +1,15 @@
-export type Entity = 'sales' | 'customer' | 'product' | 'trip' | 'warehouse';
+export type Entity = 'sales' | 'customer' | 'product' | 'trip' | 'warehouse' | 'measure';
 export type Mode = 'summary' | 'detail';
-export type Aggregation = 'sum' | 'avg' | 'min' | 'max' | 'count' | 'first' | 'last' | 'unique';
+export const numericAggregations = ['sum','avg','min','max','count'] as const;
+export type NumericAggregation = typeof numericAggregations[number];
+export type Aggregation = NumericAggregation | 'first' | 'last' | 'unique';
+export type AggregateTerm = {field:string; aggregation:NumericAggregation};
+export type MeasureOperator = '+' | '-' | '*' | '/';
+export type MeasureFormat = 'currency' | 'quantity' | 'percent';
+export type Measure = {name:string; format:MeasureFormat; left:AggregateTerm} & (
+  {operator?:undefined;right?:undefined} | {operator:MeasureOperator;right:AggregateTerm | {constant:string}}
+);
+export type Measures = Record<string,Measure>;
 export type Aggregations = Partial<Record<string, Aggregation>>;
 export type ColumnNames = Partial<Record<string,string>>;
 export const aggregationLabels:Record<Aggregation,string>={
@@ -19,16 +28,21 @@ export interface Definition {
   groupBy?:string[];
   aggregations?:Partial<Record<string,Aggregation|'none'>>;
   columnNames?:ColumnNames;
+  measures?:Measures;
 }
-export interface Field { id: string; entity: Entity; label: string; kind: 'currency' | 'quantity' | 'date' | 'datetime' | 'text'; measure: boolean }
+export interface Field { id: string; entity: Entity; label: string; kind: MeasureFormat | 'date' | 'datetime' | 'text'; measure: boolean }
+export function datasetFields(fields:Field[],measures?:Measures):Field[] {
+  if(!measures)return fields;
+  return fields.concat(Object.entries(measures).map(([id,m])=>({id,entity:'measure',label:m.name,kind:m.format,measure:true})));
+}
 export interface Catalog {
-  entities: Record<Entity, string>; fields: Field[]; counts: Record<Entity, number>;
+  entities: Record<Entity, string>; fields: Field[]; counts: Partial<Record<Entity, number>>;
   scope: {company?: string; companies?: string[]; from: string; through: string}; starter: Definition;
 }
 export function sourceColumn(field:Field,entities:Catalog['entities']) {
   return `[${entities[field.entity]}].[${field.label}]`;
 }
-export interface Preview { fields: string[]; rows: (string | null)[][]; total: number; limit: number; sourceRows: number; aggregations?:Aggregations; columnNames?:ColumnNames }
+export interface Preview { fields: string[]; rows: (string | null)[][]; total: number; limit: number; sourceRows: number; aggregations?:Aggregations; columnNames?:ColumnNames; measures?:Measures }
 export interface SavedInfo { id: string; name: string; updated: string; revision: number; folderId?:string|null; deletedAt?:string }
 export interface SavedReport extends SavedInfo { definition: Definition }
 export type Overwrite = Pick<SavedInfo,'id'|'revision'>;

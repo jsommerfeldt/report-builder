@@ -125,6 +125,58 @@ class PilotTest(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(InvalidDefinition):
                 self.snapshot.preview({**query, "aggregations": invalid})
 
+    def test_measure_operands_filters_order_and_persistence(self):
+        sales = {"field": "sales.sales", "aggregation": "sum"}
+        cases = {"field": "sales.shipquantitycseq", "aggregation": "sum"}
+        rate, adjusted = "measure.rate", "measure.adjusted"
+        measures = {rate: {"name": "Sales per case", "format": "currency", "left": sales, "operator": "/", "right": cases},
+                    adjusted: {"name": "Adjusted average", "format": "quantity", "left": {**sales, "aggregation": "avg"},
+                               "operator": "+", "right": {"constant": "1.5"}}}
+        first = self.snapshot.facts[0]
+        self.snapshot.facts.append({**first, "customer_key": "4", "sales": Decimal("20"), "shipquantitycseq": Decimal("1")})
+        query = {**self.d, "fields": [rate, "customer.shippingstate", adjusted, "sales.sales"], "measures": measures,
+                 "order": [{"field": rate, "direction": "desc"}]}
+        rows = self.snapshot.preview(query)["rows"]
+        self.assertEqual(rows, [["20", "~NO", "21.5", "20"],
+                                [str(Decimal("12.10") / Decimal("1.2501")), "MN", "7.55", "12.10"]])
+        self.assertEqual(self.snapshot.preview(query, offset=1, limit=1)["rows"], rows[1:])
+        input_rule = {"field": "sales.sales", "op": "gt", "value": "0", "enabled": True}
+        output_rule = {"field": rate, "op": "gte", "value": "10", "enabled": True, "scope": "output"}
+        self.assertEqual(self.snapshot.preview({**query, "filters": [output_rule]})["rows"], rows[:1])
+        query["filters"] = [input_rule, output_rule]
+        expected = self.snapshot.preview(query)
+        self.assertEqual(expected["rows"][1], ["11.36", "MN", "15.70", "14.20"])
+        client = self.client()
+        self.sign_in(client)
+        saved = client.post("/api/reports", json={"name": "Measures", "definition": query},
+                            base_url=ORIGIN, headers={"Origin": ORIGIN})
+        self.assertEqual(saved.status_code, 201)
+        route = "/api/reports/" + saved.json["id"]
+        self.assertEqual(client.get(route, base_url=ORIGIN).json["definition"]["measures"], measures)
+        self.assertEqual(client.get(route+"/results?revision=1", base_url=ORIGIN).json, expected)
+
+    def test_measure_arithmetic_blanks_and_validation(self):
+        key = "measure.example"
+        left = {"field": "sales.sales", "aggregation": "sum"}
+        measure = {"name": "Example", "format": "percent", "left": left}
+        def preview(formula, **overrides):
+            return self.snapshot.preview({**self.d, "fields": [key], "measures": {key: formula}, **overrides})["rows"]
+        for op, constant, expected in [("+", "1", "13.10"), ("-", "1", "11.10"), ("*", "2", "24.20"),
+                                       ("/", "2", "6.05"), ("/", "0", None)]:
+            self.assertEqual(preview({**measure, "operator": op, "right": {"constant": constant}}), [[expected]])
+        self.assertEqual(preview(measure, fields=["customer.shippingstate", key]), [["MN", "12.10"], ["~NO", None]])
+        self.assertEqual(preview(measure, filters=[{"field": "sales.sales", "op": "gt", "value": "100", "enabled": True}]), [])
+        self.assertEqual(preview(measure, mode="detail", fields=["sales.sales"]), [["14.20"], ["-2.10"], [None]])
+        for invalid in [{"operator": "+"}, {"format": "other"}, {"operator": "/", "right": {"constant": "NaN"}},
+                        {"operator": "^", "right": left}, {"left": {**left, "field": key}},
+                        {"left": {**left, "aggregation": "none"}}, {"left": {**left, "field": "product.productnumber"}}]:
+            with self.subTest(invalid=invalid), self.assertRaises(InvalidDefinition):
+                preview({**measure, **invalid})
+        for overrides in [{"mode": "detail"}, {"groupBy": [key]}, {"aggregations": {key: "sum"}},
+                          {"fields": ["measure.unknown"]}, {"filters": [{"field": key, "op": "blank", "enabled": True, "value": ""}]}]:
+            with self.subTest(overrides=overrides), self.assertRaises(InvalidDefinition):
+                preview(measure, **overrides)
+
     def test_dimension_aggregations_respect_groups_blanks_and_source_order(self):
         state, product, sales = "customer.shippingstate", "product.productdesc", "sales.sales"
         blank = {**self.snapshot.facts[0], "product_key": "5"}
@@ -223,6 +275,17 @@ class PilotTest(unittest.TestCase):
         definition = {**self.d, "version": 2, "fields": ["sales.company", "sales.sales"]}
         companies = [row[0] for row in snapshot.preview(definition)["rows"]]
         self.assertEqual(sorted(companies), ["0001", "0030"])
+        measure = {"name": "Sales per Case Equivalent", "format": "currency",
+                   "left": {"field": "sales.sales", "aggregation": "sum"}, "operator": "/",
+                   "right": {"field": "sales.shipquantitycseq", "aggregation": "sum"}}
+        rates = {**definition, "fields": ["sales.company", "measure.rate"], "measures": {"measure.rate": measure}}
+        checks = json.loads((BUNDLED_SNAPSHOT / "manifest.json").read_text())["verification"]
+        for company, value in snapshot.preview(rates)["rows"]:
+            totals = checks["by_company"][company]
+            self.assertEqual(Decimal(value), Decimal(totals["sales"]) / Decimal(totals["shipquantitycseq"]))
+        combined = snapshot.preview({**rates, "fields": ["measure.rate"]})["rows"][0][0]
+        totals = checks["before_joins"]
+        self.assertEqual(Decimal(combined), Decimal(totals["sales"]) / Decimal(totals["shipquantitycseq"]))
 
         legacy = profile / LEGACY_SNAPSHOT
         legacy.mkdir(parents=True)

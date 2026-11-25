@@ -3,13 +3,14 @@
 import csv
 import hashlib
 import json
+import operator
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
 from model import (BY_ID, COMPANIES, CSV_COLUMNS, CSV_COLUMNS_WITH_DATETIME, CSV_COLUMNS_WITH_WAREHOUSES, FIELDS,
                    LEGACY_COLUMNS, LEGACY_COMPANY, MEASURES, PREVIEW_LIMIT, RELATIONSHIPS, InvalidDefinition,
-                   filter_operand, relative_range, summary_fields, validate_definition)
+                   dataset_fields, filter_operand, relative_range, summary_fields, validate_definition)
 
 
 def matches_filter(actual, field, op, expected, case_sensitive):
@@ -49,6 +50,48 @@ def cell_value(value):
     if isinstance(value, datetime):
         return value.isoformat(sep=" ")
     return str(value) if isinstance(value, (Decimal, int)) else value
+
+
+def measure_reader(measure, read_aggregate):
+    left = read_aggregate(measure["left"]["field"], measure["left"]["aggregation"])
+    if "operator" not in measure:
+        return left
+    term = measure["right"]
+    if "constant" in term:
+        constant = Decimal(term["constant"])
+
+        def right(values):
+            return constant
+    else:
+        right = read_aggregate(term["field"], term["aggregation"])
+    symbol = measure["operator"]
+    operation = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv}[symbol]
+
+    def evaluate(values):
+        a, b = left(values), right(values)
+        if a is None or b is None or (symbol == "/" and b == 0):
+            return None
+        return operation(Decimal(a), Decimal(b))
+
+    return evaluate
+
+
+def query_columns(output_ids, aggregations, measures):
+    # Each (source field, aggregation) is accumulated once, even when several outputs use it.
+    positions = {}
+
+    def read_aggregate(key, method):
+        index = positions.setdefault((key, method), len(positions))
+        return operator.itemgetter(index)
+
+    outputs = []
+    for key in output_ids:
+        if key in measures:
+            outputs.append(measure_reader(measures[key], read_aggregate))
+        else:
+            method = aggregations.get(key, "sum" if BY_ID[key].measure else None)
+            outputs.append(read_aggregate(key, method))
+    return list(positions), outputs
 
 
 def file_hash(path):
@@ -181,6 +224,12 @@ class CsvSnapshot:
         definition = validate_definition(raw)
         self.scoped_facts(definition["version"])
         ids = set(definition["fields"]) | {rule["field"] for rule in definition.get("filters", ())}
+        measures = definition.get("measures", {})
+        ids.difference_update(measures)
+        for measure in measures.values():
+            ids.add(measure["left"]["field"])
+            if "field" in measure.get("right", {}):
+                ids.add(measure["right"]["field"])
         if not ids <= self.field_ids:
             raise InvalidDefinition("A selected field requires the expanded sales snapshot.")
         return definition
@@ -243,13 +292,19 @@ class CsvSnapshot:
         facts = self.scoped_facts(definition["version"])
         detail = definition["mode"] == "detail"
         output_ids = definition["fields"] if detail else summary_fields(definition)
-        fields = [BY_ID[key] for key in output_ids]
+        measures = definition.get("measures", {})
+        selected_measures = {key: measures[key] for key in output_ids if key in measures}
+        by_id = dataset_fields(measures)
+        aggregations = {} if detail else {key: method for key, method in definition.get("aggregations", {}).items()
+                                          if method != "none"}
+        slots, outputs = query_columns(output_ids, aggregations, selected_measures)
+        fields = [BY_ID[key] for key, method in slots]
         entities = {field.entity for field in fields if field.entity in RELATIONSHIPS}
         input_filters, output_filters = [], []
         now = datetime.now() if now is None else now
         for rule in definition.get("filters", []):
             if rule["enabled"]:
-                field = BY_ID[rule["field"]]
+                field = by_id[rule["field"]]
                 op, value = rule["op"], rule["value"]
                 case_sensitive = rule.get("caseSensitive", False)
                 if op in ("in", "neq"):
@@ -266,11 +321,8 @@ class CsvSnapshot:
                     input_filters.append((field, op, operand, case_sensitive))
                     if field.entity in RELATIONSHIPS:
                         entities.add(field.entity)
-        aggregations = {} if detail else {key: method for key, method in definition.get("aggregations", {}).items()
-                                          if method != "none"}
-        group_positions = [i for i, field in enumerate(fields) if not field.measure and field.id not in aggregations]
-        calculations = [(i, aggregations.get(field.id, "sum")) for i, field in enumerate(fields)
-                        if field.measure or field.id in aggregations]
+        group_positions = [i for i, (_, method) in enumerate(slots) if method is None]
+        calculations = [(i, method) for i, (_, method) in enumerate(slots) if method is not None]
         count_positions = [i for i, method in calculations if method == "count"]
         average_positions = [i for i, method in calculations if method == "avg"]
         unique_positions = [i for i, method in calculations if method == "unique"]
@@ -337,6 +389,8 @@ class CsvSnapshot:
                 for index, count in average_counts.items():
                     if count:
                         values[index] /= count
+                if selected_measures:
+                    values = [read(values) for read in outputs]
                 if all(matches_filter(values[index], field, op, operand, case_sensitive)
                        for index, field, op, operand, case_sensitive in output_filters):
                     rows.append(values)
@@ -351,4 +405,5 @@ class CsvSnapshot:
             rows = rows[offset:end]
         names = {key: name for key, name in definition.get("columnNames", {}).items() if key in output_ids}
         return {"fields": output_ids, "rows": rows, "total": total, "limit": limit, "sourceRows": len(facts),
+            **({"measures": selected_measures} if selected_measures else {}),
             **({"aggregations": aggregations} if aggregations else {}), **({"columnNames": names} if names else {})}
