@@ -3,12 +3,12 @@ import {aggregationLabels,Catalog,ColumnNames,Definition,Field,FilterOp,Mode,Rel
 import {FieldOptions} from './FieldOptions';
 import {Icon} from './Icon';
 import {EditableColumnName} from './EditableColumnName';
-import {ValuePicker} from './ValuePicker';
+import {MatchCaseButton,ValuePicker} from './ValuePicker';
 import {DropField,useFieldDrag} from './useFieldDrag';
 
 const labels:Record<FilterOp,string> = {
-  in:'is any of',eq:'equals',neq:'is not',contains:'contains',not_contains:'does not contain',
-  gte:'at least',lte:'at most',blank:'is blank',relative:'relative to now',
+  in:'is',neq:'is not',contains:'contains',not_contains:'does not contain',starts_with:'starts with',ends_with:'ends with',
+  gt:'greater than',gte:'greater than or equal to',lt:'less than',lte:'less than or equal to',blank:'is blank',relative:'relative to now',
 };
 const scopes=['input','output'] as const;
 const scopeLabels={input:'Input rows',output:'Output rows'};
@@ -18,20 +18,24 @@ const scopeHints={
 };
 const defaultPeriod:RelativePeriod={direction:'last',amount:7,unit:'days'};
 export function newFilterRule(field?:Field,enabled=true):ReportFilter {
-  const useList=!field || field.kind==='text';
-  return {field:field?.id??'',enabled,op:useList?'in':'eq',value:useList?[]:''};
+  return {field:field?.id??'',enabled,op:'in',value:[]};
 }
 function temporal(field:Field) {return field.kind==='date' || field.kind==='datetime';}
 function label(op:FilterOp, field:Field) {
-  if (temporal(field) && op === 'gte') return 'on or after';
-  if (temporal(field) && op === 'lte') return 'on or before';
+  if(temporal(field)){
+    if(op==='gt')return 'after';
+    if(op==='gte')return 'on or after';
+    if(op==='lt')return 'before';
+    if(op==='lte')return 'on or before';
+  }
   return labels[op];
 }
 function conditions(field:Field):FilterOp[] {
-  if(field.kind==='text')return ['in','eq','neq','contains','not_contains','blank'];
-  if(temporal(field))return ['in','eq','neq','gte','lte','relative','blank'];
-  return ['in','eq','neq','gte','lte','blank'];
+  if(field.kind==='text')return ['in','neq','contains','not_contains','starts_with','ends_with','blank'];
+  if(temporal(field))return ['in','neq','lt','lte','gt','gte','relative','blank'];
+  return ['in','neq','gt','gte','lt','lte','blank'];
 }
+const textPatterns:FilterOp[]=['contains','not_contains','starts_with','ends_with'];
 function isPeriod(value:ReportFilter['value']):value is RelativePeriod {
   return typeof value==='object' && !Array.isArray(value);
 }
@@ -43,15 +47,17 @@ function summarize(rule:ReportFilter,field:Field) {
   const value=rule.value;
   if(isPeriod(value))return (value.direction==='last'?'Last':'Next')+' '+value.amount+' '+(value.amount===1?value.unit.slice(0,-1):value.unit);
   const count=selectedValues(value).length;
-  return [label(rule.op,field),count?count+' selected':'',field.measure?scopeLabels[rule.scope??'input']:'',
+  const selection=textPatterns.includes(rule.op)?'1 value':count?count+' selected':'';
+  return [label(rule.op,field),selection,field.measure?scopeLabels[rule.scope??'input']:'',
     rule.caseSensitive?'Match case':''].filter(Boolean).join(' · ');
 }
 function changeCondition(rule:ReportFilter,op:FilterOp):ReportFilter {
-  const selected=selectedValues(rule.value);
+  const sameEntryMode=textPatterns.includes(rule.op)===textPatterns.includes(op);
+  const selected=sameEntryMode?selectedValues(rule.value):[];
   const next=op==='relative'?defaultPeriod:op==='blank'?'':allowsMultiple(op)?selected:selected[0]??'';
   return {...rule,op,value:next,caseSensitive:op!=='blank'?rule.caseSensitive:undefined};
 }
-export type FilterEditor = {index:number;rule:ReportFilter;moveField?:string;overlapField?:string}|null;
+export type FilterEditor = {index:number;rule:ReportFilter;moveField?:string}|null;
 interface Props { fields:Field[]; entities:Catalog['entities']; rules:ReportFilter[]; lookup:ReportClient['values']; onChange(rules:ReportFilter[]):void;
   columnNames?:ColumnNames; rename(field:Field,name:string):void;
   drop:DropField; onInteraction(field:string|null):void; onPreviewHover(active:boolean):void;
@@ -61,8 +67,6 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   drop,onInteraction,onPreviewHover,selectedFields,mode,aggregations}:Props) {
   const editing = editor && fields.find(f=>f.id===editor.rule.field);
   const {begin,beginRow,moved}=useFieldDrag(drop,'filters',onInteraction,onPreviewHover);
-  const blocked=(field:Field)=>selectedFields.includes(field.id) && editor?.overlapField!==field.id &&
-    !rules.some(rule=>rule.field===field.id);
   const overview=useRef<HTMLDivElement>(null);
   const formRef=useRef<HTMLFormElement>(null);
   const editorIndex=editor?.index;
@@ -83,9 +87,12 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   const relative=value!==undefined && isPeriod(value)?value:null;
   const selected=selectedValues(value);
   const valid=relative?Number.isInteger(relative.amount) && relative.amount>=1 && relative.amount<=365:
-    selected.length>0;
-  const canApply=!!editor && !!editing && (!!editor.moveField || !blocked(editing)) && (editor.rule.op==='blank' || valid);
+    selected.some(v=>v.trim().length>0);
+  const canApply=!!editor && !!editing && (editor.rule.op==='blank' || valid);
   function updateRule(rule:ReportFilter) {if(editor)setEditor({...editor,rule});}
+  function changeCase(enabled:boolean) {
+    if(editor)updateRule({...editor.rule,caseSensitive:enabled || undefined});
+  }
   function outputHint(field:Field) {
     const name=columnNames?.[field.id]??field.label;
     const method=aggregations?.[field.id]??'sum';
@@ -123,7 +130,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
               updateRule({...newFilterRule(field,editor.rule.enabled),scope:field?.measure?editor.rule.scope:undefined});
             }}>
             <option value="" disabled>Choose a field</option>
-            <FieldOptions fields={fields} entities={entities} columnNames={columnNames} disabled={blocked}/>
+            <FieldOptions fields={fields} entities={entities} columnNames={columnNames}/>
           </select>
         </div>
         <div className="filter-control"><label htmlFor="filter-condition">Condition</label>
@@ -152,10 +159,14 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
             </div>}
           </div>
           {outputScope && <p className="hint" id="filter-output-hint">{outputHint(editing)}</p>}
-          {showValues && <ValuePicker key={editing.id} field={editing} lookup={outputScope?undefined:lookup}
+          {showValues && (textPatterns.includes(editor.rule.op)?<div className="filter-value-search">
+            <input id="filter-value-search" type="text" maxLength={160} placeholder="Enter text" value={selected[0]??''}
+              onChange={e=>updateRule({...editor.rule,value:e.target.value})}/>
+            <MatchCaseButton enabled={editor.rule.caseSensitive} change={changeCase}/>
+          </div>:<ValuePicker key={editing.id+'-'+editor.rule.op+'-'+outputScope} field={editing} lookup={lookup}
             selected={selected} multiple={multiple} caseSensitive={editor.rule.caseSensitive}
-            changeCase={editing.kind==='text'?enabled=>updateRule({...editor.rule,caseSensitive:enabled || undefined}):undefined}
-            change={values=>updateRule({...editor.rule,value:multiple?values:values[0]??''})}/>}
+            changeCase={editing.kind==='text'?changeCase:undefined}
+            change={values=>updateRule({...editor.rule,value:multiple?values:values[0]??''})}/>)}
         </div>}
         {editor.rule.op==='relative' && relative && <div className="relative-period">
           <div className="filter-control period-direction"><label htmlFor="relative-direction">Direction</label>
@@ -185,22 +196,22 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
         const f=fields.find(field=>field.id===r.field)!;
         const name=columnNames?.[f.id]??f.label;
         const summary=summarize(r,f);
-        return <li key={i} className={'filter-rule-grid'+(!r.enabled?' rule-off':'')} onPointerDown={e=>beginRow(e,f.id)}>
+        return <li key={i} className={'filter-rule-grid'+(!r.enabled?' rule-off':'')} onPointerDown={e=>beginRow(e,f.id,i)}>
           <button type="button" className="move-field" aria-label={'Move '+name+' to Columns'} aria-keyshortcuts="Shift+ArrowUp"
-            title="Drag to Columns or press Shift+Up" onPointerDown={e=>begin(e,f.id)}
+            title="Drag to Columns or press Shift+Up" onPointerDown={e=>begin(e,f.id,i)}
             onKeyDown={e=>{
-              if(e.shiftKey && e.key==='ArrowUp'){e.preventDefault();drop(f.id,'fields','filters');}
+              if(e.shiftKey && e.key==='ArrowUp'){e.preventDefault();drop(f.id,'fields','filters',{filterIndex:i,copy:e.ctrlKey});}
             }}
-            onClick={e=>{if(e.detail===0)drop(f.id,'fields','filters');}}><span className="column-ordinal" aria-hidden="true">{i+1}</span></button>
+            onClick={e=>{if(e.detail===0)drop(f.id,'fields','filters',{filterIndex:i,copy:e.ctrlKey});}}><span className="column-ordinal" aria-hidden="true">{i+1}</span></button>
           <div className="filter-content">
             <div className="filter-name" id={'filter-name-'+i}>
               <EditableColumnName name={name} source={sourceColumn(f,entities)} onRename={next=>rename(f,next)}
-                dragged={moved} onPointerDown={e=>begin(e,f.id)}/>
+                dragged={moved} onPointerDown={e=>begin(e,f.id,i)}/>
             </div>
             <span className="filter-summary" title={summary}>{summary}</span>
           </div>
           <button type="button" className="icon-button filter-edit" aria-label={'Edit filter '+(i+1)} aria-describedby={'filter-name-'+i}
-            title="Edit filter" onPointerDown={e=>begin(e,f.id)} onClick={e=>{
+            title="Edit filter" onPointerDown={e=>begin(e,f.id,i)} onClick={e=>{
               if(moved.current && e.detail>0){moved.current=false;return;}
               setEditor({index:i,rule:{...r}});
             }}><Icon name="edit" size={14}/></button>

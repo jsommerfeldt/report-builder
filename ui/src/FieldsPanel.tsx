@@ -47,13 +47,13 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
           <button type="button" className="move-field" aria-label={'Move '+label+', column '+(i+1)}
             title={source} aria-keyshortcuts="ArrowUp ArrowDown Shift+ArrowDown"
             onPointerDown={e=>begin(e,f.id)} onKeyDown={e=>{
-              if(e.shiftKey && e.key==='ArrowDown'){e.preventDefault();drop(f.id,'filters','fields');return;}
+              if(e.shiftKey && e.key==='ArrowDown'){e.preventDefault();drop(f.id,'filters','fields',{copy:e.ctrlKey});return;}
               const up=e.key==='ArrowUp'||(e.altKey && e.key==='ArrowLeft');
               const down=e.key==='ArrowDown'||(e.altKey && e.key==='ArrowRight');
               if(!up && !down)return;
               e.preventDefault();const next=i+(down?1:-1);
               if(!fields[next])return;
-              drop(f.id,'fields','fields',fields[next].id,down);
+              drop(f.id,'fields','fields',{anchor:fields[next].id,after:down});
             }}>
             <span className="column-ordinal" aria-hidden="true">{i+1}</span>
           </button>

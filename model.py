@@ -129,9 +129,9 @@ def relative_range(field, value, now):
     return start.isoformat(), end.isoformat()
 
 
-def validate_filters(rules, *, limit=32):
-    if not isinstance(rules, list) or len(rules) > limit:
-        raise InvalidDefinition(f"A dataset supports up to {limit} filters.")
+def validate_filters(rules):
+    if not isinstance(rules, list):
+        raise InvalidDefinition("Filters must be a list of rules.")
     for rule in rules:
         if not isinstance(rule, dict) or set(rule) - {"caseSensitive", "scope"} != {"field", "op", "value", "enabled"}:
             raise InvalidDefinition("Invalid filter format.")
@@ -143,7 +143,7 @@ def validate_filters(rules, *, limit=32):
         if scope not in ("input", "output") or (scope == "output" and not field.measure):
             raise InvalidDefinition("Choose Input rows or Output rows. Output rows requires a numeric column.")
         if "caseSensitive" in rule and (type(rule["caseSensitive"]) is not bool or
-                field.kind != "text" or op not in ("in", "eq", "neq", "contains", "not_contains")):
+                field.kind != "text" or op not in ("in", "eq", "neq", "contains", "not_contains", "starts_with", "ends_with")):
             raise InvalidDefinition("Match case is available only for text comparisons.")
         if op == "relative":
             units = {"date": ("days", "weeks"), "datetime": ("hours", "days", "weeks")}.get(field.kind, ())
@@ -160,8 +160,8 @@ def validate_filters(rules, *, limit=32):
                     raise InvalidDefinition("Each filter value must be 1 to 160 characters.")
                 filter_operand(field, item)
             continue
-        allowed = ("eq", "neq", "contains", "not_contains", "blank") if field.kind == "text" else (
-            "eq", "neq", "gte", "lte", "blank")
+        allowed = ("eq", "neq", "contains", "not_contains", "starts_with", "ends_with", "blank") if field.kind == "text" else (
+            "eq", "neq", "gt", "gte", "lt", "lte", "blank")
         if op not in allowed or not isinstance(value, str) or len(value) > 160:
             raise InvalidDefinition("Unsupported filter condition.")
         if op != "blank":
@@ -195,8 +195,7 @@ def validate_definition(value):
         raise InvalidDefinition("Each selected field must be available and appear once.")
     result = {"version": value["version"], "source": "sales", "mode": value["mode"], "fields": list(ids)}
     if "filters" in value:
-        # Expanded definitions have one extra slot for a migrated company filter.
-        result["filters"] = validate_filters(value["filters"], limit=33 if value["version"] == 2 else 32)
+        result["filters"] = validate_filters(value["filters"])
     if "columnNames" in value:
         names = value["columnNames"]
         available = set(ids) | {rule["field"] for rule in result.get("filters", ())}

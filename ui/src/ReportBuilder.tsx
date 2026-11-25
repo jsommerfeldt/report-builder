@@ -59,6 +59,17 @@ function updateFieldSelection(d:Definition,fields:string[],filters:ReportFilter[
     aggregations:d.aggregations && Object.fromEntries(Object.entries(d.aggregations).filter(([id])=>fields.includes(id))),
     order:d.order && numberSorts(d.order.filter(o=>fields.includes(o.field)))},byId);
 }
+function withFilters(d:Definition,filters:ReportFilter[],byId:Record<string,Field>,moveField?:string,choiceField?:string) {
+  const required=new Set(filters.filter(rule=>rule.scope==='output').map(rule=>rule.field));
+  if(choiceField)required.add(choiceField);
+  const fields=d.fields.filter(id=>id!==moveField || required.has(id));
+  const aggregations={...d.aggregations};
+  for(const id of required){
+    if(!fields.includes(id))fields.push(id);
+    if(d.mode==='summary' && aggregations[id]==='none')delete aggregations[id];
+  }
+  return updateFieldSelection({...d,aggregations},fields,filters,byId);
+}
 interface BuilderProps {catalog:Catalog; client:ReportClient; initialReport?:SavedReport; folderId?:string|null; onReports?():void}
 export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:BuilderProps) {
   const blank=useMemo<Definition>(()=>({version:catalog.starter.version,source:'sales',mode:'summary',fields:[]}),[catalog.starter.version]);
@@ -95,8 +106,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
   const filtersOpen=openPanels.includes('filters');
   const fieldsTarget=!!pickedField && pickedField.source!=='fields';
   const filtersTarget=!!pickedField && pickedField.source!=='filters';
-  const filtersAcceptDrop=!filterEditor && ((definition.filters?.length??0)<32 ||
-    (pickedField?.source==='fields' && !!definition.filters?.some(rule=>rule.field===pickedField.id)));
+  const filtersAcceptDrop=!filterEditor;
   const [notice,setNotice] = useState('');
   const generation = useRef(0);
   const byId = useMemo(() => Object.fromEntries(catalog.fields.map(f => [f.id, f])) as Record<string,Field>, [catalog]);
@@ -107,8 +117,15 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
   const summaryIds=useMemo(()=>summaryFields(definition,byId),[definition,byId]);
   const outputIds=grouped?summaryIds:definition.fields;
   const hasOutput=outputIds.length>0;
-  const lookup = useCallback((field:string, query:string, offset:number)=>client.values(field,query,offset,definition.version),
-    [client,definition.version]);
+  const filterIndex=filterEditor?.index;
+  const choiceField=filterEditor?.rule.scope==='output'?filterEditor.rule.field:undefined;
+  const outputChoices=useMemo(()=>{
+    if(!choiceField)return undefined;
+    const otherRules=(definition.filters??[]).filter((_,i)=>i!==filterIndex);
+    return withFilters(definition,otherRules,byId,pendingMove,choiceField);
+  },[definition,byId,pendingMove,choiceField,filterIndex]);
+  const lookup=useCallback((field:string,query:string,offset:number)=>
+    client.values(field,query,offset,definition.version,outputChoices),[client,definition.version,outputChoices]);
   const key = definitionKey(definition);
   const dirty = key !== baseline || title!==baseTitle;
   const saveStatus=dirty?'Unsaved changes':saved?'Saved':'Draft';
@@ -149,23 +166,13 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     const dependent=definition.filters?.find(rule=>rule.scope==='output' && !fields.includes(rule.field));
     if(dependent){
       keepOutputColumn(dependent.field);
-      return false;
+      return;
     }
     setDefinition(prev=>updateFieldSelection(prev,fields,prev.filters,byId));
     setNotice('');setError('');
-    return true;
   }
   function changeFilters(filters:ReportFilter[]) {
-    setDefinition(prev=>{
-      const required=new Set(filters.filter(rule=>rule.scope==='output').map(rule=>rule.field));
-      const fields=prev.fields.filter(id=>id!==pendingMove || required.has(id));
-      const aggregations={...prev.aggregations};
-      for(const id of required){
-        if(!fields.includes(id))fields.push(id);
-        if(prev.mode==='summary' && aggregations[id]==='none')delete aggregations[id];
-      }
-      return updateFieldSelection({...prev,aggregations},fields,filters,byId);
-    });
+    setDefinition(prev=>withFilters(prev,filters,byId,pendingMove));
     setPopupHint(null);
     setNotice('');setError('');
   }
@@ -255,28 +262,20 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     const count=definition.filters?.length??0;
     const field=byId[id];
     if(!field || filterEditor)return;
-    const moving=source==='fields' && !copy;
-    if(source==='fields' && definition.filters?.some(rule=>rule.field===id)){
-      if(moving && !changeFields(definition.fields.filter(key=>key!==id)))return;
-    }else{
-      if(count>=32){
-        explainQueryAction('filters','Remove a filter before adding another.');
-        return;
-      }
-      setFilterEditor({index:count,rule:newFilterRule(field),moveField:moving?id:undefined,
-        overlapField:source==='objects' || copy?id:undefined});
-    }
+    const required=definition.filters?.some(rule=>rule.field===id && rule.scope==='output');
+    const moving=source==='fields' && !copy && !required;
+    setFilterEditor({index:count,rule:newFilterRule(field),moveField:moving?id:undefined});
     setColumnPickTrigger(null);
     revealDestination('filters');
   }
-  const dropField:DropField=(id,zone,source,anchor,after,copy=false)=>{
+  const dropField:DropField=(id,zone,source,{anchor,after,copy=false,filterIndex}={})=>{
     if(!byId[id] || id===anchor || id===pendingMove)return;
     if(zone==='filters'){startFilter(id,source,copy);return;}
     setColumnPickTrigger(null);
     if(source==='filters'){
       setDefinition(prev=>{
         const fields=prev.fields.includes(id) && (copy || !anchor)?prev.fields:placeField(prev.fields,id,anchor,after);
-        const filters=copy?prev.filters:(prev.filters??[]).filter(rule=>rule.field!==id);
+        const filters=copy?prev.filters:(prev.filters??[]).filter((_,i)=>i!==filterIndex);
         return updateFieldSelection(prev,fields,filters,byId);
       });
       setNotice('');setError('');

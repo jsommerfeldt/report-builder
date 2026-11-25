@@ -28,12 +28,20 @@ def matches_filter(actual, field, op, expected, case_sensitive):
         return expected in actual
     if op == "not_contains":
         return actual != "" and expected not in actual
+    if op == "starts_with":
+        return actual.startswith(expected)
+    if op == "ends_with":
+        return actual.endswith(expected)
     if op == "neq":
         return actual != "" and actual not in expected
     if op == "gte":
         return actual >= expected
+    if op == "gt":
+        return actual > expected
     if op == "lte":
         return actual <= expected
+    if op == "lt":
+        return actual < expected
     return actual == expected
 
 
@@ -179,6 +187,14 @@ class CsvSnapshot:
 
     def editable_definition(self, raw):
         definition = self.definition(raw)
+        # The editor uses a value list for both equality conditions, including legacy scalar rules.
+        if "filters" in definition:
+            rules = []
+            for rule in definition["filters"]:
+                if rule["op"] in ("eq", "neq") and isinstance(rule["value"], str):
+                    rule = {**rule, "op": "in" if rule["op"] == "eq" else "neq", "value": [rule["value"]]}
+                rules.append(rule)
+            definition["filters"] = rules
         if self.version == 2 and definition["version"] == 1:
             company_filter = {"field": "sales.company", "op": "in", "value": [LEGACY_COMPANY], "enabled": True}
             return {**definition, "version": 2, "filters": [company_filter, *definition.get("filters", ())]}
@@ -192,16 +208,25 @@ class CsvSnapshot:
                 or len(query) > 160 or type(offset) is not int or offset < 0):
             raise InvalidDefinition("Invalid value search.")
         field = BY_ID[key]
-        facts = self.scoped_facts(payload.get("version", self.version))
-        if field.entity == "sales":
-            source = facts
-        elif facts is self.legacy_facts:
-            _, fk, _ = RELATIONSHIPS[field.entity]
-            dimension = self.dimensions[field.entity]
-            source = (dimension[key] for key in {row[fk] for row in facts} if key is not None)
+        if "outputDefinition" in payload:
+            definition = self.definition(payload["outputDefinition"])
+            output_ids = definition["fields"] if definition["mode"] == "detail" else summary_fields(definition)
+            if not field.measure or key not in output_ids:
+                raise InvalidDefinition("Choose a numeric output column for calculated values.")
+            result = self._query({**definition, "order": []}, offset=0, limit=None, now=None)
+            column = output_ids.index(key)
+            distinct = {row[column] for row in result["rows"]}
         else:
-            source = self.dimensions[field.entity].values()
-        distinct = {row[field.column] for row in source}
+            facts = self.scoped_facts(payload.get("version", self.version))
+            if field.entity == "sales":
+                source = facts
+            elif facts is self.legacy_facts:
+                _, fk, _ = RELATIONSHIPS[field.entity]
+                dimension = self.dimensions[field.entity]
+                source = (dimension[k] for k in {row[fk] for row in facts} if k is not None)
+            else:
+                source = self.dimensions[field.entity].values()
+            distinct = {row[field.column] for row in source}
         distinct.discard(None)
         distinct.discard("")
         values = [format(v, "f") if isinstance(v, Decimal) else cell_value(v) for v in sorted(distinct)]
@@ -210,7 +235,11 @@ class CsvSnapshot:
         return {"values": matches[offset:offset+50], "total": len(matches)}
 
     def preview(self, raw, *, offset=0, limit=PREVIEW_LIMIT, now=None):
-        definition = self.definition(raw)
+        result = self._query(self.definition(raw), offset=offset, limit=limit, now=now)
+        result["rows"] = [[cell_value(value) for value in row] for row in result["rows"]]
+        return result
+
+    def _query(self, definition, *, offset, limit, now):
         facts = self.scoped_facts(definition["version"])
         detail = definition["mode"] == "detail"
         output_ids = definition["fields"] if detail else summary_fields(definition)
@@ -321,7 +350,5 @@ class CsvSnapshot:
         if not detail or order:
             rows = rows[offset:end]
         names = {key: name for key, name in definition.get("columnNames", {}).items() if key in output_ids}
-        return {"fields": output_ids, "rows": [
-            [cell_value(value) for value in row] for row in rows
-        ], "total": total, "limit": limit, "sourceRows": len(facts),
+        return {"fields": output_ids, "rows": rows, "total": total, "limit": limit, "sourceRows": len(facts),
             **({"aggregations": aggregations} if aggregations else {}), **({"columnNames": names} if names else {})}

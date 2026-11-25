@@ -20,6 +20,14 @@ from model import ENTITIES, STARTER, InvalidDefinition
 from report_store import LibraryConflict, NameConflict, ReportStore, RevisionConflict, check_revision
 
 
+MAX_DATASET_BYTES = 4 * 1024 * 1024
+
+
+def dataset_payload():
+    request.max_content_length = MAX_DATASET_BYTES
+    return request.get_json()
+
+
 def private_key(home):
     path = home / "access.key"
     if not path.exists():
@@ -118,11 +126,11 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
 
     @api.post("/preview")
     def preview():
-        return jsonify(snapshot.preview(request.get_json()))
+        return jsonify(snapshot.preview(dataset_payload()))
 
     @api.post("/values")
     def field_values():
-        return jsonify(snapshot.choices(request.get_json()))
+        return jsonify(snapshot.choices(dataset_payload()))
 
     @api.get("/reports")
     def report_list():
@@ -175,14 +183,14 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
 
     @api.post("/reports")
     def create_report():
-        payload = request.get_json()
+        payload = dataset_payload()
         record = reports.save(payload, validate=snapshot.definition)
         return jsonify(record), 200 if "overwrite" in payload else 201
 
     @api.put("/reports/<uuid:rid>")
     def update_report(rid):
         try:
-            return jsonify(reports.save(request.get_json(), str(rid), validate=snapshot.definition))
+            return jsonify(reports.save(dataset_payload(), str(rid), validate=snapshot.definition))
         except FileNotFoundError:
             abort(404)
 
@@ -233,7 +241,7 @@ def main():
     if not all((assets / name).is_file() for name in ("builder.js", "builder.css")):
         raise RuntimeError("Build the local frontend first.")
     app = make_app(CsvSnapshot(active_snapshot(home)), ReportStore(home / "reports"), assets, key)
-    serve(app, host="127.0.0.1", port=PORT, threads=4, max_request_body_size=16384,
+    serve(app, host="127.0.0.1", port=PORT, threads=4, max_request_body_size=MAX_DATASET_BYTES,
           connection_limit=32, channel_timeout=30, expose_tracebacks=False, ident="report-builder")
 
 

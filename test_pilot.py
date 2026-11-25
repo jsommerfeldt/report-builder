@@ -421,6 +421,10 @@ class PilotTest(unittest.TestCase):
             ("neq", "2026-11-10T13:00", [[timestamp]] * 3),
             ("neq", ["2026-11-10T13:00", timestamp], []),
             ("in", [timestamp], [[timestamp]] * 3),
+            ("gt", timestamp, []),
+            ("lt", timestamp, []),
+            ("gt", "2026-11-10T12:30:22.123455", [[timestamp]] * 3),
+            ("lt", "2026-11-10T12:30:22.123457", [[timestamp]] * 3),
             ("gte", "2026-11-10T13:00", []),
             ("lte", "2026-11-10T12:30:22.123456", [[timestamp]] * 3),
             ("blank", "", [[None]]),
@@ -502,6 +506,77 @@ class PilotTest(unittest.TestCase):
                                  ("sales.sales","not_contains","1"), ("sales.sales","neq","nan")]:
             with self.assertRaises(InvalidDefinition):
                 self.snapshot.preview({**self.d,"filters":[{"field":field,"op":op,"value":value,"enabled":True}]})
+
+    def test_comparison_boundaries_and_literal_text_patterns(self):
+        sales, day, city = "sales.sales", "sales.reporting_date", "customer.shippingcity"
+        for field, op, value, expected in [
+            (sales, "gt", "-2.100", 1), (sales, "gte", "-2.100", 2),
+            (sales, "lt", "14.2", 1), (sales, "lte", "14.2", 2),
+            (day, "gt", "2026-11-09", 1), (day, "gte", "2026-11-09", 3),
+            (day, "lt", "2026-11-10", 2), (day, "lte", "2026-11-10", 3),
+            (city, "starts_with", "du", 2), (city, "ends_with", "TH", 2),
+            (city, "starts_with", "ulu", 0), (city, "ends_with", "ulu", 0),
+            (city, "starts_with", "D*", 0), (city, "ends_with", "%th", 0),
+        ]:
+            with self.subTest(field=field, op=op, value=value):
+                rule = {"field": field, "op": op, "value": value, "enabled": True}
+                definition = {**self.d, "mode": "detail", "fields": [field], "filters": [rule]}
+                self.assertEqual(self.snapshot.preview(definition)["total"], expected)
+                if field == city and expected:
+                    rule["caseSensitive"] = True
+                    self.assertEqual(self.snapshot.preview(definition)["total"], 0)
+        for field, op, value in [(city, "gt", "A"), (sales, "ends_with", "1"),
+                                 (day, "starts_with", "2026"), (day, "lt", ["2026-11-09"])]:
+            with self.subTest(field=field, op=op), self.assertRaises(InvalidDefinition):
+                self.snapshot.preview({**self.d, "filters": [{"field": field, "op": op, "value": value, "enabled": True}]})
+
+    def test_legacy_scalar_equality_opens_as_one_selection(self):
+        rules = [{"field": "customer.shippingcity", "op": "eq", "value": "Duluth", "caseSensitive": True, "enabled": True},
+                 {"field": "sales.sales", "op": "neq", "value": "-2.10", "scope": "output", "enabled": True}]
+        original = {**self.d, "filters": rules}
+        editable = self.snapshot.editable_definition(original)
+        self.assertEqual(editable["filters"], [{**rules[0], "op": "in", "value": ["Duluth"]},
+                                               {**rules[1], "value": ["-2.10"]}])
+        self.assertEqual(original["filters"][0]["op"], "eq")
+        self.assertEqual(self.snapshot.preview(original), self.snapshot.preview(editable))
+
+    def test_many_filters_on_one_field_save_reopen_and_run(self):
+        sales = "sales.sales"
+        rules = [{"field": sales, "op": "gt", "value": str(i), "enabled": True} for i in range(-300, -3)]
+        rules.extend([{"field": sales, "op": "lt", "value": "10", "enabled": True},
+                      {"field": sales, "op": "blank", "value": "", "enabled": False}])
+        definition = {**self.d, "fields": [sales], "filters": rules}
+        self.assertGreater(len(json.dumps(definition)), 16384)
+        client = self.client()
+        self.sign_in(client)
+        opts = {"base_url": ORIGIN, "headers": {"Origin": ORIGIN}}
+        self.assertEqual(client.post("/api/preview", json=definition, **opts).json["rows"], [["-2.10"]])
+        saved = client.post("/api/reports", json={"name": "Range", "definition": definition}, **opts)
+        self.assertEqual(saved.status_code, 201)
+        route = "/api/reports/" + saved.json["id"]
+        self.assertEqual(client.get(route, **opts).json["definition"]["filters"], rules)
+        self.assertEqual(client.get(route+"/results?revision=1", **opts).json["rows"], [["-2.10"]])
+        rules[-2]["enabled"] = False
+        updated = client.put(route, json={"name": "Range", "revision": 1, "definition": definition}, **opts)
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(client.get(route+"/results?revision=2", **opts).json["rows"], [["12.10"]])
+
+    def test_output_value_choices_use_all_group_results_and_other_filters(self):
+        day, sales = "sales.reporting_date", "sales.sales"
+        first = self.snapshot.facts[0]
+        self.snapshot.facts = [{**first, "reporting_date": (date(2025, 1, 1)+timedelta(days=i)).isoformat(),
+                                "sales": Decimal(i)+Decimal("0.25")} for i in range(65) for _ in range(2)]
+        definition = {**self.d, "fields": [day, sales], "order": [{"field": sales, "direction": "desc"}]}
+        payload = {"field": sales, "outputDefinition": definition}
+        self.assertEqual(self.snapshot.choices({**payload, "offset": 60}),
+                         {"total": 65, "values": [f"{2*i}.50" for i in range(60, 65)]})
+        definition["filters"] = [{"field": sales, "op": "gte", "value": "2.25", "enabled": True},
+                                 {"field": sales, "op": "lt", "value": "9", "scope": "output", "enabled": True}]
+        self.assertEqual(self.snapshot.choices(payload), {"total": 3, "values": ["4.50", "6.50", "8.50"]})
+        definition["aggregations"] = {sales: "avg"}
+        self.assertEqual(self.snapshot.choices({**payload, "query": "8.2"}), {"total": 1, "values": ["8.25"]})
+        with self.assertRaises(InvalidDefinition):
+            self.snapshot.choices({**payload, "field": day})
 
     def test_local_boundaries(self):
         client = self.client()

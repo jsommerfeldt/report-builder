@@ -4,13 +4,14 @@ import {showPreviewInsertionLine} from './previewInsertionLine';
 
 export type Destination='fields'|'filters';
 export type DragSource='objects'|Destination;
-export type DropField=(id:string,zone:Destination|'preview',source:DragSource,anchor?:string,after?:boolean,copy?:boolean)=>void;
+type DropOptions={anchor?:string;after?:boolean;copy?:boolean;filterIndex?:number};
+export type DropField=(id:string,zone:Destination|'preview',source:DragSource,options?:DropOptions)=>void;
 
 export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:(field:string|null)=>void,onPreviewHover:(active:boolean)=>void) {
   const stop=useRef<(notify?:boolean)=>void>(()=>{});
   const moved=useRef(false);
   useEffect(()=>()=>stop.current(false),[]);
-  function begin(e:ReactPointerEvent<HTMLElement>,id:string) {
+  function begin(e:ReactPointerEvent<HTMLElement>,id:string,filterIndex?:number) {
     if(e.button!==0 || !e.isPrimary)return;
     stop.current();moved.current=false;
     const x=e.clientX,y=e.clientY,pointer=e.pointerId;
@@ -115,9 +116,9 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
       const dropIntoColumns=name==='fields' && (!motion || slot || dragSource==='filters');
       cleanup(false);
       try {
-        if(name==='filters')drop(id,'filters',dragSource,undefined,undefined,p.ctrlKey && dragSource==='fields');
-        if(dropIntoColumns)drop(id,'fields',dragSource,slot?.anchor,slot?.after,p.ctrlKey && dragSource==='filters');
-        if(name==='preview')drop(id,'preview',dragSource,position?.anchor,position?.after);
+        if(name==='filters')drop(id,'filters',dragSource,{copy:p.ctrlKey && dragSource==='fields'});
+        if(dropIntoColumns)drop(id,'fields',dragSource,{...slot,copy:p.ctrlKey && dragSource==='filters',filterIndex});
+        if(name==='preview')drop(id,'preview',dragSource,{...position,copy:p.ctrlKey && dragSource==='filters',filterIndex});
       } finally {
         onInteraction(null);
         onPreviewHover(false);
@@ -130,8 +131,8 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
     source.addEventListener('lostpointercapture',cancelPointer);
     onInteraction(id);
   }
-  function beginRow(e:ReactPointerEvent<HTMLElement>,id:string) {
-    if(!(e.target as Element).closest('button, input, select'))begin(e,id);
+  function beginRow(e:ReactPointerEvent<HTMLElement>,id:string,filterIndex?:number) {
+    if(!(e.target as Element).closest('button, input, select'))begin(e,id,filterIndex);
   }
   return {begin,beginRow,moved};
 }

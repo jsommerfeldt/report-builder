@@ -279,7 +279,7 @@ button.field-row { width: 100%; text-align: left; }
 .filter-buttons button { min-height: 30px; padding: 4px 9px; font-size: 12px; }
 .filter-editor { display: grid; gap: 8px; }
 .filter-editor h4 { margin: 2px 0 0; font-size: 13px; font-weight: 650; }
-.filter-editor-selects { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; }
+.filter-editor-selects { display: grid; grid-template-columns: minmax(0, 3fr) minmax(min(60%, 156px), 2fr); gap: 8px; }
 .filter-control, .filter-value-control, .value-picker { display: grid; gap: 4px; min-width: 0; }
 .filter-control, .filter-value-label { font-size: 12px; font-weight: 600; }
 .filter-value-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }

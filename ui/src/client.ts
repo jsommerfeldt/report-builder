@@ -6,7 +6,8 @@ export type ColumnNames = Partial<Record<string,string>>;
 export const aggregationLabels:Record<Aggregation,string>={
   sum:'Sum',avg:'Average',min:'Minimum',max:'Maximum',count:'Count',first:'First',last:'Last',unique:'Unique',
 };
-export type FilterOp = 'eq' | 'neq' | 'contains' | 'not_contains' | 'gte' | 'lte' | 'blank' | 'in' | 'relative';
+export type FilterOp = 'in' | 'neq' | 'contains' | 'not_contains' | 'starts_with' | 'ends_with' |
+  'gt' | 'gte' | 'lt' | 'lte' | 'blank' | 'relative';
 export type FilterScope = 'input' | 'output';
 export interface RelativePeriod {amount:number; unit:'hours'|'days'|'weeks'; direction:'last'|'next'}
 export interface ReportFilter {
@@ -34,7 +35,7 @@ export type Overwrite = Pick<SavedInfo,'id'|'revision'>;
 export type Collision = Overwrite & {name:string};
 export interface Choices {values:string[]; total:number}
 export interface ReportClient {
-  values(field:string, query:string, offset:number, version?:Definition['version']):Promise<Choices>;
+  values(field:string, query:string, offset:number, version?:Definition['version'], outputDefinition?:Definition):Promise<Choices>;
   preview(d: Definition): Promise<Preview>;
   list(): Promise<SavedInfo[]>;
   open(id: string): Promise<SavedReport>;
@@ -56,7 +57,7 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
   return res.json();
 }
 export const pilotClient: ReportClient = {
-  values: (field,query,offset,version) => request('values','POST',{field,query,offset,version}),
+  values: (field,query,offset,version,outputDefinition) => request('values','POST',{field,query,offset,version,outputDefinition}),
   preview: d => request('preview', 'POST', d),
   list: async () => (await request<{reports: SavedInfo[]}>('reports')).reports,
   open: id => request('reports/' + id),

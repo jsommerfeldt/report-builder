@@ -24,11 +24,11 @@ export const filtersHelp={
       <li>Choose a <strong>Condition</strong>, then select or enter any values it needs.</li>
       <li>Choose <strong>Apply filter</strong>, then <strong>Run preview</strong> beside the Preview title.</li>
     </ol>
-    <p className="query-help-example">To keep sales shipped to MN or WI, set <strong>Shipping State</strong> to <strong>is any of</strong> and select <strong>MN</strong> and <strong>WI</strong>.</p>
+    <p className="query-help-example">To keep sales shipped to MN or WI, set <strong>Shipping State</strong> to <strong>is</strong> and select <strong>MN</strong> and <strong>WI</strong>.</p>
     <details className="query-help-more">
       <summary>More filter tips</summary>
       <ul className="query-help-list">
-        <li>Each enabled filter must match. Use the switch on a filter to pause it.</li>
+        <li>Drop the same field again to add another rule. Each enabled rule must match. Use two comparisons on one field to set a range.</li>
         <li>For numbers, <strong>Input rows</strong> limits the rows used to calculate results. <strong>Output rows</strong> keeps results whose displayed number meets the condition.</li>
         <li><strong>Is not</strong> excludes selected values. <strong>Does not contain</strong> excludes text containing what you enter. Both skip blanks.</li>
         <li>Use the pencil to edit a filter. In the editor, turn on <strong>Aa</strong> to match capitalization.</li>
