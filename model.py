@@ -133,12 +133,15 @@ def validate_filters(rules, *, limit=32):
     if not isinstance(rules, list) or len(rules) > limit:
         raise InvalidDefinition(f"A dataset supports up to {limit} filters.")
     for rule in rules:
-        if not isinstance(rule, dict) or set(rule) - {"caseSensitive"} != {"field", "op", "value", "enabled"}:
+        if not isinstance(rule, dict) or set(rule) - {"caseSensitive", "scope"} != {"field", "op", "value", "enabled"}:
             raise InvalidDefinition("Invalid filter format.")
         key, op, value = rule["field"], rule["op"], rule["value"]
         if not isinstance(key, str) or key not in BY_ID or type(rule["enabled"]) is not bool:
             raise InvalidDefinition("Choose an available filter field.")
         field = BY_ID[key]
+        scope = rule.get("scope", "input")
+        if scope not in ("input", "output") or (scope == "output" and not field.measure):
+            raise InvalidDefinition("Choose Input rows or Output rows. Output rows requires a numeric column.")
         if "caseSensitive" in rule and (type(rule["caseSensitive"]) is not bool or
                 field.kind != "text" or op not in ("in", "eq", "neq", "contains", "not_contains")):
             raise InvalidDefinition("Match case is available only for text comparisons.")
@@ -222,8 +225,11 @@ def validate_definition(value):
             raise InvalidDefinition("Choose a supported aggregation for each selected column.")
         if aggregations:
             result["aggregations"] = dict(aggregations)
-    if result["mode"] == "summary" and not summary_fields(result):
+    output_ids = summary_fields(result) if result["mode"] == "summary" else ids
+    if not output_ids:
         raise InvalidDefinition("Choose a column to group by or a numeric column to aggregate.")
+    if any(rule.get("scope") == "output" and rule["field"] not in output_ids for rule in result.get("filters", ())):
+        raise InvalidDefinition("Show the numeric column in the dataset output to filter its output values.")
     if "order" in value:
         order = value["order"]
         if not isinstance(order, list) or len(order) > len(ids):

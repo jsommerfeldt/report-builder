@@ -27,7 +27,7 @@ function definitionKey(d:Definition) {
   return JSON.stringify([d.version,d.source,d.mode,d.fields,d.groupBy?[...d.groupBy].sort():null,(d.filters ?? []).map(r=>{
     const value=r.value;
     const operand=typeof value==='object' && !Array.isArray(value)?[value.direction,value.amount,value.unit]:value;
-    return [r.field,r.op,operand,r.enabled,r.caseSensitive??false];
+    return [r.field,r.op,operand,r.enabled,r.caseSensitive??false,r.scope??'input'];
   }),
     d.fields.map(id=>{const o=d.order?.find(item=>item.field===id);return [id,o?.direction??'asc',!!o && o.enabled!==false,o?.priority??null,d.aggregations?.[id]??'sum'];}),
     Object.entries(d.columnNames??{}).sort()]);
@@ -141,14 +141,32 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     window.addEventListener('beforeunload',warn);
     return () => window.removeEventListener('beforeunload',warn);
   }, [dirty]);
+  function keepOutputColumn(id:string) {
+    const name=definition.columnNames?.[id]??byId[id].label;
+    explainQueryAction('fields','Change the output filter for '+name+' to Input rows or remove it before hiding this column.');
+  }
   function changeFields(fields:string[]) {
+    const dependent=definition.filters?.find(rule=>rule.scope==='output' && !fields.includes(rule.field));
+    if(dependent){
+      keepOutputColumn(dependent.field);
+      return false;
+    }
     setDefinition(prev=>updateFieldSelection(prev,fields,prev.filters,byId));
     setNotice('');setError('');
+    return true;
   }
   function changeFilters(filters:ReportFilter[]) {
-    setDefinition(prev=>pendingMove
-      ? updateFieldSelection(prev,prev.fields.filter(id=>id!==pendingMove),filters,byId)
-      : {...prev,filters,columnNames:namesInUse(prev.columnNames,prev.fields,filters)});
+    setDefinition(prev=>{
+      const required=new Set(filters.filter(rule=>rule.scope==='output').map(rule=>rule.field));
+      const fields=prev.fields.filter(id=>id!==pendingMove || required.has(id));
+      const aggregations={...prev.aggregations};
+      for(const id of required){
+        if(!fields.includes(id))fields.push(id);
+        if(prev.mode==='summary' && aggregations[id]==='none')delete aggregations[id];
+      }
+      return updateFieldSelection({...prev,aggregations},fields,filters,byId);
+    });
+    setPopupHint(null);
     setNotice('');setError('');
   }
   function renameColumn(field:Field,value:string) {
@@ -179,10 +197,19 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     setError('');setNotice('');
   }
   function setSummary(summary:boolean) {
+    const hidden=summary && definition.filters?.find(rule=>rule.scope==='output' && definition.aggregations?.[rule.field]==='none');
+    if(hidden){
+      keepOutputColumn(hidden.field);
+      return;
+    }
     setDefinition(prev=>({...prev,mode:summary?'summary':'detail'}));
     setNotice('');setError('');
   }
   function changeAggregation(id:string,method:Aggregation|'none') {
+    if(grouped && method==='none' && definition.filters?.some(rule=>rule.scope==='output' && rule.field===id)){
+      keepOutputColumn(id);
+      return;
+    }
     setDefinition(prev=>{
       const aggregations={...prev.aggregations};
       if(method==='sum')delete aggregations[id];
@@ -230,7 +257,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     if(!field || filterEditor)return;
     const moving=source==='fields' && !copy;
     if(source==='fields' && definition.filters?.some(rule=>rule.field===id)){
-      if(moving)changeFields(definition.fields.filter(key=>key!==id));
+      if(moving && !changeFields(definition.fields.filter(key=>key!==id)))return;
     }else{
       if(count>=32){
         explainQueryAction('filters','Remove a filter before adding another.');
@@ -373,7 +400,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
             <FiltersPanel fields={catalog.fields} entities={catalog.entities} lookup={lookup} rules={definition.filters??[]}
               columnNames={definition.columnNames} rename={renameColumn} open={filtersOpen}
               editor={filterEditor} setEditor={setFilterEditor} drop={dropField} onInteraction={id=>trackField('filters',id)} onPreviewHover={setPreviewDropActive}
-              outputFields={definition.fields} onChange={changeFilters}/>
+              selectedFields={definition.fields} mode={definition.mode} aggregations={definition.aggregations} onChange={changeFilters}/>
           </>},
         }}/>
       <PreviewPane paneRef={previewPane} data={displayData} outputIds={outputIds} byId={byId} error={error}

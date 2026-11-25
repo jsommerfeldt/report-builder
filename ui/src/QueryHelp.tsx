@@ -29,6 +29,7 @@ export const filtersHelp={
       <summary>More filter tips</summary>
       <ul className="query-help-list">
         <li>Each enabled filter must match. Use the switch on a filter to pause it.</li>
+        <li>For numbers, <strong>Input rows</strong> limits the rows used to calculate results. <strong>Output rows</strong> keeps results whose displayed number meets the condition.</li>
         <li><strong>Is not</strong> excludes selected values. <strong>Does not contain</strong> excludes text containing what you enter. Both skip blanks.</li>
         <li>Use the pencil to edit a filter. In the editor, turn on <strong>Aa</strong> to match capitalization.</li>
         <li>Use <strong>relative to now</strong> for a date range that updates each time you run the dataset.</li>

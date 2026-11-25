@@ -12,8 +12,7 @@ from model import (BY_ID, COMPANIES, CSV_COLUMNS, CSV_COLUMNS_WITH_DATETIME, CSV
                    filter_operand, relative_range, summary_fields, validate_definition)
 
 
-def matches_filter(sources, field, op, expected, case_sensitive):
-    actual = sources[field.entity][field.column]
+def matches_filter(actual, field, op, expected, case_sensitive):
     if op == "blank":
         return actual is None or actual == ""
     if actual is None:
@@ -217,7 +216,7 @@ class CsvSnapshot:
         output_ids = definition["fields"] if detail else summary_fields(definition)
         fields = [BY_ID[key] for key in output_ids]
         entities = {field.entity for field in fields if field.entity in RELATIONSHIPS}
-        active = []
+        input_filters, output_filters = [], []
         now = datetime.now() if now is None else now
         for rule in definition.get("filters", []):
             if rule["enabled"]:
@@ -231,9 +230,13 @@ class CsvSnapshot:
                     operand = relative_range(field, value, now)
                 else:
                     operand = None if op == "blank" else filter_operand(field, value, case_sensitive=case_sensitive)
-                active.append((field, op, operand, case_sensitive))
-                if field.entity in RELATIONSHIPS:
-                    entities.add(field.entity)
+                if rule.get("scope") == "output" and not detail:
+                    output_filters.append((output_ids.index(field.id), field, op, operand, case_sensitive))
+                else:
+                    # Detail projects source values directly, so both scopes can share this pass.
+                    input_filters.append((field, op, operand, case_sensitive))
+                    if field.entity in RELATIONSHIPS:
+                        entities.add(field.entity)
         aggregations = {} if detail else {key: method for key, method in definition.get("aggregations", {}).items()
                                           if method != "none"}
         group_positions = [i for i, field in enumerate(fields) if not field.measure and field.id not in aggregations]
@@ -248,16 +251,17 @@ class CsvSnapshot:
         matched = 0
         order = [spec for spec in definition.get("order", []) if spec.get("enabled", True) and spec["field"] in output_ids]
         end = None if limit is None else offset + limit
-        candidates = facts[offset:end] if detail and not active and not order else facts
+        candidates = facts[offset:end] if detail and not input_filters and not order else facts
         for fact in candidates:
             sources = {"sales": fact}
             for entity in entities:
                 fk = RELATIONSHIPS[entity][1]
                 sources[entity] = self.blank_trip if entity == "trip" and fact[fk] is None else self.dimensions[entity][fact[fk]]
-            if any(not matches_filter(sources, *rule) for rule in active):
+            if any(not matches_filter(sources[field.entity][field.column], field, op, operand, case_sensitive)
+                   for field, op, operand, case_sensitive in input_filters):
                 continue
             matched += 1
-            if detail and not order and (len(rows) == limit or (active and matched <= offset)):
+            if detail and not order and (len(rows) == limit or (input_filters and matched <= offset)):
                 continue
             values = [sources[field.entity][field.column] for field in fields]
             if detail:
@@ -295,7 +299,7 @@ class CsvSnapshot:
                 elif method == "max":
                     target[index] = max(target[index], value)
         if detail:
-            total = matched if active else len(facts)
+            total = matched if input_filters else len(facts)
         else:
             # Groups keep the first matching fact's position until an enabled field sorts them.
             for values, average_counts, distinct in groups.values():
@@ -304,8 +308,10 @@ class CsvSnapshot:
                 for index, count in average_counts.items():
                     if count:
                         values[index] /= count
-                rows.append(values)
-            total = len(groups)
+                if all(matches_filter(values[index], field, op, operand, case_sensitive)
+                       for index, field, op, operand, case_sensitive in output_filters):
+                    rows.append(values)
+            total = len(rows)
         # Stable sorts from the last priority to the first. NULL stays last in both directions.
         for spec in reversed(order):
             pos = output_ids.index(spec["field"])

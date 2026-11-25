@@ -7,9 +7,10 @@ export const aggregationLabels:Record<Aggregation,string>={
   sum:'Sum',avg:'Average',min:'Minimum',max:'Maximum',count:'Count',first:'First',last:'Last',unique:'Unique',
 };
 export type FilterOp = 'eq' | 'neq' | 'contains' | 'not_contains' | 'gte' | 'lte' | 'blank' | 'in' | 'relative';
+export type FilterScope = 'input' | 'output';
 export interface RelativePeriod {amount:number; unit:'hours'|'days'|'weeks'; direction:'last'|'next'}
 export interface ReportFilter {
-  field:string; op:FilterOp; value:string|string[]|RelativePeriod; enabled:boolean; caseSensitive?:boolean;
+  field:string; op:FilterOp; value:string|string[]|RelativePeriod; enabled:boolean; caseSensitive?:boolean; scope?:FilterScope;
 }
 export interface Order {field:string; direction:'asc'|'desc'; enabled?:boolean; priority?:number}
 export interface Definition {

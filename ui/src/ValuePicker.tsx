@@ -3,7 +3,7 @@ import {Field, ReportClient} from './client';
 import {Icon} from './Icon';
 
 interface Props {
-  field:Field; selected:string[]; change(values:string[]):void; lookup:ReportClient['values'];
+  field:Field; selected:string[]; change(values:string[]):void; lookup?:ReportClient['values'];
   multiple:boolean; caseSensitive?:boolean; changeCase?(enabled:boolean):void;
 }
 export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive,changeCase}:Props) {
@@ -14,6 +14,10 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
   const [progress,setProgress]=useState('Searching…');
   const [retry,setRetry]=useState(0);
   useEffect(()=>{
+    if(!lookup){
+      setOffset(0);setOptions([]);setTotal(0);
+      return;
+    }
     let current=true;
     setProgress('Searching…');
     const timer=window.setTimeout(()=>{
@@ -26,6 +30,7 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
     return ()=>{current=false;window.clearTimeout(timer);};
   },[field.id,query,offset,lookup,retry]);
   const text=query.trim();
+  const available=lookup?options:[];
   const same=(a:string,b:string)=>caseSensitive?a===b:a.toLowerCase()===b.toLowerCase();
   const contains=(list:string[],v:string)=>list.some(x=>same(x,v));
   const valid=validValue(field,text);
@@ -35,17 +40,16 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
     else if(selected.length<256)change([...selected,v]);
   }
   function search(value:string) {setQuery(value);setOffset(0);setOptions([]);setTotal(0);}
-  const custom=valid && !contains(selected,text) && !contains(options,text) && (!multiple || selected.length<256);
-  const placeholder=field.kind==='date'?'Search or enter YYYY-MM-DD':
+  const custom=valid && !contains(selected,text) && !contains(available,text) && (!multiple || selected.length<256);
+  const placeholder=!lookup?'Enter a number':field.kind==='date'?'Search or enter YYYY-MM-DD':
     field.kind==='datetime'?'Search or enter YYYY-MM-DD HH:MM':'Search or enter a value';
   return <div className="value-picker">
-    <label className="filter-value-label" htmlFor="filter-value-search">{multiple?'Values':'Value'}</label>
     <div className="filter-value-search">
       <input id="filter-value-search" type="search" maxLength={160} value={query} placeholder={placeholder}
         onChange={e=>search(e.target.value)} onKeyDown={e=>{
           if(e.key!=='Enter' || e.nativeEvent.isComposing)return;
           e.preventDefault();
-          const matched=options.find(v=>v===text)??options.find(v=>same(v,text));
+          const matched=available.find(v=>v===text)??available.find(v=>same(v,text));
           if(custom || (matched && !contains(selected,matched) && (!multiple || selected.length<256))){
             choose(matched??text);
             search('');
@@ -59,7 +63,7 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
     {selected.length>0 && <div className="picked-values" aria-label="Chosen values">{selected.map(v=><button type="button" key={v} aria-label={'Remove value '+v}
       onClick={()=>change(selected.filter(x=>x!==v))}>{v}<Icon name="close" size={11}/></button>)}</div>}
     {custom && <button className="text-action custom-value" type="button" onClick={()=>{choose(text);search('');}}>Use “{text}”</button>}
-    <div className="value-options" role="group" aria-label="Available values">{options.map(v=><label key={v}>
+    {lookup && <div className="value-options" role="group" aria-label="Available values">{options.map(v=><label key={v}>
       <input type={multiple?'checkbox':'radio'} name={multiple?undefined:'filter-value-choice'}
         checked={multiple?contains(selected,v):selected[0]===v}
         disabled={multiple && !contains(selected,v) && selected.length>=256} onChange={()=>choose(v)}/>{v}</label>)}
@@ -67,7 +71,7 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
       {progress==='Could not load values.' && <button type="button" className="text-action" onClick={()=>setRetry(retry+1)}>Retry</button>}
       {!progress && !options.length && <span>No matching values in this snapshot.</span>}
       {!progress && options.length<total && <button type="button" className="text-action" onClick={()=>setOffset(options.length)}>Show more values</button>}
-    </div>
+    </div>}
   </div>;
 }
 

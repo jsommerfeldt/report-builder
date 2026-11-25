@@ -1,5 +1,5 @@
 import React, {useLayoutEffect,useRef} from 'react';
-import {Catalog,ColumnNames,Field,FilterOp,RelativePeriod,ReportClient,ReportFilter,sourceColumn} from './client';
+import {aggregationLabels,Catalog,ColumnNames,Definition,Field,FilterOp,Mode,RelativePeriod,ReportClient,ReportFilter,sourceColumn} from './client';
 import {FieldOptions} from './FieldOptions';
 import {Icon} from './Icon';
 import {EditableColumnName} from './EditableColumnName';
@@ -9,6 +9,12 @@ import {DropField,useFieldDrag} from './useFieldDrag';
 const labels:Record<FilterOp,string> = {
   in:'is any of',eq:'equals',neq:'is not',contains:'contains',not_contains:'does not contain',
   gte:'at least',lte:'at most',blank:'is blank',relative:'relative to now',
+};
+const scopes=['input','output'] as const;
+const scopeLabels={input:'Input rows',output:'Output rows'};
+const scopeHints={
+  input:'Filter individual source rows before calculating results.',
+  output:'Filter result rows using the values shown in Preview.',
 };
 const defaultPeriod:RelativePeriod={direction:'last',amount:7,unit:'days'};
 export function newFilterRule(field?:Field,enabled=true):ReportFilter {
@@ -37,29 +43,34 @@ function summarize(rule:ReportFilter,field:Field) {
   const value=rule.value;
   if(isPeriod(value))return (value.direction==='last'?'Last':'Next')+' '+value.amount+' '+(value.amount===1?value.unit.slice(0,-1):value.unit);
   const count=selectedValues(value).length;
-  return [label(rule.op,field),count?count+' selected':'',rule.caseSensitive?'Match case':''].filter(Boolean).join(' · ');
+  return [label(rule.op,field),count?count+' selected':'',field.measure?scopeLabels[rule.scope??'input']:'',
+    rule.caseSensitive?'Match case':''].filter(Boolean).join(' · ');
 }
 function changeCondition(rule:ReportFilter,op:FilterOp):ReportFilter {
   const selected=selectedValues(rule.value);
   const next=op==='relative'?defaultPeriod:op==='blank'?'':allowsMultiple(op)?selected:selected[0]??'';
-  return {field:rule.field,enabled:rule.enabled,op,value:next,...(rule.caseSensitive && op!=='blank'?{caseSensitive:true}:{})};
+  return {...rule,op,value:next,caseSensitive:op!=='blank'?rule.caseSensitive:undefined};
 }
 export type FilterEditor = {index:number;rule:ReportFilter;moveField?:string;overlapField?:string}|null;
 interface Props { fields:Field[]; entities:Catalog['entities']; rules:ReportFilter[]; lookup:ReportClient['values']; onChange(rules:ReportFilter[]):void;
   columnNames?:ColumnNames; rename(field:Field,name:string):void;
-  drop:DropField; onInteraction(field:string|null):void; onPreviewHover(active:boolean):void; outputFields:string[];
+  drop:DropField; onInteraction(field:string|null):void; onPreviewHover(active:boolean):void;
+  selectedFields:string[]; mode:Mode; aggregations?:Definition['aggregations'];
   editor:FilterEditor;setEditor(value:FilterEditor):void;open:boolean }
 export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEditor,open,columnNames,rename,
-  drop,onInteraction,onPreviewHover,outputFields}:Props) {
+  drop,onInteraction,onPreviewHover,selectedFields,mode,aggregations}:Props) {
   const editing = editor && fields.find(f=>f.id===editor.rule.field);
   const {begin,beginRow,moved}=useFieldDrag(drop,'filters',onInteraction,onPreviewHover);
-  const blocked=(field:Field)=>outputFields.includes(field.id) && editor?.overlapField!==field.id &&
+  const blocked=(field:Field)=>selectedFields.includes(field.id) && editor?.overlapField!==field.id &&
     !rules.some(rule=>rule.field===field.id);
   const overview=useRef<HTMLDivElement>(null);
   const formRef=useRef<HTMLFormElement>(null);
   const editorIndex=editor?.index;
   const editorField=editor?.rule.field;
   const editorCondition=editor?.rule.op;
+  const outputScope=editor?.rule.scope==='output';
+  const showValues=editorCondition!==undefined && editorCondition!=='blank' && editorCondition!=='relative';
+  const multiple=editorCondition!==undefined && allowsMultiple(editorCondition);
   useLayoutEffect(()=>{
     if(open && editorIndex!==undefined){
       formRef.current?.querySelector<HTMLSelectElement>('select:not(:disabled)')?.focus({preventScroll:true});
@@ -75,6 +86,15 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
     selected.length>0;
   const canApply=!!editor && !!editing && (!!editor.moveField || !blocked(editing)) && (editor.rule.op==='blank' || valid);
   function updateRule(rule:ReportFilter) {if(editor)setEditor({...editor,rule});}
+  function outputHint(field:Field) {
+    const name=columnNames?.[field.id]??field.label;
+    const method=aggregations?.[field.id]??'sum';
+    const result=mode==='summary'?aggregationLabels[method==='none'?'sum':method]+' of '+name:name;
+    const changes=!selectedFields.includes(field.id)?' Adds '+name+' to Columns.'
+      :mode==='summary' && method==='none'?' Sets its aggregation to Sum.'
+      :editor?.moveField?' Keeps it in Columns.':'';
+    return 'Filters each result row by '+result+'.'+changes;
+  }
   function closeEditor() {
     const index=editor?.index;
     setEditor(null);
@@ -94,11 +114,14 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   return <>
     {editor ? <form id="filter-editor" ref={formRef} className="filter-editor" onSubmit={commit}>
       <h4>{editor.index<rules.length?'Edit Filter':'New Filter'}</h4>
-      {editor.moveField && <p className="hint">Apply the filter to finish the move. Cancel to restore the column.</p>}
+      {editor.moveField && !outputScope && <p className="hint">Apply the filter to finish the move. Cancel to restore the column.</p>}
       <div className="filter-editor-selects">
         <div className="filter-control"><label htmlFor="filter-field">Field</label>
           <select id="filter-field" required disabled={Boolean(editor.moveField)} value={editor.rule.field} title={editing?sourceColumn(editing,entities):undefined}
-            onChange={e=>updateRule(newFilterRule(fields.find(field=>field.id===e.target.value),editor.rule.enabled))}>
+            onChange={e=>{
+              const field=fields.find(field=>field.id===e.target.value);
+              updateRule({...newFilterRule(field,editor.rule.enabled),scope:field?.measure?editor.rule.scope:undefined});
+            }}>
             <option value="" disabled>Choose a field</option>
             <FieldOptions fields={fields} entities={entities} columnNames={columnNames} disabled={blocked}/>
           </select>
@@ -112,10 +135,28 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
         </div>
       </div>
       {editing && <>
-        {editor.rule.op!=='blank' && editor.rule.op!=='relative' && <ValuePicker key={editing.id} field={editing} lookup={lookup}
-          selected={selected} multiple={allowsMultiple(editor.rule.op)} caseSensitive={editor.rule.caseSensitive}
-          changeCase={editing.kind==='text'?enabled=>updateRule({...editor.rule,caseSensitive:enabled || undefined}):undefined}
-          change={values=>updateRule({...editor.rule,value:allowsMultiple(editor.rule.op)?values:values[0]??''})}/>}
+        {(showValues || editing.measure) && <div className="filter-value-control">
+          <div className="filter-value-heading">
+            {showValues && <label className="filter-value-label" htmlFor="filter-value-search">{multiple?'Values':'Value'}</label>}
+            {editing.measure && <div className="filter-scope-control">
+              <span id="filter-scope-label">Apply to</span>
+              <div className="filter-scope-options" role="radiogroup" aria-labelledby="filter-scope-label"
+                aria-describedby={outputScope?'filter-output-hint':undefined}>
+                {scopes.map(scope=><label key={scope} title={scopeHints[scope]}>
+                  <input type="radio" className="sr-only" name="filter-scope" value={scope}
+                    checked={(editor.rule.scope??'input')===scope}
+                    onChange={()=>updateRule({...editor.rule,scope:scope==='output'?'output':undefined})}/>
+                  {scopeLabels[scope]}
+                </label>)}
+              </div>
+            </div>}
+          </div>
+          {outputScope && <p className="hint" id="filter-output-hint">{outputHint(editing)}</p>}
+          {showValues && <ValuePicker key={editing.id} field={editing} lookup={outputScope?undefined:lookup}
+            selected={selected} multiple={multiple} caseSensitive={editor.rule.caseSensitive}
+            changeCase={editing.kind==='text'?enabled=>updateRule({...editor.rule,caseSensitive:enabled || undefined}):undefined}
+            change={values=>updateRule({...editor.rule,value:multiple?values:values[0]??''})}/>}
+        </div>}
         {editor.rule.op==='relative' && relative && <div className="relative-period">
           <div className="filter-control period-direction"><label htmlFor="relative-direction">Direction</label>
             <select id="relative-direction" value={relative.direction}

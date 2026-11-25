@@ -454,6 +454,42 @@ class PilotTest(unittest.TestCase):
         record = store.save({"name": "Filters", "definition": d})
         self.assertEqual(store.get(record["id"])["definition"]["filters"], rules)
 
+    def test_numeric_output_filters_use_calculated_values_before_pagination(self):
+        day, sales, cases = "sales.reporting_date", "sales.sales", "sales.shipquantitycseq"
+        first = self.snapshot.facts[0]
+        for day_value, amount in (("2026-11-11", "7"), ("2026-11-11", "7"), ("2026-11-12", "8"), ("2026-11-12", "9")):
+            self.snapshot.facts.append({**first, "reporting_date": day_value, "sales": Decimal(amount)})
+        rule = {"field": sales, "op": "gte", "value": "13", "enabled": True}
+        query = {**self.d, "fields": [day, sales], "filters": [rule],
+                 "order": [{"field": sales, "direction": "desc"}]}
+        self.assertEqual(self.snapshot.preview(query)["rows"], [["2026-11-09", "14.20"]])
+        output = {**rule, "scope": "output"}
+        query["filters"] = [output]
+        result = self.snapshot.preview(query, offset=1, limit=1)
+        self.assertEqual(result["total"], 2)
+        self.assertEqual(result["rows"], [["2026-11-11", "14"]])
+        self.assertEqual(self.snapshot.preview({**query, "mode": "detail"})["rows"], [["2026-11-09", "14.20"]])
+        self.assertEqual(self.snapshot.preview({**query, "aggregations": {sales: "avg"}})["rows"], [])
+        with_input_filter = {**query, "filters": [output, {**rule, "field": cases, "value": "1"}]}
+        self.assertEqual(self.snapshot.preview(with_input_filter)["rows"], [
+            ["2026-11-12", "17"], ["2026-11-09", "14.20"], ["2026-11-11", "14"]])
+        store = ReportStore(self.reports)
+        saved = store.save({"name": "Output filter", "definition": query})
+        self.assertEqual(store.get(saved["id"])["definition"]["filters"], [output])
+
+    def test_output_filters_require_a_numeric_output_column(self):
+        state, sales = "customer.shippingstate", "sales.sales"
+        rule = {"field": sales, "op": "gte", "value": "13", "enabled": True, "scope": "output"}
+        query = {**self.d, "fields": [state, sales], "filters": [rule]}
+        for invalid in (
+            {**query, "fields": [state]},
+            {**query, "aggregations": {sales: "none"}},
+            {**query, "filters": [{**rule, "field": state, "op": "eq", "value": "MN"}]},
+            {**query, "filters": [{**rule, "scope": "both"}]},
+        ):
+            with self.subTest(query=invalid), self.assertRaises(InvalidDefinition):
+                self.snapshot.preview(invalid)
+
     def test_typed_filters(self):
         for field, op, value, expected in [
             ("product.packaging","blank","",1), ("product.productdesc","contains","pPl",3),

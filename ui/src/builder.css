@@ -280,8 +280,21 @@ button.field-row { width: 100%; text-align: left; }
 .filter-editor { display: grid; gap: 8px; }
 .filter-editor h4 { margin: 2px 0 0; font-size: 13px; font-weight: 650; }
 .filter-editor-selects { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; }
-.filter-control, .value-picker { display: grid; gap: 4px; min-width: 0; }
+.filter-control, .filter-value-control, .value-picker { display: grid; gap: 4px; min-width: 0; }
 .filter-control, .filter-value-label { font-size: 12px; font-weight: 600; }
+.filter-value-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.filter-scope-control { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.filter-scope-options {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  background: var(--surface);
+  white-space: nowrap;
+}
+.filter-scope-options label { position: relative; display: grid; place-items: center; min-height: 24px; padding: 2px 7px; border-radius: inherit; cursor: pointer; }
+.filter-scope-options label:has(:checked) { background: var(--accent-subtle); color: var(--accent-hover); font-weight: 650; }
+.filter-scope-options label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .filter-value-search { display: flex; gap: 6px; min-height: 32px; }
 .filter-value-search input { flex: 1; }
 .match-case.secondary-btn { flex: none; width: 32px; min-height: 0; padding: 0; }
