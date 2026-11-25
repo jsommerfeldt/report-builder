@@ -1,19 +1,15 @@
-import React, {useRef,useState} from 'react';
+import React, {useState} from 'react';
 import {Catalog, Entity} from './client';
 import {DropField, useFieldDrag} from './useFieldDrag';
 import {Icon} from './Icon';
 
 const entityOrder: readonly Entity[] = ['sales','customer','product','trip','warehouse','measure'];
 
-export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPreviewHover,searchRef,cancelPick}: {
+export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPreviewHover}: {
   catalog:Catalog; fields:string[]; selectField(id:string):void; drop:DropField; onInteraction(field:string|null):void;
-  onPreviewHover(active:boolean):void; searchRef:React.RefObject<HTMLInputElement>; cancelPick(returnFocus:boolean):boolean;
+  onPreviewHover(active:boolean):void;
 }) {
-  const pressingField=useRef(false);
-  const {begin,moved}=useFieldDrag(drop,'objects',field=>{
-    pressingField.current=field!==null;
-    onInteraction(field);
-  },onPreviewHover);
+  const {begin,moved}=useFieldDrag(drop,'objects',onInteraction,onPreviewHover);
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<Entity[]>([]);
   const [collapsedMatches,setCollapsedMatches]=useState<Entity[]>([]);
@@ -31,12 +27,9 @@ export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPr
     const update=query?setCollapsedMatches:setOpen;
     update(previous=>previous.includes(entity)?previous.filter(key=>key!==entity):[...previous,entity]);
   }
-  return <div className="library-body" onBlur={e=>{
-    if(!e.currentTarget.contains(e.relatedTarget) && (e.relatedTarget || !pressingField.current))cancelPick(false);
-  }}
-    onKeyDown={e=>{if(e.key==='Escape' && cancelPick(true))e.preventDefault();}}>
+  return <div className="library-body">
       <div className="builder-pane-heading library-toolbar">
-        <label className="search library-search"><Icon name="search" size={15}/><input ref={searchRef} type="search" placeholder="Search fields"
+        <label className="search library-search"><Icon name="search" size={15}/><input type="search" placeholder="Search fields"
           aria-label="Find a field" value={search}
           onChange={e=>{setSearch(e.target.value);setCollapsedMatches([]);}}/></label>
         <button type="button" className="secondary-btn objects-toggle-all" disabled={!groups.length}

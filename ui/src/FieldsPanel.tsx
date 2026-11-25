@@ -6,8 +6,7 @@ import {EditableColumnName} from './EditableColumnName';
 import {FieldSortControls} from './FieldSortControls';
 
 interface Props {
-  fields:Field[]; outputIds:string[]; order:Order[]; drop:DropField; showDropTarget:boolean;
-  onAdd:React.MouseEventHandler<HTMLButtonElement>;
+  fields:Field[]; outputIds:string[]; order:Order[]; drop:DropField;
   onInteraction(field:string|null):void;
   onPreviewHover(active:boolean):void;
   columnNames?:ColumnNames; entities:Catalog['entities']; rename(field:Field,name:string):void;
@@ -17,17 +16,14 @@ interface Props {
   onAggregationChange(id:string,value:Aggregation|'none'):void;
 }
 
-export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreviewHover,onAdd,remove,sort,showDropTarget,columnNames,entities,rename,
+export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreviewHover,remove,sort,columnNames,entities,rename,
   groupBy,summary,canSummarize,onSummaryChange,aggregations,onAggregationChange}:Props) {
   const {begin,beginRow,moved}=useFieldDrag(drop,'fields',onInteraction,onPreviewHover);
   const settings=new Map(order.map(item=>[item.field,item]));
   const priorities=order.filter(item=>item.enabled!==false).map((_,i)=>i+1);
   return <>
-    {fields.length===0 ? <div className="field-stack">
-      <button type="button" className="query-add" aria-controls="library-contents" onClick={onAdd}>
-        <Icon name="plus" size={14}/>Add column{showDropTarget && <span className="hint" aria-hidden="true">Drop a field here</span>}
-      </button>
-    </div> : <div className="configuration-scroll" tabIndex={0} role="group" aria-label="Column order, grouping and sorting">
+    {fields.length===0 ? <p className="hint">Drag a field here or select one in Objects.</p> :
+    <div className="configuration-scroll" tabIndex={0} role="group" aria-label="Column order, grouping and sorting">
     <div className="field-control-grid field-headings" aria-hidden="true">
       <span>Column Order</span><span/><span className="field-sort-control">Sort</span>
       <span className="field-sort-control">Priority</span><span className="field-sort-control">Direction</span><span/>
