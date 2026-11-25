@@ -446,8 +446,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
       {collision ? <p className="modal-note">Replace the saved definition of <strong>{collision.name}</strong> with this dataset?
         {saved && <> Your previously saved dataset, <strong>{saved.name}</strong>, will keep its own definition.</>}</p> : <>
       <label className="input-label" htmlFor="report-name">Dataset name</label><input className="name-input" id="report-name" maxLength={80} required autoFocus
-        value={name} onFocus={e => e.target.select()} onChange={e => setName(e.target.value)}/>
-      <p className="modal-note">Saves the columns, filters, grouping, and output order on this device.</p></>}
+        value={name} onFocus={e => e.target.select()} onChange={e => setName(e.target.value)}/></>}
       {modalError && <p role="alert" className="alert">{modalError}</p>}
       <footer><button type="button" className="secondary-btn" onClick={collision?()=>setCollision(null):close} disabled={working}>{collision?'Go back':'Cancel'}</button>
         <button className="primary-btn" type="submit" disabled={working || !name.trim()}>{working?'Saving…':collision?'Replace dataset':'Save'}</button></footer>
