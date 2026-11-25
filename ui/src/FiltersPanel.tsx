@@ -139,7 +139,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
               </label>)}
             </div>
           </div>}
-          {showValues && <label className="filter-value-label filter-search-label" htmlFor="filter-value-search">{multiple?'Values':'Value'}</label>}
+          {showValues && <label className="sr-only" htmlFor="filter-value-search">{multiple?'Values':'Value'}</label>}
         </div>}
         <div className="filter-control filter-condition-control">
           {!showValues && <label htmlFor="filter-condition">Condition</label>}

@@ -291,10 +291,9 @@ button.field-row { width: 100%; text-align: left; }
 .filter-value-control[data-has-values=true] .filter-condition-control { grid-area: 2 / 1; }
 .filter-value-control[data-has-values=true] .filter-value-search { grid-area: 2 / 2; }
 .filter-control, .filter-value-label { font-size: 12px; font-weight: 600; }
-.filter-value-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+.filter-value-heading { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px; }
 .filter-condition-label { grid-column: 1; }
 .filter-value-heading > :is(.match-case, .filter-scope-control) { grid-column: 2; justify-self: end; }
-.filter-search-label { grid-column: 3; justify-self: end; }
 .filter-scope-control { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
 .filter-scope-options {
   display: inline-flex;
