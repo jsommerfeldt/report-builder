@@ -26,7 +26,7 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
   simpleHeightLimit,help,closeRef,onClose,onActivate}:Props) {
   const [custom,setCustom]=useState<PopupRect|null>(null);
   const [helpOpen,setHelpOpen]=useState(false);
-  const [simple,setSimple]=useState(false);
+  const [simple,setSimple]=useState(true);
   const helpButton=useRef<HTMLButtonElement>(null);
   const gesture=useRef<{rect:PopupRect;mode:GestureMode;pointer:number;startX:number;startY:number}|null>(null);
   const maxWidth=Math.max(0,bounds.right-bounds.left);
