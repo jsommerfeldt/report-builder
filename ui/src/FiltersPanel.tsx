@@ -119,14 +119,8 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
     <form id="filter-editor" aria-label="Filter details" aria-describedby={'filter-name-'+editor.index}
       className="filter-editor" onSubmit={commit}>
       {editor.moveField && !outputScope && <p className="hint">Apply the filter to finish the move. Cancel to restore the column.</p>}
-      <div className="filter-control"><label htmlFor="filter-condition">Condition</label>
-        <select id="filter-condition" ref={conditionRef} value={editor.rule.op}
-          onChange={e=>updateRule(changeCondition(editor.rule,e.target.value as FilterOp))}>
-          {conditions(editing).map(op=><option key={op} value={op}>{label(op,editing)}</option>)}
-        </select>
-      </div>
-      {(showValues || editing.measure) && <div className="filter-value-control">
-        <div className="filter-value-heading">
+      <div className="filter-value-control" data-has-values={showValues}>
+        {(showValues || editing.measure) && <div className="filter-value-heading">
           {showValues && <label className="filter-value-label" htmlFor="filter-value-search">{multiple?'Values':'Value'}</label>}
           {showValues && editing.kind==='text' && <MatchCaseButton enabled={editor.rule.caseSensitive} change={changeCase}/>}
           {editing.measure && <div className="filter-scope-control">
@@ -141,6 +135,13 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
               </label>)}
             </div>
           </div>}
+        </div>}
+        <div className="filter-control filter-condition-control">
+          <label htmlFor="filter-condition" className={showValues?'sr-only':undefined}>Condition</label>
+          <select id="filter-condition" ref={conditionRef} value={editor.rule.op} title={label(editor.rule.op,editing)}
+            onChange={e=>updateRule(changeCondition(editor.rule,e.target.value as FilterOp))}>
+            {conditions(editing).map(op=><option key={op} value={op}>{label(op,editing)}</option>)}
+          </select>
         </div>
         {outputScope && <p className="hint" id="filter-output-hint">{outputHint(editing)}</p>}
         {showValues && (textPatterns.includes(editor.rule.op)?<div className="filter-value-search">
@@ -149,7 +150,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
         </div>:<ValuePicker key={editing.id+'-'+editor.rule.op+'-'+outputScope} field={editing} lookup={lookup}
           selected={selected} multiple={multiple} caseSensitive={editor.rule.caseSensitive}
           change={values=>updateRule({...editor.rule,value:multiple?values:values[0]??''})}/>)}
-      </div>}
+      </div>
       {editor.rule.op==='relative' && relative && <div className="relative-period">
         <div className="filter-control period-direction"><label htmlFor="relative-direction">Direction</label>
           <select id="relative-direction" value={relative.direction}

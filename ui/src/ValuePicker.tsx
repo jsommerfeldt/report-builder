@@ -42,7 +42,7 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
   const custom=valid && !contains(selected,text) && !contains(options,text) && (!multiple || selected.length<256);
   const placeholder=field.kind==='date'?'Search or enter YYYY-MM-DD':
     field.kind==='datetime'?'Search or enter YYYY-MM-DD HH:MM':'Search or enter a value';
-  return <div className="value-picker">
+  return <>
     <div className="filter-value-search">
       <input id="filter-value-search" type="search" maxLength={160} value={query} placeholder={placeholder}
         onChange={e=>search(e.target.value)} onKeyDown={e=>{
@@ -67,7 +67,7 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
       {!progress && !options.length && <span>No matching values in this snapshot.</span>}
       {!progress && options.length<total && <button type="button" className="text-action" onClick={()=>setOffset(options.length)}>Show more values</button>}
     </div>
-  </div>;
+  </>;
 }
 
 function validValue(field:Field,value:string) {
