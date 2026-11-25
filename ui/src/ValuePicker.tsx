@@ -4,13 +4,13 @@ import {Icon} from './Icon';
 
 interface Props {
   field:Field; selected:string[]; change(values:string[]):void; lookup:ReportClient['values'];
-  multiple:boolean; caseSensitive?:boolean; changeCase?(enabled:boolean):void;
+  multiple:boolean; caseSensitive?:boolean;
 }
 export function MatchCaseButton({enabled=false,change}:{enabled?:boolean;change(enabled:boolean):void}) {
   return <button type="button" className="secondary-btn match-case" aria-label="Match case"
     aria-pressed={enabled} title="Match case" onClick={()=>change(!enabled)}><span aria-hidden="true">Aa</span></button>;
 }
-export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive,changeCase}:Props) {
+export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive}:Props) {
   const [query,setQuery]=useState('');
   const [offset,setOffset]=useState(0);
   const [options,setOptions]=useState<string[]>([]);
@@ -54,7 +54,6 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
             search('');
           }
         }}/>
-      {changeCase && <MatchCaseButton enabled={caseSensitive} change={changeCase}/>}
     </div>
     {selected.length>0 && <div className="picked-values" aria-label="Chosen values">{selected.map(v=><button type="button" key={v} aria-label={'Remove value '+v}
       onClick={()=>change(selected.filter(x=>x!==v))}>{v}<Icon name="close" size={11}/></button>)}</div>}

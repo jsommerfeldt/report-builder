@@ -45,8 +45,8 @@ function selectedValues(value:ReportFilter['value']|undefined) {
 function summarize(rule:ReportFilter,field:Field) {
   const value=rule.value;
   if(isPeriod(value))return (value.direction==='last'?'Last':'Next')+' '+value.amount+' '+(value.amount===1?value.unit.slice(0,-1):value.unit);
-  const count=selectedValues(value).length;
-  const selection=textPatterns.includes(rule.op)?'1 value':count?count+' selected':'';
+  const values=selectedValues(value);
+  const selection=values.length===1?values[0]:values.length>1?values.length+' selected':'';
   return [label(rule.op,field),selection,field.measure?scopeLabels[rule.scope??'input']:'',
     rule.caseSensitive?'Match case':''].filter(Boolean).join(' · ');
 }
@@ -67,10 +67,8 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   const editing = editor && fields.find(f=>f.id===editor.rule.field);
   const {begin,beginRow,moved}=useFieldDrag(drop,'filters',onInteraction,onPreviewHover);
   const overview=useRef<HTMLDivElement>(null);
-  const formRef=useRef<HTMLFormElement>(null);
   const conditionRef=useRef<HTMLSelectElement>(null);
   const editorIndex=editor?.index;
-  const editorField=editor?.rule.field;
   const editorCondition=editor?.rule.op;
   const outputScope=editor?.rule.scope==='output';
   const showValues=editorCondition!==undefined && editorCondition!=='blank' && editorCondition!=='relative';
@@ -78,11 +76,9 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   useLayoutEffect(()=>{
     if(open && editorIndex!==undefined){
       conditionRef.current?.focus({preventScroll:true});
+      conditionRef.current?.scrollIntoView({block:'nearest'});
     }
   },[open,editorIndex]);
-  useLayoutEffect(()=>{
-    if(open && editorIndex!==undefined)formRef.current?.closest('.query-scroll')?.scrollTo({top:0});
-  },[open,editorIndex,editorField,editorCondition]);
   const value=editor?.rule.value;
   const relative=value!==undefined && isPeriod(value)?value:null;
   const selected=selectedValues(value);
@@ -106,6 +102,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
     const index=editor?.index;
     setEditor(null);
     requestAnimationFrame(()=>{
+      if(document.activeElement!==document.body)return;
       const editButtons=overview.current?.querySelectorAll<HTMLButtonElement>('.filter-edit');
       (index===undefined?overview.current:editButtons?.[index]??overview.current)?.focus();
     });
@@ -118,105 +115,105 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
     next[editor.index] = {...editor.rule,value:editor.rule.op==='blank'?'':typeof value==='string'?value.trim():value};
     onChange(next);closeEditor();
   }
-  return <>
-    {editor ? <form id="filter-editor" ref={formRef} className="filter-editor" onSubmit={commit}>
-      <h4>{editor.index<rules.length?'Edit Filter':'New Filter'}</h4>
+  const editorForm=editor && editing && (
+    <form id="filter-editor" aria-label="Filter details" aria-describedby={'filter-name-'+editor.index}
+      className="filter-editor" onSubmit={commit}>
       {editor.moveField && !outputScope && <p className="hint">Apply the filter to finish the move. Cancel to restore the column.</p>}
-      <div className="filter-editor-selects">
-        <div className="filter-control">
-          <span>Field</span>
-          <span className="filter-editor-field" title={editing?sourceColumn(editing,entities):undefined}>
-            {editing?columnNames?.[editing.id]??editing.label:'Field unavailable'}
-          </span>
+      <div className="filter-control"><label htmlFor="filter-condition">Condition</label>
+        <select id="filter-condition" ref={conditionRef} value={editor.rule.op}
+          onChange={e=>updateRule(changeCondition(editor.rule,e.target.value as FilterOp))}>
+          {conditions(editing).map(op=><option key={op} value={op}>{label(op,editing)}</option>)}
+        </select>
+      </div>
+      {(showValues || editing.measure) && <div className="filter-value-control">
+        <div className="filter-value-heading">
+          {showValues && <label className="filter-value-label" htmlFor="filter-value-search">{multiple?'Values':'Value'}</label>}
+          {showValues && editing.kind==='text' && <MatchCaseButton enabled={editor.rule.caseSensitive} change={changeCase}/>}
+          {editing.measure && <div className="filter-scope-control">
+            <span id="filter-scope-label">Apply to</span>
+            <div className="filter-scope-options" role="radiogroup" aria-labelledby="filter-scope-label"
+              aria-describedby={outputScope?'filter-output-hint':undefined}>
+              {scopes.map(scope=><label key={scope} title={scopeHints[scope]}>
+                <input type="radio" className="sr-only" name="filter-scope" value={scope}
+                  checked={(editor.rule.scope??'input')===scope}
+                  onChange={()=>updateRule({...editor.rule,scope:scope==='output'?'output':undefined})}/>
+                {scopeLabels[scope]}
+              </label>)}
+            </div>
+          </div>}
         </div>
-        <div className="filter-control"><label htmlFor="filter-condition">Condition</label>
-          <select id="filter-condition" ref={conditionRef} disabled={!editing} value={editing?editor.rule.op:''}
-            onChange={e=>updateRule(changeCondition(editor.rule,e.target.value as FilterOp))}>
-            {editing?conditions(editing).map(op=><option key={op} value={op}>{label(op,editing)}</option>):
-              <option value="">Choose a condition</option>}
+        {outputScope && <p className="hint" id="filter-output-hint">{outputHint(editing)}</p>}
+        {showValues && (textPatterns.includes(editor.rule.op)?<div className="filter-value-search">
+          <input id="filter-value-search" type="text" maxLength={160} placeholder="Enter text" value={selected[0]??''}
+            onChange={e=>updateRule({...editor.rule,value:e.target.value})}/>
+        </div>:<ValuePicker key={editing.id+'-'+editor.rule.op+'-'+outputScope} field={editing} lookup={lookup}
+          selected={selected} multiple={multiple} caseSensitive={editor.rule.caseSensitive}
+          change={values=>updateRule({...editor.rule,value:multiple?values:values[0]??''})}/>)}
+      </div>}
+      {editor.rule.op==='relative' && relative && <div className="relative-period">
+        <div className="filter-control period-direction"><label htmlFor="relative-direction">Direction</label>
+          <select id="relative-direction" value={relative.direction}
+            onChange={e=>updateRule({...editor.rule,value:{...relative,direction:e.target.value as RelativePeriod['direction']}})}>
+            <option value="last">Last</option><option value="next">Next</option>
           </select>
         </div>
-      </div>
-      {editing && <>
-        {(showValues || editing.measure) && <div className="filter-value-control">
-          <div className="filter-value-heading">
-            {showValues && <label className="filter-value-label" htmlFor="filter-value-search">{multiple?'Values':'Value'}</label>}
-            {editing.measure && <div className="filter-scope-control">
-              <span id="filter-scope-label">Apply to</span>
-              <div className="filter-scope-options" role="radiogroup" aria-labelledby="filter-scope-label"
-                aria-describedby={outputScope?'filter-output-hint':undefined}>
-                {scopes.map(scope=><label key={scope} title={scopeHints[scope]}>
-                  <input type="radio" className="sr-only" name="filter-scope" value={scope}
-                    checked={(editor.rule.scope??'input')===scope}
-                    onChange={()=>updateRule({...editor.rule,scope:scope==='output'?'output':undefined})}/>
-                  {scopeLabels[scope]}
-                </label>)}
-              </div>
-            </div>}
-          </div>
-          {outputScope && <p className="hint" id="filter-output-hint">{outputHint(editing)}</p>}
-          {showValues && (textPatterns.includes(editor.rule.op)?<div className="filter-value-search">
-            <input id="filter-value-search" type="text" maxLength={160} placeholder="Enter text" value={selected[0]??''}
-              onChange={e=>updateRule({...editor.rule,value:e.target.value})}/>
-            <MatchCaseButton enabled={editor.rule.caseSensitive} change={changeCase}/>
-          </div>:<ValuePicker key={editing.id+'-'+editor.rule.op+'-'+outputScope} field={editing} lookup={lookup}
-            selected={selected} multiple={multiple} caseSensitive={editor.rule.caseSensitive}
-            changeCase={editing.kind==='text'?changeCase:undefined}
-            change={values=>updateRule({...editor.rule,value:multiple?values:values[0]??''})}/>)}
-        </div>}
-        {editor.rule.op==='relative' && relative && <div className="relative-period">
-          <div className="filter-control period-direction"><label htmlFor="relative-direction">Direction</label>
-            <select id="relative-direction" value={relative.direction}
-              onChange={e=>updateRule({...editor.rule,value:{...relative,direction:e.target.value as RelativePeriod['direction']}})}>
-              <option value="last">Last</option><option value="next">Next</option>
-            </select>
-          </div>
-          <label className="filter-control">Amount<input type="number" min={1} max={365} required value={relative.amount || ''}
-            onChange={e=>updateRule({...editor.rule,value:{...relative,amount:Number(e.target.value)}})}/></label>
-          <div className="filter-control"><label htmlFor="relative-unit">Unit</label>
-            <select id="relative-unit" value={relative.unit}
-              onChange={e=>updateRule({...editor.rule,value:{...relative,unit:e.target.value as RelativePeriod['unit']}})}>
-              {editing.kind==='datetime' && <option value="hours">Hours</option>}
-              <option value="days">Days</option><option value="weeks">Weeks</option>
-            </select>
-          </div>
-          <p className="hint">{relative.unit==='hours'?'Counts from the current local time.':'Includes today. Weeks count as seven days.'}</p>
-        </div>}
-      </>}
+        <label className="filter-control">Amount<input type="number" min={1} max={365} required value={relative.amount || ''}
+          onChange={e=>updateRule({...editor.rule,value:{...relative,amount:Number(e.target.value)}})}/></label>
+        <div className="filter-control"><label htmlFor="relative-unit">Unit</label>
+          <select id="relative-unit" value={relative.unit}
+            onChange={e=>updateRule({...editor.rule,value:{...relative,unit:e.target.value as RelativePeriod['unit']}})}>
+            {editing.kind==='datetime' && <option value="hours">Hours</option>}
+            <option value="days">Days</option><option value="weeks">Weeks</option>
+          </select>
+        </div>
+        <p className="hint">{relative.unit==='hours'?'Counts from the current local time.':'Includes today. Weeks count as seven days.'}</p>
+      </div>}
       <div className="filter-buttons">
         <button type="button" className="secondary-btn" onClick={closeEditor}>Cancel</button>
         <button type="submit" className="primary-btn" disabled={!canApply}>Apply filter</button>
       </div>
-    </form> : <div ref={overview} tabIndex={-1}>
-      {rules.length ? <ul className="filter-list" aria-label="Filter rules">{rules.map((r,i)=>{
+    </form>
+  );
+  const rows=editor?.index===rules.length?[...rules,editor.rule]:rules;
+  return <div ref={overview} tabIndex={-1}>
+      {rows.length ? <ul className="filter-list" aria-label="Filter rules">{rows.map((r,i)=>{
         const f=fields.find(field=>field.id===r.field)!;
         const name=columnNames?.[f.id]??f.label;
-        const summary=summarize(r,f);
-        return <li key={i} className={'filter-rule-grid'+(!r.enabled?' rule-off':'')} onPointerDown={e=>beginRow(e,f.id,i)}>
-          <button type="button" className="move-field" aria-label={'Move '+name+' to Columns'} aria-keyshortcuts="Shift+ArrowUp"
-            title="Drag to Columns or press Shift+Up" onPointerDown={e=>begin(e,f.id,i)}
-            onKeyDown={e=>{
-              if(e.shiftKey && e.key==='ArrowUp'){e.preventDefault();drop(f.id,'fields','filters',{filterIndex:i,copy:e.ctrlKey});}
-            }}
-            onClick={e=>{if(e.detail===0)drop(f.id,'fields','filters',{filterIndex:i,copy:e.ctrlKey});}}><span className="column-ordinal" aria-hidden="true">{i+1}</span></button>
-          <div className="filter-content">
-            <div className="filter-name" id={'filter-name-'+i}>
-              <EditableColumnName name={name} source={sourceColumn(f,entities)} onRename={next=>rename(f,next)}
-                dragged={moved} onPointerDown={e=>begin(e,f.id,i)}/>
+        const draft=i===rules.length;
+        const expanded=editorIndex===i;
+        const summary=draft?'New filter':summarize(r,f);
+        const values=selectedValues(r.value);
+        return <li key={i} className={'filter-rule'+(!r.enabled?' rule-off':'')} data-expanded={expanded}>
+          <div className="filter-rule-grid" onPointerDown={e=>{if(!editor)beginRow(e,f.id,i);}}>
+            <button type="button" className="move-field" aria-label={'Move '+name+' to Columns'} aria-keyshortcuts="Shift+ArrowUp" disabled={!!editor}
+              title="Drag to Columns or press Shift+Up" onPointerDown={e=>begin(e,f.id,i)}
+              onKeyDown={e=>{
+                if(e.shiftKey && e.key==='ArrowUp'){e.preventDefault();drop(f.id,'fields','filters',{filterIndex:i,copy:e.ctrlKey});}
+              }}
+              onClick={e=>{if(e.detail===0)drop(f.id,'fields','filters',{filterIndex:i,copy:e.ctrlKey});}}><span className="column-ordinal" aria-hidden="true">{i+1}</span></button>
+            <div className="filter-content">
+              <div className="filter-name" id={'filter-name-'+i}>
+                {editor?<span className="filter-static-name" title={sourceColumn(f,entities)}>{name}</span>:
+                  <EditableColumnName name={name} source={sourceColumn(f,entities)} onRename={next=>rename(f,next)}
+                    dragged={moved} onPointerDown={e=>begin(e,f.id,i)}/>}
+              </div>
+              <span className="filter-summary" title={summary}>{summary}</span>
+              {!draft && values.length===1 && <span className="filter-single-value" title={summary}>{values[0]}</span>}
             </div>
-            <span className="filter-summary" title={summary}>{summary}</span>
+            <button type="button" className="icon-button filter-edit" aria-label={'Edit filter '+(i+1)} aria-describedby={'filter-name-'+i}
+              aria-expanded={expanded} aria-controls={expanded?'filter-editor':undefined} disabled={!!editor && !expanded}
+              title={expanded?'Collapse filter editor':'Edit filter'} onPointerDown={e=>{if(!editor)begin(e,f.id,i);}} onClick={e=>{
+                if(expanded){closeEditor();return;}
+                if(moved.current && e.detail>0){moved.current=false;return;}
+                setEditor({index:i,rule:{...r}});
+              }}><Icon name="edit" size={14}/></button>
+            <button type="button" role="switch" className="switch" aria-checked={r.enabled} disabled={!!editor}
+              aria-label={'Enable filter '+(i+1)+' on '+name}
+              onClick={()=>onChange(rules.map((x,j)=>j===i?{...x,enabled:!x.enabled}:x))}><span/></button>
+            <button type="button" className="remove-field" aria-label={'Remove filter '+(i+1)} disabled={!!editor} onClick={()=>onChange(rules.filter((_,j)=>j!==i))}><Icon name="close" size={12}/></button>
           </div>
-          <button type="button" className="icon-button filter-edit" aria-label={'Edit filter '+(i+1)} aria-describedby={'filter-name-'+i}
-            title="Edit filter" onPointerDown={e=>begin(e,f.id,i)} onClick={e=>{
-              if(moved.current && e.detail>0){moved.current=false;return;}
-              setEditor({index:i,rule:{...r}});
-            }}><Icon name="edit" size={14}/></button>
-          <button type="button" role="switch" className="switch" aria-checked={r.enabled}
-            aria-label={'Enable filter '+(i+1)+' on '+name}
-            onClick={()=>onChange(rules.map((x,j)=>j===i?{...x,enabled:!x.enabled}:x))}><span/></button>
-          <button type="button" className="remove-field" aria-label={'Remove filter '+(i+1)} onClick={()=>onChange(rules.filter((_,j)=>j!==i))}><Icon name="close" size={12}/></button>
+          {expanded && editorForm}
         </li>;
       })}</ul> : <p className="hint">Drag a field here from Objects.</p>}
-    </div>}
-  </>;
+    </div>;
 }
