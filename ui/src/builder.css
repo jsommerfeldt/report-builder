@@ -285,15 +285,18 @@ button.field-row { width: 100%; text-align: left; }
 .filter-buttons button { min-height: 30px; padding: 4px 9px; font-size: 12px; }
 .filter-editor { display: grid; gap: 8px; padding: 8px; border-top: 1px solid var(--build-line); background: var(--build-bg); }
 .filter-control, .filter-value-control { display: grid; gap: 4px; min-width: 0; }
-.filter-value-control[data-has-values=true] { grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); column-gap: 6px; }
+.filter-value-control[data-has-values=true] { grid-template-columns: minmax(0, 33fr) minmax(0, 67fr); column-gap: 6px; }
 .filter-value-control > * { grid-column: 1 / -1; min-width: 0; }
 .filter-value-control[data-has-values=false] .filter-condition-control { grid-row: 1; }
 .filter-value-control[data-has-values=true] .filter-value-heading { grid-row: 1; }
 .filter-value-control[data-has-values=true] .filter-condition-control { grid-area: 2 / 1; }
 .filter-value-control[data-has-values=true] .filter-value-search { grid-area: 2 / 2; }
 .filter-control, .filter-value-label { font-size: 12px; font-weight: 600; }
-.filter-value-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
-.filter-scope-control { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.filter-value-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+.filter-condition-label { grid-column: 1; }
+.filter-value-heading > :is(.match-case, .filter-scope-control) { grid-column: 2; justify-self: end; }
+.filter-search-label { grid-column: 3; justify-self: end; }
+.filter-scope-control { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
 .filter-scope-options {
   display: inline-flex;
   align-items: stretch;
@@ -432,4 +435,5 @@ th[data-preview-field] { user-select: none; touch-action: pan-y; cursor: grab; }
 }
 @media (max-width: 350px) {
   .query-compact-control > span { display: none; }
+  .filter-value-heading > .filter-scope-control { grid-column: 1 / -1; grid-row: 2; }
 }

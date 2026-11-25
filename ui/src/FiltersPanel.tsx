@@ -89,6 +89,10 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   function changeCase(enabled:boolean) {
     if(editor)updateRule({...editor.rule,caseSensitive:enabled || undefined});
   }
+  function toggleFilter(index:number,enabled:boolean) {
+    if(editor?.index===index)updateRule({...editor.rule,enabled});
+    if(index<rules.length)onChange(rules.map((rule,i)=>i===index?{...rule,enabled}:rule));
+  }
   function outputHint(field:Field) {
     const name=columnNames?.[field.id]??field.label;
     const method=aggregations?.[field.id]??'sum';
@@ -121,7 +125,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
       {editor.moveField && !outputScope && <p className="hint">Apply the filter to finish the move. Cancel to restore the column.</p>}
       <div className="filter-value-control" data-has-values={showValues}>
         {(showValues || editing.measure) && <div className="filter-value-heading">
-          {showValues && <label className="filter-value-label" htmlFor="filter-value-search">{multiple?'Values':'Value'}</label>}
+          {showValues && <label className="filter-value-label filter-condition-label" htmlFor="filter-condition">Condition</label>}
           {showValues && editing.kind==='text' && <MatchCaseButton enabled={editor.rule.caseSensitive} change={changeCase}/>}
           {editing.measure && <div className="filter-scope-control">
             <span id="filter-scope-label">Apply to</span>
@@ -135,9 +139,10 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
               </label>)}
             </div>
           </div>}
+          {showValues && <label className="filter-value-label filter-search-label" htmlFor="filter-value-search">{multiple?'Values':'Value'}</label>}
         </div>}
         <div className="filter-control filter-condition-control">
-          <label htmlFor="filter-condition" className={showValues?'sr-only':undefined}>Condition</label>
+          {!showValues && <label htmlFor="filter-condition">Condition</label>}
           <select id="filter-condition" ref={conditionRef} value={editor.rule.op} title={label(editor.rule.op,editing)}
             onChange={e=>updateRule(changeCondition(editor.rule,e.target.value as FilterOp))}>
             {conditions(editing).map(op=><option key={op} value={op}>{label(op,editing)}</option>)}
@@ -208,9 +213,9 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
                 if(moved.current && e.detail>0){moved.current=false;return;}
                 setEditor({index:i,rule:{...r}});
               }}><Icon name="edit" size={14}/></button>
-            <button type="button" role="switch" className="switch" aria-checked={r.enabled} disabled={!!editor}
+            <button type="button" role="switch" className="switch" aria-checked={r.enabled} disabled={!!editor && !expanded}
               aria-label={'Enable filter '+(i+1)+' on '+name}
-              onClick={()=>onChange(rules.map((x,j)=>j===i?{...x,enabled:!x.enabled}:x))}><span/></button>
+              onClick={()=>toggleFilter(i,!r.enabled)}><span/></button>
             <button type="button" className="remove-field" aria-label={'Remove filter '+(i+1)} disabled={!!editor} onClick={()=>onChange(rules.filter((_,j)=>j!==i))}><Icon name="close" size={12}/></button>
           </div>
           {expanded && editorForm}
