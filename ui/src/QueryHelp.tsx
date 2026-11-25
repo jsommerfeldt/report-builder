@@ -20,7 +20,7 @@ export const filtersHelp={
   title:'Filters Help',
   body:<div className="query-help-content">
     <ol className="query-help-list">
-      <li>Drag a field from <strong>Objects</strong> into <strong>Filters</strong>, or focus it in <strong>Objects</strong> and press <strong>Shift+Down</strong>.</li>
+      <li>Drag a field from <strong>Objects</strong> or <strong>Columns</strong> into <strong>Filters</strong>, or focus the field and press <strong>Shift+Down</strong>.</li>
       <li>Choose a <strong>Condition</strong>, then select or enter any values it needs.</li>
       <li>Choose <strong>Apply filter</strong>, then <strong>Run preview</strong> beside the Preview title.</li>
     </ol>

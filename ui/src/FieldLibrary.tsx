@@ -1,8 +1,9 @@
 import React, {useRef,useState} from 'react';
 import {Catalog, Entity} from './client';
-import {entityOrder} from './FieldOptions';
 import {DropField, useFieldDrag} from './useFieldDrag';
 import {Icon} from './Icon';
+
+const entityOrder: readonly Entity[] = ['sales','customer','product','trip','warehouse'];
 
 export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPreviewHover,searchRef,cancelPick}: {
   catalog:Catalog; fields:string[]; selectField(id:string):void; drop:DropField; onInteraction(field:string|null):void;

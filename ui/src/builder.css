@@ -282,6 +282,7 @@ button.field-row { width: 100%; text-align: left; }
 .filter-editor-selects { display: grid; grid-template-columns: minmax(0, 3fr) minmax(min(60%, 156px), 2fr); gap: 8px; }
 .filter-control, .filter-value-control, .value-picker { display: grid; gap: 4px; min-width: 0; }
 .filter-control, .filter-value-label { font-size: 12px; font-weight: 600; }
+.filter-editor-field { align-content: center; min-height: 31px; overflow-wrap: anywhere; }
 .filter-value-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
 .filter-scope-control { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
 .filter-scope-options {

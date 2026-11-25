@@ -1,6 +1,5 @@
 import React, {useLayoutEffect,useRef} from 'react';
 import {aggregationLabels,Catalog,ColumnNames,Definition,Field,FilterOp,Mode,RelativePeriod,ReportClient,ReportFilter,sourceColumn} from './client';
-import {FieldOptions} from './FieldOptions';
 import {Icon} from './Icon';
 import {EditableColumnName} from './EditableColumnName';
 import {MatchCaseButton,ValuePicker} from './ValuePicker';
@@ -17,8 +16,8 @@ const scopeHints={
   output:'Filter result rows using the values shown in Preview.',
 };
 const defaultPeriod:RelativePeriod={direction:'last',amount:7,unit:'days'};
-export function newFilterRule(field?:Field,enabled=true):ReportFilter {
-  return {field:field?.id??'',enabled,op:'in',value:[]};
+export function newFilterRule(field:Field):ReportFilter {
+  return {field:field.id,enabled:true,op:'in',value:[]};
 }
 function temporal(field:Field) {return field.kind==='date' || field.kind==='datetime';}
 function label(op:FilterOp, field:Field) {
@@ -69,6 +68,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   const {begin,beginRow,moved}=useFieldDrag(drop,'filters',onInteraction,onPreviewHover);
   const overview=useRef<HTMLDivElement>(null);
   const formRef=useRef<HTMLFormElement>(null);
+  const conditionRef=useRef<HTMLSelectElement>(null);
   const editorIndex=editor?.index;
   const editorField=editor?.rule.field;
   const editorCondition=editor?.rule.op;
@@ -77,7 +77,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   const multiple=editorCondition!==undefined && allowsMultiple(editorCondition);
   useLayoutEffect(()=>{
     if(open && editorIndex!==undefined){
-      formRef.current?.querySelector<HTMLSelectElement>('select:not(:disabled)')?.focus({preventScroll:true});
+      conditionRef.current?.focus({preventScroll:true});
     }
   },[open,editorIndex]);
   useLayoutEffect(()=>{
@@ -123,18 +123,14 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
       <h4>{editor.index<rules.length?'Edit Filter':'New Filter'}</h4>
       {editor.moveField && !outputScope && <p className="hint">Apply the filter to finish the move. Cancel to restore the column.</p>}
       <div className="filter-editor-selects">
-        <div className="filter-control"><label htmlFor="filter-field">Field</label>
-          <select id="filter-field" required disabled={Boolean(editor.moveField)} value={editor.rule.field} title={editing?sourceColumn(editing,entities):undefined}
-            onChange={e=>{
-              const field=fields.find(field=>field.id===e.target.value);
-              updateRule({...newFilterRule(field,editor.rule.enabled),scope:field?.measure?editor.rule.scope:undefined});
-            }}>
-            <option value="" disabled>Choose a field</option>
-            <FieldOptions fields={fields} entities={entities} columnNames={columnNames}/>
-          </select>
+        <div className="filter-control">
+          <span>Field</span>
+          <span className="filter-editor-field" title={editing?sourceColumn(editing,entities):undefined}>
+            {editing?columnNames?.[editing.id]??editing.label:'Field unavailable'}
+          </span>
         </div>
         <div className="filter-control"><label htmlFor="filter-condition">Condition</label>
-          <select id="filter-condition" disabled={!editing} value={editing?editor.rule.op:''}
+          <select id="filter-condition" ref={conditionRef} disabled={!editing} value={editing?editor.rule.op:''}
             onChange={e=>updateRule(changeCondition(editor.rule,e.target.value as FilterOp))}>
             {editing?conditions(editing).map(op=><option key={op} value={op}>{label(op,editing)}</option>):
               <option value="">Choose a condition</option>}
