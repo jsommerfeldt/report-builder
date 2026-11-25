@@ -16,17 +16,17 @@ const directions:Record<string,[number,number]>={ArrowLeft:[-16,0],ArrowRight:[1
 
 interface Props {
   panel:Destination; id:string; title:string; icon:IconName; visible:boolean; active:boolean;
-  initial:PopupRect; bounds:{left:number;right:number;bottom:number}; minimumWidth:number;
+  initial:PopupRect; bounds:{left:number;right:number;bottom:number}; minimumWidth:number; simpleHeightLimit:number;
   highlight:boolean; acceptsDrop:boolean; children:React.ReactNode;
   help:{title:string;body:React.ReactNode};
   closeRef:React.Ref<HTMLButtonElement>; onClose():void; onActivate():void;
 }
 
 export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,minimumWidth,highlight,acceptsDrop,children,
-  help,closeRef,onClose,onActivate}:Props) {
+  simpleHeightLimit,help,closeRef,onClose,onActivate}:Props) {
   const [custom,setCustom]=useState<PopupRect|null>(null);
   const [helpOpen,setHelpOpen]=useState(false);
-  const [compact,setCompact]=useState(panel==='fields');
+  const [simple,setSimple]=useState(false);
   const helpButton=useRef<HTMLButtonElement>(null);
   const gesture=useRef<{rect:PopupRect;mode:GestureMode;pointer:number;startX:number;startY:number}|null>(null);
   const maxWidth=Math.max(0,bounds.right-bounds.left);
@@ -34,9 +34,8 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
   const minWidth=Math.min(minimumWidth,maxWidth);
   const minHeight=Math.min(popupMinHeight,maxHeight);
   const preferred=custom??initial;
-  const compactFilters=compact && panel==='filters';
-  const width=compactFilters?Math.min(312,maxWidth):clamp(preferred.width,minWidth,maxWidth);
-  const height=clamp(compactFilters?Math.min(428,initial.height):preferred.height,minHeight,maxHeight);
+  const width=simple?Math.min(312,maxWidth):clamp(preferred.width,minWidth,maxWidth);
+  const height=clamp(simple?Math.min(428,simpleHeightLimit):preferred.height,minHeight,maxHeight);
   const x=clamp(preferred.x,bounds.left,bounds.right-width);
   const y=clamp(preferred.y,popupGap,bounds.bottom-height);
   const rect={x,y,width,height};
@@ -79,7 +78,7 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
 
   return <section id={id} className="builder-pane query-controls" role="dialog"
     aria-labelledby={id+'-heading'} hidden={!visible} data-builder-popup={panel} data-active={active || undefined}
-    data-compact={compact} data-field-target={highlight || undefined} data-library-zone={acceptsDrop?panel:undefined}
+    data-simple={simple} data-field-target={highlight || undefined} data-library-zone={acceptsDrop?panel:undefined}
     onPointerDownCapture={onActivate} onFocusCapture={onActivate}
     style={{width,height,insetInlineStart:x,insetBlockStart:y}}>
     <div className="builder-pane-heading">
@@ -89,18 +88,18 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
         onPointerMove={trackGesture} onLostPointerCapture={stopGesture}>
         <h3 id={id+'-heading'}><Icon name={icon} size={16}/>{title}</h3>
       </div>
-      {panel==='filters' && <label className="query-compact-control" title="Compact view">
-        <span>Compact view</span>
-        <button type="button" role="switch" className="switch" aria-label="Compact view" aria-checked={compact}
-          onClick={()=>setCompact(value=>!value)}><span/></button>
-      </label>}
+      <label className="query-simple-control">
+        <span>Simple</span>
+        <button type="button" role="switch" className="switch" aria-label="Simple" aria-checked={simple}
+          onClick={()=>setSimple(value=>!value)}><span/></button>
+      </label>
       <button ref={helpButton} type="button" className="icon-button query-help" aria-label={help.title}
         aria-haspopup="dialog" title={help.title} onClick={()=>setHelpOpen(true)}><Icon name="help" size={16}/></button>
       <button ref={closeRef} type="button" className="icon-button" aria-label={'Close '+title}
         title={'Close '+title} onClick={onClose}><Icon name="close" size={16}/></button>
     </div>
     <div className="query-scroll">{children}</div>
-    {!compactFilters && (Object.keys(resizeEdges) as Array<keyof typeof resizeEdges>).map(edge=><button key={edge}
+    {!simple && (Object.keys(resizeEdges) as Array<keyof typeof resizeEdges>).map(edge=><button key={edge}
       type="button" className="query-resize-handle" data-edge={edge}
       aria-label={'Resize '+title+' from '+edge.replace('-',' ')} title={'Resize '+title+' using drag or arrow keys'}
       onPointerDown={e=>startGesture(edge,e)} onPointerMove={trackGesture} onLostPointerCapture={stopGesture}

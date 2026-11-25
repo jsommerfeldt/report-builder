@@ -30,7 +30,8 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
       </button>
     </div> : <div className="configuration-scroll" tabIndex={0} role="group" aria-label="Column order, grouping and sorting">
     <div className="field-control-grid field-headings" aria-hidden="true">
-      <span>Column Order</span><span/><span>Sort</span><span>Priority</span><span>Direction</span><span/>
+      <span>Column Order</span><span/><span className="field-sort-control">Sort</span>
+      <span className="field-sort-control">Priority</span><span className="field-sort-control">Direction</span><span/>
     </div>
     <div className="field-stack" id="ordered-fields">{fields.map((f,i)=>{
       const setting=settings.get(f.id);
@@ -73,19 +74,19 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
             </select>
           </> : <span className="hint">{method && method!=='none'?aggregationLabels[method]:null}</span>}
         </div>
-        <div className="field-setting">
+        <div className="field-setting field-sort-control">
           <button type="button" className="switch field-sort" role="switch" aria-checked={enabled} disabled={!included}
             aria-label={'Sort by '+label} title={enabled?'Exclude from row sorting':'Include in row sorting'}
             onClick={()=>sort({field:f.id,direction,enabled:!enabled})}><span/></button>
         </div>
-        <div className="field-setting">
+        <div className="field-setting field-sort-control">
           <select className="field-priority" aria-label={'Sort priority for '+label} title="Priority 1 sorts first"
             disabled={!included || !enabled} value={enabled?setting?.priority:''}
             onChange={e=>sort({field:f.id,direction,enabled:true,priority:Number(e.target.value)})}>
             {enabled?priorities.map(n=><option key={n} value={n}>{n}</option>):<option value="">—</option>}
           </select>
         </div>
-        <div className="field-setting">
+        <div className="field-setting field-sort-control">
           <button type="button" className="field-direction" role="switch" aria-checked={desc} disabled={!included || !enabled}
             aria-label={'Descending order for '+label} title={desc?'Descending. Switch to ascending.':'Ascending. Switch to descending.'}
             onClick={()=>sort({field:f.id,direction:desc?'asc':'desc',enabled:true})}>{desc?'↓ Desc':'↑ Asc'}</button>

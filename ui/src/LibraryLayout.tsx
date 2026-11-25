@@ -95,6 +95,7 @@ export function LibraryLayout({library,newReport,editorSession,panels,openPanels
   const objectsWidth=Math.min(preferredWidth,maxObjects);
   const bounds={left:workspace.railWidth+popupGap,right:workspace.width-popupGap,bottom:workspace.height-popupGap};
   const initial=popupDefaults(workspace,bounds,objectsCollapsed?0:objectsWidth,compact,openPanels.length===2);
+  const simpleHeightLimit=Math.min(initial.fields.height,initial.filters.height);
   const active=openPanels[openPanels.length-1];
   useEffect(()=>{
     const editor=layout.current?.parentElement;
@@ -149,6 +150,7 @@ export function LibraryLayout({library,newReport,editorSession,panels,openPanels
       const {content,visible,acceptsDrop,highlight}=panels[panel];
       return <QueryPopup key={panel+'-'+editorSession} panel={panel} id={id} title={title} icon={icon}
         visible={visible} active={active===panel} initial={initial[panel]} bounds={bounds} minimumWidth={minWidth}
+        simpleHeightLimit={simpleHeightLimit}
         acceptsDrop={acceptsDrop} highlight={acceptsDrop && highlight} help={help}
         closeRef={button=>{closeButtons.current[panel]=button;}}
         onClose={()=>closePanel(panel)} onActivate={()=>activatePanel(panel)}>{content}</QueryPopup>;
