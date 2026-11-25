@@ -6,7 +6,7 @@ export const columnsHelp={
   body:<div className="query-help-content">
     <ul className="query-help-list">
       <li>Click a field in <strong>Objects</strong> to add it. Use <strong>Run preview</strong> beside the Preview title to load rows.</li>
-      <li>Drag a column by its grip to reorder it. Turn on <strong>Sort</strong> to order the rows by that column.</li>
+      <li>Drag a column row to reorder it. Turn on <strong>Sort</strong> to order the results by that column.</li>
       <li>For totals by state, add <strong>Shipping State</strong> and <strong>Sales</strong> to a new dataset. Keep <strong>Sum</strong> selected on Sales.</li>
     </ul>
     <details className="query-help-more">
@@ -20,7 +20,7 @@ export const filtersHelp={
   title:'Filters Help',
   body:<div className="query-help-content">
     <ol className="query-help-list">
-      <li>Choose <strong>Add filter</strong> and pick a field in <strong>Objects</strong>.</li>
+      <li>Drag a field from <strong>Objects</strong> into <strong>Filters</strong>, or focus it in <strong>Objects</strong> and press <strong>Shift+Down</strong>.</li>
       <li>Choose a <strong>Condition</strong>, then select or enter any values it needs.</li>
       <li>Choose <strong>Apply filter</strong>, then <strong>Run preview</strong> beside the Preview title.</li>
     </ol>

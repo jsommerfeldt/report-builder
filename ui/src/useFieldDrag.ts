@@ -130,5 +130,8 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
     source.addEventListener('lostpointercapture',cancelPointer);
     onInteraction(id);
   }
-  return {begin,moved};
+  function beginRow(e:ReactPointerEvent<HTMLElement>,id:string) {
+    if(!(e.target as Element).closest('button, input, select'))begin(e,id);
+  }
+  return {begin,beginRow,moved};
 }

@@ -82,7 +82,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
   const [editorSession,setEditorSession] = useState(0);
   const [filterEditor,setFilterEditor]=useState<FilterEditor>(null);
   const pendingMove=filterEditor?.moveField;
-  const [objectPick,setObjectPick]=useState<{destination:Destination;trigger:HTMLButtonElement}|null>(null);
+  const [columnPickTrigger,setColumnPickTrigger]=useState<HTMLButtonElement|null>(null);
   const objectSearch=useRef<HTMLInputElement>(null);
   const [objectsCollapsed,setObjectsCollapsed]=useState(false);
   const [openPanels,setOpenPanels]=useState<Destination[]>([]);
@@ -131,10 +131,10 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
   }
   useEffect(() => { if(initial.fields.length)void run(initial); return () => { generation.current++; }; }, [initial,client]);
   useLayoutEffect(()=>{
-    if(!objectPick)return;
+    if(!columnPickTrigger)return;
     objectSearch.current?.focus();
     objectSearch.current?.select();
-  },[objectPick]);
+  },[columnPickTrigger]);
   useEffect(() => {
     if (!dirty) return;
     const warn=(e:BeforeUnloadEvent) => { e.preventDefault(); e.returnValue=''; };
@@ -203,21 +203,21 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     else activatePanel(panel);
   }
   function closePanel(panel:Destination) {
-    setObjectPick(prev=>prev?.destination===panel?null:prev);
+    if(panel==='fields')setColumnPickTrigger(null);
     if(panel==='filters' && pendingMove)setFilterEditor(null);
     setPopupHint(prev=>prev?.panel===panel?null:prev);
     setOpenPanels(prev=>prev.filter(item=>item!==panel));
     requestAnimationFrame(()=>panelButtons.current[panel]?.focus({preventScroll:true}));
   }
-  function pickObject(destination:Destination,trigger:HTMLButtonElement) {
+  function pickColumn(trigger:HTMLButtonElement) {
     setObjectsCollapsed(false);
     setPopupHint(null);
-    setObjectPick({destination,trigger});
+    setColumnPickTrigger(trigger);
   }
-  function cancelObjectPick(returnFocus:boolean) {
-    if(!objectPick)return false;
-    setObjectPick(null);
-    if(returnFocus)objectPick.trigger.focus({preventScroll:true});
+  function cancelColumnPick(returnFocus:boolean) {
+    if(!columnPickTrigger)return false;
+    setColumnPickTrigger(null);
+    if(returnFocus)columnPickTrigger.focus({preventScroll:true});
     return true;
   }
   function explainQueryAction(panel:Destination,message:string) {
@@ -239,13 +239,13 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
       setFilterEditor({index:count,rule:newFilterRule(field),moveField:moving?id:undefined,
         overlapField:source==='objects' || copy?id:undefined});
     }
-    setObjectPick(null);
+    setColumnPickTrigger(null);
     revealDestination('filters');
   }
   const dropField:DropField=(id,zone,source,anchor,after,copy=false)=>{
     if(!byId[id] || id===anchor || id===pendingMove)return;
     if(zone==='filters'){startFilter(id,source,copy);return;}
-    setObjectPick(null);
+    setColumnPickTrigger(null);
     if(source==='filters'){
       setDefinition(prev=>{
         const fields=prev.fields.includes(id) && (copy || !anchor)?prev.fields:placeField(prev.fields,id,anchor,after);
@@ -263,13 +263,12 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     if(id===pendingMove)return;
     const inColumns=definition.fields.includes(id);
     const inFilters=definition.filters?.some(rule=>rule.field===id);
-    if((objectPick?.destination==='filters' && inColumns && !inFilters) ||
-      (objectPick?.destination!=='filters' && !inColumns && inFilters)){
-      explainQueryAction(objectPick?.destination??'fields','Drag this field onto the sidebar button, or hold Ctrl while dragging it between Columns and Filters, to use it in both.');
+    if(!inColumns && inFilters){
+      explainQueryAction('fields','Drag this field onto the sidebar button, or hold Ctrl while dragging it between Columns and Filters, to use it in both.');
       return;
     }
     setPopupHint(null);
-    if(objectPick)dropField(id,objectPick.destination,'objects');
+    if(columnPickTrigger)dropField(id,'fields','objects');
     else toggle(id);
   }
   function trackField(source:DragSource,id:string|null) {
@@ -291,7 +290,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     if (!discardOK()) return;
     setWorking(true); setModalError('');
     try { const r=await client.open(id);
-      setEditorSession(n=>n+1);setFilterEditor(null);setObjectPick(null);setPickedField(null);setPreviewDropActive(false);setPopupHint(null);
+      setEditorSession(n=>n+1);setFilterEditor(null);setColumnPickTrigger(null);setPickedField(null);setPreviewDropActive(false);setPopupHint(null);
       setOpenPanels([]);
       setSaved(r); setTitle(r.name); setBaseTitle(r.name); setRenaming(false); setDefinition(r.definition); setBaseline(definitionKey(r.definition));
       setResult(null); setDialog(null); setNotice('Dataset opened'); void run(r.definition);
@@ -352,18 +351,18 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
           <span id="dataset-save-status" className="sr-only" role="status">{saveStatus}</span>
         </>}
         objectsCollapsed={objectsCollapsed} toggleObjects={()=>{
-          if(!objectsCollapsed)setObjectPick(null);
+          if(!objectsCollapsed)setColumnPickTrigger(null);
           setObjectsCollapsed(!objectsCollapsed);
         }}
         library={<FieldLibrary key={editorSession} catalog={catalog} fields={selectedFields} selectField={selectObjectField}
-          searchRef={objectSearch} pickingFilter={objectPick?.destination==='filters'} cancelPick={cancelObjectPick}
+          searchRef={objectSearch} cancelPick={cancelColumnPick}
           drop={dropField} onInteraction={id=>trackField('objects',id)} onPreviewHover={setPreviewDropActive}/>}
         panels={{
           fields:{visible:fieldsOpen && !previewDropActive,highlight:fieldsTarget,acceptsDrop:true,content:<>
             {popupHint?.panel==='fields' && <p className="query-drag-hint" role="status">{popupHint.message}</p>}
             <FieldsPanel fields={columns} outputIds={outputIds}
               entities={catalog.entities} columnNames={definition.columnNames} rename={renameColumn}
-              onAdd={e=>pickObject('fields',e.currentTarget)}
+              onAdd={e=>pickColumn(e.currentTarget)}
               order={definition.order??[]} drop={dropField} onInteraction={id=>trackField('fields',id)} onPreviewHover={setPreviewDropActive}
               remove={toggle} sort={changeSort} showDropTarget={fieldsTarget}
               groupBy={groupBy} summary={grouped} canSummarize={summaryIds.length>0} onSummaryChange={setSummary}
@@ -374,8 +373,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
             <FiltersPanel fields={catalog.fields} entities={catalog.entities} lookup={lookup} rules={definition.filters??[]}
               columnNames={definition.columnNames} rename={renameColumn} open={filtersOpen}
               editor={filterEditor} setEditor={setFilterEditor} drop={dropField} onInteraction={id=>trackField('filters',id)} onPreviewHover={setPreviewDropActive}
-              outputFields={definition.fields} showDropTarget={filtersTarget && filtersAcceptDrop}
-              onAdd={e=>pickObject('filters',e.currentTarget)} onChange={changeFilters}/>
+              outputFields={definition.fields} onChange={changeFilters}/>
           </>},
         }}/>
       <PreviewPane paneRef={previewPane} data={displayData} outputIds={outputIds} byId={byId} error={error}

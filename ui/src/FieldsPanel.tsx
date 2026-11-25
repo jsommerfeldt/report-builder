@@ -20,7 +20,7 @@ interface Props {
 
 export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreviewHover,onAdd,remove,sort,showDropTarget,columnNames,entities,rename,
   groupBy,summary,canSummarize,onSummaryChange,aggregations,onAggregationChange}:Props) {
-  const {begin,moved}=useFieldDrag(drop,'fields',onInteraction,onPreviewHover);
+  const {begin,beginRow,moved}=useFieldDrag(drop,'fields',onInteraction,onPreviewHover);
   const settings=new Map(order.map(item=>[item.field,item]));
   const priorities=order.filter(item=>item.enabled!==false).map((_,i)=>i+1);
   return <>
@@ -41,10 +41,11 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
       const source=sourceColumn(f,entities);
       const direction=setting?.direction??'asc';
       const desc=direction==='desc';
-      return <div className={'field-control-grid field-line '+f.entity} key={f.id} data-column={f.id}>
+      return <div className={'field-control-grid field-line '+f.entity} key={f.id} data-column={f.id}
+        onPointerDown={e=>beginRow(e,f.id)}>
         <div className="column-order">
           <button type="button" className="move-field" aria-label={'Move '+label+', column '+(i+1)}
-            title={source} aria-keyshortcuts="Shift+ArrowDown"
+            title={source} aria-keyshortcuts="ArrowUp ArrowDown Shift+ArrowDown"
             onPointerDown={e=>begin(e,f.id)} onKeyDown={e=>{
               if(e.shiftKey && e.key==='ArrowDown'){e.preventDefault();drop(f.id,'filters','fields');return;}
               const up=e.key==='ArrowUp'||(e.altKey && e.key==='ArrowLeft');
@@ -54,7 +55,7 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
               if(!fields[next])return;
               drop(f.id,'fields','fields',fields[next].id,down);
             }}>
-            <Icon name="grip" size={13}/><span className="column-ordinal">{i+1}</span>
+            <span className="column-ordinal" aria-hidden="true">{i+1}</span>
           </button>
           <div className="field-name">
             <EditableColumnName name={label} source={source} onRename={name=>rename(f,name)}

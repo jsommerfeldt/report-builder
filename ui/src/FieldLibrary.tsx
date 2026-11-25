@@ -4,9 +4,9 @@ import {entityOrder} from './FieldOptions';
 import {DropField, useFieldDrag} from './useFieldDrag';
 import {Icon} from './Icon';
 
-export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPreviewHover,searchRef,pickingFilter,cancelPick}: {
+export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPreviewHover,searchRef,cancelPick}: {
   catalog:Catalog; fields:string[]; selectField(id:string):void; drop:DropField; onInteraction(field:string|null):void;
-  onPreviewHover(active:boolean):void; searchRef:React.RefObject<HTMLInputElement>; pickingFilter:boolean; cancelPick(returnFocus:boolean):boolean;
+  onPreviewHover(active:boolean):void; searchRef:React.RefObject<HTMLInputElement>; cancelPick(returnFocus:boolean):boolean;
 }) {
   const pressingField=useRef(false);
   const {begin,moved}=useFieldDrag(drop,'objects',field=>{
@@ -58,13 +58,13 @@ export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPr
             };
             const caption=<><span className="field-type" aria-hidden="true">{f.measure?'#':f.kind==='date'?<Icon name="date" size={13}/>:
               f.kind==='datetime'?<Icon name="clock" size={13}/>:'ABC'}</span><span>{f.label}</span></>;
-            return pickingFilter
-              ? <button key={f.id} type="button" className="field-row" {...rowEvents}
-                  onClick={e=>{if(!e.defaultPrevented)selectField(f.id);}}>{caption}</button>
-              : <label key={f.id} className="field-row" {...rowEvents}>
-                  <input type="checkbox" checked={fields.includes(f.id)} onChange={()=>selectField(f.id)}/>
-                  {caption}<span className="tick"><Icon name="check" size={12}/></span>
-                </label>;
+            return <label key={f.id} className="field-row" {...rowEvents}>
+              <input type="checkbox" checked={fields.includes(f.id)} onChange={()=>selectField(f.id)}
+                aria-keyshortcuts="Shift+ArrowDown" onKeyDown={e=>{
+                  if(e.shiftKey && e.key==='ArrowDown'){e.preventDefault();drop(f.id,'filters','objects');}
+                }}/>
+              {caption}<span className="tick"><Icon name="check" size={12}/></span>
+            </label>;
           })}</div>}
         </section>;
       })}{!found.length && <p className="muted search-empty">No matching fields.</p>}</div>

@@ -47,14 +47,14 @@ export type FilterEditor = {index:number;rule:ReportFilter;moveField?:string;ove
 interface Props { fields:Field[]; entities:Catalog['entities']; rules:ReportFilter[]; lookup:ReportClient['values']; onChange(rules:ReportFilter[]):void;
   columnNames?:ColumnNames; rename(field:Field,name:string):void;
   drop:DropField; onInteraction(field:string|null):void; onPreviewHover(active:boolean):void; outputFields:string[];
-  editor:FilterEditor;setEditor(value:FilterEditor):void;onAdd:React.MouseEventHandler<HTMLButtonElement>;showDropTarget:boolean;open:boolean }
-export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEditor,onAdd,showDropTarget,open,columnNames,rename,
+  editor:FilterEditor;setEditor(value:FilterEditor):void;open:boolean }
+export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEditor,open,columnNames,rename,
   drop,onInteraction,onPreviewHover,outputFields}:Props) {
   const editing = editor && fields.find(f=>f.id===editor.rule.field);
-  const {begin,moved}=useFieldDrag(drop,'filters',onInteraction,onPreviewHover);
+  const {begin,beginRow,moved}=useFieldDrag(drop,'filters',onInteraction,onPreviewHover);
   const blocked=(field:Field)=>outputFields.includes(field.id) && editor?.overlapField!==field.id &&
     !rules.some(rule=>rule.field===field.id);
-  const addButton=useRef<HTMLButtonElement>(null);
+  const overview=useRef<HTMLDivElement>(null);
   const formRef=useRef<HTMLFormElement>(null);
   const editorIndex=editor?.index;
   const editorField=editor?.rule.field;
@@ -75,8 +75,12 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   const canApply=!!editor && !!editing && (!!editor.moveField || !blocked(editing)) && (editor.rule.op==='blank' || valid);
   function updateRule(rule:ReportFilter) {if(editor)setEditor({...editor,rule});}
   function closeEditor() {
+    const index=editor?.index;
     setEditor(null);
-    requestAnimationFrame(()=>addButton.current?.focus({preventScroll:true}));
+    requestAnimationFrame(()=>{
+      const editButtons=overview.current?.querySelectorAll<HTMLButtonElement>('.filter-condition');
+      (index===undefined?overview.current:editButtons?.[index]??overview.current)?.focus();
+    });
   }
   function commit(e:React.FormEvent) {
     e.preventDefault();
@@ -134,18 +138,18 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
         <button type="button" className="secondary-btn" onClick={closeEditor}>Cancel</button>
         <button type="submit" className="primary-btn" disabled={!canApply}>Apply filter</button>
       </div>
-    </form> : <div className="filter-overview">
-      {rules.length>0 && <ul className="filter-list" aria-label="Filter rules">{rules.map((r,i)=>{
+    </form> : <div ref={overview} tabIndex={-1}>
+      {rules.length ? <ul className="filter-list" aria-label="Filter rules">{rules.map((r,i)=>{
         const f=fields.find(field=>field.id===r.field)!;
         const name=columnNames?.[f.id]??f.label;
         const description=describe(r,f);
-        return <li key={i} className={'filter-rule-grid'+(!r.enabled?' rule-off':'')}>
-          <button type="button" className="filter-move" aria-label={'Move '+name+' to Columns'} aria-keyshortcuts="Shift+ArrowUp"
+        return <li key={i} className={'filter-rule-grid'+(!r.enabled?' rule-off':'')} onPointerDown={e=>beginRow(e,f.id)}>
+          <button type="button" className="move-field" aria-label={'Move '+name+' to Columns'} aria-keyshortcuts="Shift+ArrowUp"
             title="Drag to Columns or press Shift+Up" onPointerDown={e=>begin(e,f.id)}
             onKeyDown={e=>{
               if(e.shiftKey && e.key==='ArrowUp'){e.preventDefault();drop(f.id,'fields','filters');}
             }}
-            onClick={e=>{if(e.detail===0)drop(f.id,'fields','filters');}}><Icon name="grip" size={14}/><span className="column-ordinal" aria-hidden="true">{i+1}</span></button>
+            onClick={e=>{if(e.detail===0)drop(f.id,'fields','filters');}}><span className="column-ordinal" aria-hidden="true">{i+1}</span></button>
           <div className="filter-content">
             <div className="filter-name" id={'filter-name-'+i}>
               <EditableColumnName name={name} source={sourceColumn(f,entities)} onRename={next=>rename(f,next)}
@@ -160,12 +164,9 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
           <button type="button" role="switch" className="switch" aria-checked={r.enabled}
             aria-label={'Enable filter '+(i+1)+' on '+name}
             onClick={()=>onChange(rules.map((x,j)=>j===i?{...x,enabled:!x.enabled}:x))}><span/></button>
-          <button type="button" className="remove-rule" aria-label={'Remove filter '+(i+1)} onClick={()=>onChange(rules.filter((_,j)=>j!==i))}><Icon name="close" size={14}/></button>
+          <button type="button" className="remove-field" aria-label={'Remove filter '+(i+1)} onClick={()=>onChange(rules.filter((_,j)=>j!==i))}><Icon name="close" size={12}/></button>
         </li>;
-      })}</ul>}
-      <button ref={addButton} type="button" className="query-add" aria-controls="library-contents" disabled={rules.length>=32} onClick={onAdd}>
-        <Icon name="plus" size={14}/>Add filter{showDropTarget && <span className="hint" aria-hidden="true">Drop a field here</span>}
-      </button>
+      })}</ul> : <p className="hint">Drag a field here from Objects.</p>}
     </div>}
   </>;
 }

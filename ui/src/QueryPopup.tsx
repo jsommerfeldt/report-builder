@@ -36,7 +36,7 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
   const preferred=custom??initial;
   const compactFilters=compact && panel==='filters';
   const width=compactFilters?Math.min(312,maxWidth):clamp(preferred.width,minWidth,maxWidth);
-  const height=clamp(compactFilters?Math.min(460,initial.height):preferred.height,minHeight,maxHeight);
+  const height=clamp(compactFilters?Math.min(428,initial.height):preferred.height,minHeight,maxHeight);
   const x=clamp(preferred.x,bounds.left,bounds.right-width);
   const y=clamp(preferred.y,popupGap,bounds.bottom-height);
   const rect={x,y,width,height};
