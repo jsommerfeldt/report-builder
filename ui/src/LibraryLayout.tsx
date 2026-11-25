@@ -72,7 +72,7 @@ function PaneDivider({max,value,onResize}:{max:number;value:number;onResize(valu
 
 interface LayoutProps {
   library:React.ReactNode; newReport:boolean; editorSession:number;
-  saveAction:React.ReactNode;
+  sidebarActions:React.ReactNode;
   panels:Record<Destination,{content:React.ReactNode;visible:boolean;highlight:boolean;acceptsDrop:boolean}>;
   openPanels:Destination[]; togglePanel(panel:Destination):void; closePanel(panel:Destination):void; activatePanel(panel:Destination):void;
   objectsCollapsed:boolean; toggleObjects():void;
@@ -80,7 +80,7 @@ interface LayoutProps {
   previewPane:React.RefObject<HTMLElement>;
 }
 export function LibraryLayout({library,newReport,editorSession,panels,openPanels,togglePanel,closePanel,activatePanel,objectsCollapsed,
-  toggleObjects,panelButtons,previewPane,saveAction}:LayoutProps) {
+  toggleObjects,panelButtons,previewPane,sidebarActions}:LayoutProps) {
   const key='report-builder.library.'+(newReport?'new-report-':'')+'objects-width';
   const [preferredWidth,setPreferredWidth]=useState(()=>readObjectWidth(key));
   const [workspace,setWorkspace]=useState<Workspace>(()=>({
@@ -138,7 +138,7 @@ export function LibraryLayout({library,newReport,editorSession,panels,openPanels
             if(!openPanels.includes(panel))requestAnimationFrame(()=>closeButtons.current[panel]?.focus({preventScroll:true}));
           }}><Icon name={icon} size={16}/></button>;
       })}
-      {saveAction}
+      <div className="builder-rail-actions">{sidebarActions}</div>
     </div>
     <aside ref={objects} id="objects-pane" className="builder-pane library-wrap" hidden={objectsCollapsed}
       aria-label="Objects" style={{'--pane-width':objectsWidth+'px'} as React.CSSProperties}>

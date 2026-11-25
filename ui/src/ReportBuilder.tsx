@@ -128,6 +128,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
   const saveStatus=dirty?'Unsaved changes':saved?'Saved':'Draft';
   const shown = hasOutput ? result : null;
   const previewCurrent=Boolean(shown && !error && shown.key===previewKey(definition,outputIds));
+  const previewStatus=busy?'Running preview…':previewCurrent?'Up to date':'Needs refresh';
   const displayData=useMemo(()=>{
     if(!shown)return null;
     const original=shown.data;
@@ -396,7 +397,12 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
       <LibraryLayout newReport={newReport} editorSession={editorSession} openPanels={openPanels}
         togglePanel={togglePanel} closePanel={closePanel} activatePanel={activatePanel} panelButtons={panelButtons}
         previewPane={previewPane}
-        saveAction={<>
+        sidebarActions={<>
+          <button type="button" className="primary-btn preview-run" data-current={previewCurrent}
+            aria-label="Run preview" aria-describedby="preview-run-status" aria-controls="report-preview"
+            aria-busy={busy} title={'Run preview · '+previewStatus} disabled={busy || !hasOutput || !!pendingMove}
+            onClick={()=>void run(definition)}><Icon name="play" size={16}/></button>
+          <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
           <button type="button" className="primary-btn save-dataset" data-dirty={dirty}
             aria-label="Save dataset" title={'Save dataset · '+saveStatus}
             aria-describedby="dataset-save-status" disabled={!hasOutput || renaming || !!pendingMove}
@@ -433,8 +439,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
         }}/>
       <PreviewPane paneRef={previewPane} data={displayData} outputIds={outputIds} byId={byId} error={error}
         entities={catalog.entities} columnNames={definition.columnNames} move={moveOutputColumn}
-        rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}
-        runPreview={()=>void run(definition)} canRunPreview={hasOutput && !pendingMove} previewCurrent={previewCurrent}/>
+        rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}/>
       <p className="sr-only" role="status">{notice}</p>
     </main>
     {dialog==='save' && <Modal title={collision?'Replace saved dataset?':'Save dataset'} close={close}><form onSubmit={save}>
