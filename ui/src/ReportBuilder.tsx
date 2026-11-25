@@ -59,9 +59,8 @@ function updateFieldSelection(d:Definition,fields:string[],filters:ReportFilter[
     aggregations:d.aggregations && Object.fromEntries(Object.entries(d.aggregations).filter(([id])=>fields.includes(id))),
     order:d.order && numberSorts(d.order.filter(o=>fields.includes(o.field)))},byId);
 }
-function withFilters(d:Definition,filters:ReportFilter[],byId:Record<string,Field>,moveField?:string,choiceField?:string) {
+function withFilters(d:Definition,filters:ReportFilter[],byId:Record<string,Field>,moveField?:string) {
   const required=new Set(filters.filter(rule=>rule.scope==='output').map(rule=>rule.field));
-  if(choiceField)required.add(choiceField);
   const fields=d.fields.filter(id=>id!==moveField || required.has(id));
   const aggregations={...d.aggregations};
   for(const id of required){
@@ -117,15 +116,8 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
   const summaryIds=useMemo(()=>summaryFields(definition,byId),[definition,byId]);
   const outputIds=grouped?summaryIds:definition.fields;
   const hasOutput=outputIds.length>0;
-  const filterIndex=filterEditor?.index;
-  const choiceField=filterEditor?.rule.scope==='output'?filterEditor.rule.field:undefined;
-  const outputChoices=useMemo(()=>{
-    if(!choiceField)return undefined;
-    const otherRules=(definition.filters??[]).filter((_,i)=>i!==filterIndex);
-    return withFilters(definition,otherRules,byId,pendingMove,choiceField);
-  },[definition,byId,pendingMove,choiceField,filterIndex]);
   const lookup=useCallback((field:string,query:string,offset:number)=>
-    client.values(field,query,offset,definition.version,outputChoices),[client,definition.version,outputChoices]);
+    client.values(field,query,offset,definition.version),[client,definition.version]);
   const key = definitionKey(definition);
   const dirty = key !== baseline || title!==baseTitle;
   const saveStatus=dirty?'Unsaved changes':saved?'Saved':'Draft';

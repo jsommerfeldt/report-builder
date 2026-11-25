@@ -35,7 +35,7 @@ export type Overwrite = Pick<SavedInfo,'id'|'revision'>;
 export type Collision = Overwrite & {name:string};
 export interface Choices {values:string[]; total:number}
 export interface ReportClient {
-  values(field:string, query:string, offset:number, version?:Definition['version'], outputDefinition?:Definition):Promise<Choices>;
+  values(field:string, query:string, offset:number, version?:Definition['version']):Promise<Choices>;
   preview(d: Definition): Promise<Preview>;
   list(): Promise<SavedInfo[]>;
   open(id: string): Promise<SavedReport>;
@@ -57,7 +57,7 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
   return res.json();
 }
 export const pilotClient: ReportClient = {
-  values: (field,query,offset,version,outputDefinition) => request('values','POST',{field,query,offset,version,outputDefinition}),
+  values: (field,query,offset,version) => request('values','POST',{field,query,offset,version}),
   preview: d => request('preview', 'POST', d),
   list: async () => (await request<{reports: SavedInfo[]}>('reports')).reports,
   open: id => request('reports/' + id),

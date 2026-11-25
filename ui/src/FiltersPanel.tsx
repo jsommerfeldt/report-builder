@@ -2,7 +2,7 @@ import React, {useLayoutEffect,useRef} from 'react';
 import {aggregationLabels,Catalog,ColumnNames,Definition,Field,FilterOp,Mode,RelativePeriod,ReportClient,ReportFilter,sourceColumn} from './client';
 import {Icon} from './Icon';
 import {EditableColumnName} from './EditableColumnName';
-import {MatchCaseButton,ValuePicker} from './ValuePicker';
+import {isNumericFilterValue,MatchCaseButton,ValuePicker} from './ValuePicker';
 import {DropField,useFieldDrag} from './useFieldDrag';
 
 const labels:Record<FilterOp,string> = {
@@ -73,6 +73,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   const outputScope=editor?.rule.scope==='output';
   const showValues=editorCondition!==undefined && editorCondition!=='blank' && editorCondition!=='relative';
   const multiple=editorCondition!==undefined && allowsMultiple(editorCondition);
+  const directEntry=editorCondition!==undefined && (textPatterns.includes(editorCondition) || (editing?.measure && !multiple));
   useLayoutEffect(()=>{
     if(open && editorIndex!==undefined){
       conditionRef.current?.focus({preventScroll:true});
@@ -83,7 +84,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   const relative=value!==undefined && isPeriod(value)?value:null;
   const selected=selectedValues(value);
   const valid=relative?Number.isInteger(relative.amount) && relative.amount>=1 && relative.amount<=365:
-    selected.some(v=>v.trim().length>0);
+    selected.length>0 && (editing?.measure?selected.every(isNumericFilterValue):selected.some(v=>v.trim().length>0));
   const canApply=!!editor && !!editing && (editor.rule.op==='blank' || valid);
   function updateRule(rule:ReportFilter) {if(editor)setEditor({...editor,rule});}
   function changeCase(enabled:boolean) {
@@ -144,15 +145,20 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
         <div className="filter-control filter-condition-control">
           {!showValues && <label htmlFor="filter-condition">Condition</label>}
           <select id="filter-condition" ref={conditionRef} value={editor.rule.op} title={label(editor.rule.op,editing)}
-            onChange={e=>updateRule(changeCondition(editor.rule,e.target.value as FilterOp))}>
+            onChange={e=>{
+              const rule=changeCondition(editor.rule,e.target.value as FilterOp);
+              if(editing.measure && Array.isArray(rule.value))rule.value=rule.value.filter(isNumericFilterValue);
+              updateRule(rule);
+            }}>
             {conditions(editing).map(op=><option key={op} value={op}>{label(op,editing)}</option>)}
           </select>
         </div>
         {outputScope && <p className="hint" id="filter-output-hint">{outputHint(editing)}</p>}
-        {showValues && (textPatterns.includes(editor.rule.op)?<div className="filter-value-search">
-          <input id="filter-value-search" type="text" maxLength={160} placeholder="Enter text" value={selected[0]??''}
+        {showValues && (directEntry?<div className="filter-value-search">
+          <input id="filter-value-search" type="text" inputMode={editing.measure?'decimal':undefined}
+            maxLength={160} placeholder={editing.measure?'Enter a number':'Enter text'} value={selected[0]??''}
             onChange={e=>updateRule({...editor.rule,value:e.target.value})}/>
-        </div>:<ValuePicker key={editing.id+'-'+editor.rule.op+'-'+outputScope} field={editing} lookup={lookup}
+        </div>:<ValuePicker key={editing.id+'-'+editor.rule.op+'-'+outputScope} field={editing} lookup={editing.measure?undefined:lookup}
           selected={selected} multiple={multiple} caseSensitive={editor.rule.caseSensitive}
           change={values=>updateRule({...editor.rule,value:multiple?values:values[0]??''})}/>)}
       </div>
