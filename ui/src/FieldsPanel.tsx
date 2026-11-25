@@ -3,11 +3,11 @@ import {Aggregation,aggregationLabels,Catalog,ColumnNames,Definition,Field,numer
 import {Icon} from './Icon';
 import {DropField,useFieldDrag} from './useFieldDrag';
 import {EditableColumnName} from './EditableColumnName';
+import {FieldSortControls} from './FieldSortControls';
 
 interface Props {
   fields:Field[]; outputIds:string[]; order:Order[]; drop:DropField; showDropTarget:boolean;
   onAdd:React.MouseEventHandler<HTMLButtonElement>;
-  onEditMeasure(id:string):void;
   onInteraction(field:string|null):void;
   onPreviewHover(active:boolean):void;
   columnNames?:ColumnNames; entities:Catalog['entities']; rename(field:Field,name:string):void;
@@ -18,7 +18,7 @@ interface Props {
 }
 
 export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreviewHover,onAdd,remove,sort,showDropTarget,columnNames,entities,rename,
-  groupBy,summary,canSummarize,onSummaryChange,aggregations,onAggregationChange,onEditMeasure}:Props) {
+  groupBy,summary,canSummarize,onSummaryChange,aggregations,onAggregationChange}:Props) {
   const {begin,beginRow,moved}=useFieldDrag(drop,'fields',onInteraction,onPreviewHover);
   const settings=new Map(order.map(item=>[item.field,item]));
   const priorities=order.filter(item=>item.enabled!==false).map((_,i)=>i+1);
@@ -33,14 +33,10 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
       <span className="field-sort-control">Priority</span><span className="field-sort-control">Direction</span><span/>
     </div>
     <div className="field-stack" id="ordered-fields">{fields.map((f,i)=>{
-      const setting=settings.get(f.id);
-      const enabled=!!setting && setting.enabled!==false;
       const included=outputIds.includes(f.id);
       const method=aggregations?.[f.id];
       const label=columnNames?.[f.id]??f.label;
       const source=sourceColumn(f,entities);
-      const direction=setting?.direction??'asc';
-      const desc=direction==='desc';
       return <div className={'field-control-grid field-line '+f.entity} key={f.id} data-column={f.id}
         onPointerDown={e=>beginRow(e,f.id)}>
         <div className="column-order">
@@ -64,8 +60,7 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
           </div>
         </div>
         <div className="field-setting field-calculation">
-          {f.entity==='measure'?<button type="button" className="field-grouping edit-formula" aria-label={'Edit formula for '+label}
-            onClick={()=>onEditMeasure(f.id)}>Edit formula</button>:f.measure ? <>
+          {f.measure ? <>
             <select className="field-grouping" aria-label={'Aggregation for '+label}
               title="Choose a calculation or keep this column for detail rows" value={method??'sum'}
               onChange={e=>onAggregationChange(f.id,e.target.value as Aggregation|'none')}>
@@ -74,28 +69,12 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
             </select>
           </> : <span className="hint">{method && method!=='none'?aggregationLabels[method]:null}</span>}
         </div>
-        <div className="field-setting field-sort-control">
-          <button type="button" className="switch field-sort" role="switch" aria-checked={enabled} disabled={!included}
-            aria-label={'Sort by '+label} title={enabled?'Exclude from row sorting':'Include in row sorting'}
-            onClick={()=>sort({field:f.id,direction,enabled:!enabled})}><span/></button>
-        </div>
-        <div className="field-setting field-sort-control">
-          <select className="field-priority" aria-label={'Sort priority for '+label} title="Priority 1 sorts first"
-            disabled={!included || !enabled} value={enabled?setting?.priority:''}
-            onChange={e=>sort({field:f.id,direction,enabled:true,priority:Number(e.target.value)})}>
-            {enabled?priorities.map(n=><option key={n} value={n}>{n}</option>):<option value="">—</option>}
-          </select>
-        </div>
-        <div className="field-setting field-sort-control">
-          <button type="button" className="field-direction" role="switch" aria-checked={desc} disabled={!included || !enabled}
-            aria-label={'Descending order for '+label} title={desc?'Descending. Switch to ascending.':'Ascending. Switch to descending.'}
-            onClick={()=>sort({field:f.id,direction:desc?'asc':'desc',enabled:true})}>{desc?'↓ Desc':'↑ Asc'}</button>
-        </div>
+        <FieldSortControls id={f.id} label={label} included={included} setting={settings.get(f.id)} priorities={priorities} sort={sort}/>
         <button type="button" className="remove-field" aria-label={'Remove '+label} onClick={()=>remove(f.id)}><Icon name="close" size={12}/></button>
       </div>;
     })}</div>
     </div>}
-    {canSummarize && !groupBy.length && !fields.some(f=>f.entity==='measure') && <label className="totals-option">
+    {canSummarize && !groupBy.length && <label className="totals-option">
       <input type="checkbox" checked={summary} onChange={e=>onSummaryChange(e.target.checked)}/>Totals only
     </label>}
   </>;

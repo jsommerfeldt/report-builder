@@ -1,19 +1,20 @@
 import React, {useEffect,useRef,useState} from 'react';
 import {Icon} from './Icon';
-import {columnsHelp,filtersHelp} from './QueryHelp';
-import {clamp,PopupRect,popupGap,popupMinHeight,QueryPopup} from './QueryPopup';
+import {columnsHelp,filtersHelp,measuresHelp} from './QueryHelp';
+import {clamp,PopupRect,popupGap,popupMinHeight,popupSimpleWidth,QueryPopup} from './QueryPopup';
 import {Destination} from './useFieldDrag';
 
 const objectMinWidth=240;
 const popups={
   fields:{id:'columns-pane',title:'Columns',icon:'columns',width:504,minWidth:456,help:columnsHelp},
   filters:{id:'filters-pane',title:'Filters',icon:'filter',width:400,minWidth:336,help:filtersHelp},
+  measures:{id:'measures-pane',title:'Measures',icon:'measure',width:428,minWidth:336,help:measuresHelp},
 } as const;
-const destinations=['fields','filters'] as const;
+const destinations=['fields','filters','measures'] as const;
 type Workspace={width:number;height:number;objectsHeight:number;railWidth:number;previewHeight:number};
 type PopupBounds={left:number;right:number;bottom:number};
 
-function popupDefaults(workspace:Workspace,bounds:PopupBounds,objectsWidth:number,compact:boolean,bothOpen:boolean):Record<Destination,PopupRect> {
+function popupDefaults(workspace:Workspace,bounds:PopupBounds,objectsWidth:number,compact:boolean,openPanels:Destination[]):Record<Destination,PopupRect> {
   const {left,right,bottom}=bounds;
   const gap=12;
   const rightInset=compact?0:20;
@@ -31,19 +32,44 @@ function popupDefaults(workspace:Workspace,bounds:PopupBounds,objectsWidth:numbe
   };
   const fields=panel('fields',defaultY,columnsHeight);
   const filters=panel('filters',defaultY,filtersHeight);
-  if(roomForPair)return {fields:{...fields,x:filters.x-gap-fields.width},filters};
-  if(!bothOpen)return {fields,filters};
+  const measures=panel('measures',defaultY,filtersHeight);
+
+  if(openPanels.includes('measures') && openPanels.length>1){
+    const initial={fields,filters,measures};
+    const visible=destinations.filter(key=>openPanels.includes(key));
+    const previewLeft=Math.max(left,workspace.railWidth+objectsWidth);
+    const slotWidth=Math.floor((rightEdge-previewLeft-gap*(visible.length-1))/visible.length);
+    if(!compact && slotWidth>=popupSimpleWidth){
+      // Align the right edges so Simple windows fit side by side at their default widths.
+      let edge=rightEdge;
+      for(const key of visible.slice().reverse()){
+        const rect=initial[key];
+        initial[key]={...rect,x:edge-rect.width};
+        edge-=Math.min(rect.width,slotWidth)+gap;
+      }
+    }else{
+      const offset=48;
+      const firstTop=Math.max(popupGap,Math.min(top,bottom-popupMinHeight-offset*(visible.length-1)));
+      visible.forEach((key,index)=>{
+        const y=firstTop+offset*index;
+        initial[key]=panel(key,y,Math.min(initial[key].height,bottom-y));
+      });
+    }
+    return initial;
+  }
+  if(roomForPair)return {fields:{...fields,x:filters.x-gap-fields.width},filters,measures};
+  if(!openPanels.includes('fields') || !openPanels.includes('filters'))return {fields,filters,measures};
 
   const stackedHeight=Math.min(columnsHeight,bottom-top)-gap;
   if(stackedHeight>=2*popupMinHeight){
     const fieldsHeight=clamp(stackedHeight*.47,popupMinHeight,stackedHeight-popupMinHeight);
-    return {fields:panel('fields',top,fieldsHeight),filters:panel('filters',top+fieldsHeight+gap,stackedHeight-fieldsHeight)};
+    return {fields:panel('fields',top,fieldsHeight),filters:panel('filters',top+fieldsHeight+gap,stackedHeight-fieldsHeight),measures};
   }
   // In a short viewport, stagger the title bars so either window can be brought forward.
   const offset=46;
   const cascadeHeight=Math.min(filtersHeight,Math.max(popupMinHeight,bottom-top-offset));
   const cascadeTop=Math.max(popupGap,Math.min(top,bottom-cascadeHeight-offset));
-  return {fields:panel('fields',cascadeTop,cascadeHeight),filters:panel('filters',cascadeTop+offset,cascadeHeight)};
+  return {fields:panel('fields',cascadeTop,cascadeHeight),filters:panel('filters',cascadeTop+offset,cascadeHeight),measures};
 }
 
 function readObjectWidth(key:string) {
@@ -94,7 +120,7 @@ export function LibraryLayout({library,newReport,editorSession,panels,openPanels
   const maxObjects=Math.max(objectMinWidth,Math.floor(workspace.width*.4));
   const objectsWidth=Math.min(preferredWidth,maxObjects);
   const bounds={left:workspace.railWidth+popupGap,right:workspace.width-popupGap,bottom:workspace.height-popupGap};
-  const initial=popupDefaults(workspace,bounds,objectsCollapsed?0:objectsWidth,compact,openPanels.length===2);
+  const initial=popupDefaults(workspace,bounds,objectsCollapsed?0:objectsWidth,compact,openPanels);
   const simpleHeightLimit=Math.min(initial.fields.height,initial.filters.height);
   const active=openPanels[openPanels.length-1];
   useEffect(()=>{
@@ -150,7 +176,7 @@ export function LibraryLayout({library,newReport,editorSession,panels,openPanels
       const {content,visible,acceptsDrop,highlight}=panels[panel];
       return <QueryPopup key={panel+'-'+editorSession} panel={panel} id={id} title={title} icon={icon}
         visible={visible} active={active===panel} initial={initial[panel]} bounds={bounds} minimumWidth={minWidth}
-        simpleHeightLimit={simpleHeightLimit}
+        simpleHeightLimit={panel==='measures'?initial.measures.height:simpleHeightLimit}
         acceptsDrop={acceptsDrop} highlight={acceptsDrop && highlight} help={help}
         closeRef={button=>{closeButtons.current[panel]=button;}}
         onClose={()=>closePanel(panel)} onActivate={()=>activatePanel(panel)}>{content}</QueryPopup>;

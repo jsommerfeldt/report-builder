@@ -192,17 +192,19 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
       {rows.length ? <ul className="filter-list" aria-label="Filter rules">{rows.map((r,i)=>{
         const f=fields.find(field=>field.id===r.field)!;
         const name=columnNames?.[f.id]??f.label;
+        const destination=f.entity==='measure'?'measures':'fields';
+        const destinationLabel=destination==='measures'?'Measures':'Columns';
         const draft=i===rules.length;
         const expanded=editorIndex===i;
         const summary=draft?'New filter':summarize(r,f);
         return <li key={i} className={'filter-rule'+(!r.enabled?' rule-off':'')} data-expanded={expanded}>
           <div className="filter-rule-grid" onPointerDown={e=>{if(!editor)beginRow(e,f.id,i);}}>
-            <button type="button" className="move-field" aria-label={'Move '+name+' to Columns'} aria-keyshortcuts="Shift+ArrowUp" disabled={!!editor}
-              title="Drag to Columns or press Shift+Up" onPointerDown={e=>begin(e,f.id,i)}
+            <button type="button" className="move-field" aria-label={'Move '+name+' to '+destinationLabel} aria-keyshortcuts="Shift+ArrowUp" disabled={!!editor}
+              title={'Drag to '+destinationLabel+' or press Shift+Up'} onPointerDown={e=>begin(e,f.id,i)}
               onKeyDown={e=>{
-                if(e.shiftKey && e.key==='ArrowUp'){e.preventDefault();drop(f.id,'fields','filters',{filterIndex:i,copy:e.ctrlKey});}
+                if(e.shiftKey && e.key==='ArrowUp'){e.preventDefault();drop(f.id,destination,'filters',{filterIndex:i,copy:e.ctrlKey});}
               }}
-              onClick={e=>{if(e.detail===0)drop(f.id,'fields','filters',{filterIndex:i,copy:e.ctrlKey});}}><span className="column-ordinal" aria-hidden="true">{i+1}</span></button>
+              onClick={e=>{if(e.detail===0)drop(f.id,destination,'filters',{filterIndex:i,copy:e.ctrlKey});}}><span className="column-ordinal" aria-hidden="true">{i+1}</span></button>
             <div className="filter-content">
               <div className="filter-name" id={'filter-name-'+i}>
                 {editor?<span className="filter-static-name" title={sourceColumn(f,entities)}>{name}</span>:

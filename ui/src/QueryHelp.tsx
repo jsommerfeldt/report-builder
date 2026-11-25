@@ -8,7 +8,6 @@ export const columnsHelp={
       <li>Click a field in <strong>Objects</strong> to add it. Use <strong>Run preview</strong> above Save to load rows.</li>
       <li>Drag a column row to reorder it. Turn on <strong>Sort</strong> to order the results by that column.</li>
       <li>For totals by state, add <strong>Shipping State</strong> and <strong>Sales</strong> to a new dataset. Keep <strong>Sum</strong> selected on Sales.</li>
-      <li>Choose <strong>+ Measure</strong> for a calculation such as total sales divided by shipped case equivalents. Find it again under <strong>Objects → Measures</strong>.</li>
     </ul>
     <details className="query-help-more">
       <summary>Compare detail rows and grouped totals</summary>
@@ -21,7 +20,7 @@ export const filtersHelp={
   title:'Filters Help',
   body:<div className="query-help-content">
     <ol className="query-help-list">
-      <li>Drag a field from <strong>Objects</strong> or <strong>Columns</strong> into <strong>Filters</strong>, or focus the field and press <strong>Shift+Down</strong>.</li>
+      <li>Drag a field from <strong>Objects</strong>, <strong>Columns</strong>, or <strong>Measures</strong> into <strong>Filters</strong>. You can also focus the field and press <strong>Shift+Down</strong>.</li>
       <li>Choose a <strong>Condition</strong>, then select or enter any values it needs.</li>
       <li>Choose <strong>Apply filter</strong>, then <strong>Run preview</strong> above Save.</li>
     </ol>
@@ -37,5 +36,17 @@ export const filtersHelp={
         <li>Drop a field onto a window or its sidebar button. Hold <strong>Ctrl</strong> when dragging between <strong>Columns</strong> and <strong>Filters</strong> to keep the field in both.</li>
       </ul>
     </details>
+  </div>,
+};
+
+export const measuresHelp={
+  title:'Measures Help',
+  body:<div className="query-help-content">
+    <ul className="query-help-list">
+      <li>Choose <strong>+ Measure</strong> to create a calculation for this dataset. Click its name to edit the formula.</li>
+      <li>Use the <strong>Show</strong> switch to include the measure in Preview. Turn off <strong>Simple</strong> to sort by it.</li>
+      <li>Drag a measure to <strong>Filters</strong> to filter the calculated result for each group.</li>
+    </ul>
+    <p className="query-help-example">For sales per case equivalent, divide <strong>Sum of Sales</strong> by <strong>Sum of Shipped Case Equivalents</strong>.</p>
   </div>,
 };

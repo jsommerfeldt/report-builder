@@ -6,6 +6,7 @@ import {Destination} from './useFieldDrag';
 export type PopupRect={x:number;y:number;width:number;height:number};
 export const popupGap=8;
 export const popupMinHeight=156;
+export const popupSimpleWidth=312;
 export const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,Math.round(value)));
 const resizeEdges={
   'top-left':[-1,-1],top:[0,-1],'top-right':[1,-1],right:[1,0],
@@ -35,7 +36,7 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
   const minHeight=Math.min(popupMinHeight,maxHeight);
   const preferred=custom??initial;
   const fullWidth=clamp(preferred.width,minWidth,maxWidth);
-  const width=simple?Math.min(312,maxWidth):fullWidth;
+  const width=simple?Math.min(popupSimpleWidth,maxWidth):fullWidth;
   const height=clamp(simple?Math.min(428,simpleHeightLimit):preferred.height,minHeight,maxHeight);
   const x=clamp(preferred.x+fullWidth-width,bounds.left,bounds.right-width);
   const y=clamp(preferred.y,popupGap,bounds.bottom-height);

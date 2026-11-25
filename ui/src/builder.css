@@ -65,7 +65,7 @@
   position: relative;
   display: grid;
   flex: none;
-  grid-template-rows: calc(var(--pane-heading-height) - 1px) repeat(2, 32px) minmax(min-content, 1fr);
+  grid-template-rows: calc(var(--pane-heading-height) - 1px) repeat(3, 32px) minmax(min-content, 1fr);
   align-content: start;
   place-items: center;
   row-gap: 7px;
@@ -209,14 +209,22 @@ button.field-row { width: 100%; text-align: left; }
 .measure-editor legend { padding: 0 0 3px; }
 .measure-term { display: grid; grid-template-columns: clamp(84px, 32%, 104px) minmax(0, 1fr); gap: 5px; }
 .measure-editor :is(input, select) { width: 100%; min-width: 0; min-height: 30px; padding: 3px 6px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--surface); font-size: 12px; font-weight: 400; }
-.edit-formula, .measure-filter-scope { color: var(--accent-hover); }
+.measure-grid { display: grid; grid-template-columns: minmax(88px, 1fr) 36px 41px 45px 36px; align-items: center; gap: 4px; padding: 3px 5px; }
+.query-controls[data-simple=true] .measure-grid { grid-template-columns: minmax(0, 1fr) 36px; }
+.measure-row { cursor: grab; user-select: none; touch-action: none; }
+.measure-edit { display: flex; align-items: center; gap: 6px; justify-self: start; min-width: 0; max-width: 100%; padding: 4px; border-radius: var(--radius); font-size: 12px; font-weight: 600; text-align: start; }
+.measure-edit > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.measure-edit > svg { flex: none; color: var(--soft); }
+.measure-edit:is(:hover,:focus-visible) { color: var(--accent-hover); background: var(--accent-subtle); }
+.measure-show { justify-self: center; }
+.measure-filter-scope { color: var(--accent-hover); }
 .measure-filter-scope { justify-self: end; font-size: 12px; }
 .field-stack, .filter-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .field-control-grid { display: grid; grid-template-columns: minmax(133px, 1fr) 75px 36px 41px 45px 20px; align-items: center; gap: 4px; padding: 3px 5px; }
 .configuration-scroll .field-control-grid { min-width: 408px; }
 .field-headings { padding-block: 5px; border-inline: 1px solid transparent; border-radius: var(--radius); background: var(--raised); color: var(--text); font-size: 11px; font-weight: 650; }
 .field-headings > span:not(:first-child) { text-align: center; }
-.field-line, .filter-rule {
+.field-line, .filter-rule, .measure-row {
   position: relative;
   min-height: 34px;
   border: 1px solid var(--line);

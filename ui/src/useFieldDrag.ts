@@ -2,7 +2,7 @@ import {PointerEvent as ReactPointerEvent,useEffect,useRef} from 'react';
 import {ReorderMotion} from './ReorderMotion';
 import {showPreviewInsertionLine} from './previewInsertionLine';
 
-export type Destination='fields'|'filters';
+export type Destination='fields'|'filters'|'measures';
 export type DragSource='objects'|Destination;
 type DropOptions={anchor?:string;after?:boolean;copy?:boolean;filterIndex?:number};
 export type DropField=(id:string,zone:Destination|'preview',source:DragSource,options?:DropOptions)=>void;
@@ -44,7 +44,7 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
       const hit=dragSource==='filters' && target?.dataset.libraryZone==='filters'?null:target;
       // Leave windows available when crossing Preview on the way from Objects to an open target.
       const overPreview=dragSource==='objects' && hit?.dataset.libraryZone==='preview';
-      const approachingPopup=overPreview && Array.from(document.querySelectorAll('[data-builder-popup]:not([hidden])')).some(popup=>{
+      const approachingPopup=overPreview && Array.from(document.querySelectorAll('[data-builder-popup][data-library-zone]:not([hidden])')).some(popup=>{
         const rect=popup.getBoundingClientRect();
         return x<=rect.right && y<=rect.bottom && (x<rect.left || y<rect.top);
       });
@@ -118,7 +118,7 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
       try {
         if(name==='filters')drop(id,'filters',dragSource,{copy:p.ctrlKey && dragSource==='fields'});
         if(dropIntoColumns)drop(id,'fields',dragSource,{...slot,copy:p.ctrlKey && dragSource==='filters',filterIndex});
-        if(name==='preview')drop(id,'preview',dragSource,{...position,copy:p.ctrlKey && dragSource==='filters',filterIndex});
+        if(name==='preview' || name==='measures')drop(id,name,dragSource,{...position,copy:p.ctrlKey && dragSource==='filters',filterIndex});
       } finally {
         onInteraction(null);
         onPreviewHover(false);
