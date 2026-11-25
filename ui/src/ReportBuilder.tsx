@@ -70,12 +70,16 @@ function withFilters(d:Definition,filters:ReportFilter[],byId:Record<string,Fiel
   return updateFieldSelection({...d,aggregations},fields,filters,byId);
 }
 interface BuilderProps {catalog:Catalog; client:ReportClient; initialReport?:SavedReport; folderId?:string|null; onReports?():void}
+interface Draft {definition:Definition;title:string}
+interface EditHistory {entries:Draft[];index:number}
+
 export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:BuilderProps) {
   const blank=useMemo<Definition>(()=>({version:catalog.starter.version,source:'sales',mode:'summary',fields:[]}),[catalog.starter.version]);
   const initial = initialReport?.definition ?? (onReports ? blank : catalog.starter);
   const newReport=Boolean(onReports && !initialReport);
-  const [definition, setDefinition] = useState<Definition>(initial);
-  const [title, setTitle] = useState(initialReport?.name ?? (onReports ? 'Untitled dataset' : 'Sales by state and product'));
+  const initialTitle=initialReport?.name ?? (onReports ? 'Untitled dataset' : 'Sales by state and product');
+  const [history,setHistory]=useState<EditHistory>(()=>({entries:[{definition:initial,title:initialTitle}],index:0}));
+  const {definition,title}=history.entries[history.index];
   const [baseTitle,setBaseTitle]=useState(title);
   const [renaming,setRenaming]=useState(false);
   const [collision,setCollision]=useState<Collision|null>(null);
@@ -106,6 +110,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
   const fieldsTarget=!!pickedField && pickedField.source!=='fields';
   const filtersTarget=!!pickedField && pickedField.source!=='filters';
   const filtersAcceptDrop=!filterEditor;
+  const historyLocked=renaming || !!dialog || !!pickedField || (filtersOpen && !!filterEditor);
   const [notice,setNotice] = useState('');
   const generation = useRef(0);
   const byId = useMemo(() => Object.fromEntries(catalog.fields.map(f => [f.id, f])) as Record<string,Field>, [catalog]);
@@ -150,6 +155,32 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     window.addEventListener('beforeunload',warn);
     return () => window.removeEventListener('beforeunload',warn);
   }, [dirty]);
+  function changeDraft(update:(draft:Draft)=>Draft) {
+    setHistory(prev=>{
+      const current=prev.entries[prev.index];
+      const next=update(current);
+      if(next.title===current.title && definitionKey(next.definition)===definitionKey(current.definition))return prev;
+      return {entries:[...prev.entries.slice(0,prev.index+1),next],index:prev.index+1};
+    });
+  }
+  function changeDefinition(update:(d:Definition)=>Definition) {
+    changeDraft(draft=>({...draft,definition:update(draft.definition)}));
+  }
+  function changeTitle(title:string) {
+    changeDraft(draft=>({...draft,title}));
+  }
+  function moveHistory(step:-1|1) {
+    if(historyLocked)return;
+    setHistory(prev=>{
+      const index=prev.index+step;
+      return prev.entries[index]?{...prev,index}:prev;
+    });
+    setFilterEditor(null);
+    setColumnPickTrigger(null);
+    setPopupHint(null);
+    setError('');
+    setNotice('');
+  }
   function keepOutputColumn(id:string) {
     const name=definition.columnNames?.[id]??byId[id].label;
     explainQueryAction('fields','Change the output filter for '+name+' to Input rows or remove it before hiding this column.');
@@ -160,16 +191,16 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
       keepOutputColumn(dependent.field);
       return;
     }
-    setDefinition(prev=>updateFieldSelection(prev,fields,prev.filters,byId));
+    changeDefinition(prev=>updateFieldSelection(prev,fields,prev.filters,byId));
     setNotice('');setError('');
   }
   function changeFilters(filters:ReportFilter[]) {
-    setDefinition(prev=>withFilters(prev,filters,byId,pendingMove));
+    changeDefinition(prev=>withFilters(prev,filters,byId,pendingMove));
     setPopupHint(null);
     setNotice('');setError('');
   }
   function renameColumn(field:Field,value:string) {
-    setDefinition(prev=>{
+    changeDefinition(prev=>{
       const columnNames={...prev.columnNames};
       if(value===field.label)delete columnNames[field.id];
       else columnNames[field.id]=value;
@@ -180,7 +211,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     changeFields(definition.fields.includes(id) ? definition.fields.filter(f => f !== id) : [...definition.fields,id]);
   }
   function changeSort(setting:Order) {
-    setDefinition(prev=>{
+    changeDefinition(prev=>{
       const current=prev.order??[];
       const old=current.find(item=>item.field===setting.field);
       const rest=current.filter(item=>item.field!==setting.field);
@@ -201,7 +232,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
       keepOutputColumn(hidden.field);
       return;
     }
-    setDefinition(prev=>({...prev,mode:summary?'summary':'detail'}));
+    changeDefinition(prev=>({...prev,mode:summary?'summary':'detail'}));
     setNotice('');setError('');
   }
   function changeAggregation(id:string,method:Aggregation|'none') {
@@ -209,7 +240,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
       keepOutputColumn(id);
       return;
     }
-    setDefinition(prev=>{
+    changeDefinition(prev=>{
       const aggregations={...prev.aggregations};
       if(method==='sum')delete aggregations[id];
       else aggregations[id]=method;
@@ -265,7 +296,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     if(zone==='filters'){startFilter(id,source,copy);return;}
     setColumnPickTrigger(null);
     if(source==='filters'){
-      setDefinition(prev=>{
+      changeDefinition(prev=>{
         const fields=prev.fields.includes(id) && (copy || !anchor)?prev.fields:placeField(prev.fields,id,anchor,after);
         const filters=copy?prev.filters:(prev.filters??[]).filter((_,i)=>i!==filterIndex);
         return updateFieldSelection(prev,fields,filters,byId);
@@ -310,7 +341,8 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     try { const r=await client.open(id);
       setEditorSession(n=>n+1);setFilterEditor(null);setColumnPickTrigger(null);setPickedField(null);setPreviewDropActive(false);setPopupHint(null);
       setOpenPanels([]);
-      setSaved(r); setTitle(r.name); setBaseTitle(r.name); setRenaming(false); setDefinition(r.definition); setBaseline(definitionKey(r.definition));
+      setHistory({entries:[{definition:r.definition,title:r.name}],index:0});
+      setSaved(r); setBaseTitle(r.name); setRenaming(false); setBaseline(definitionKey(r.definition));
       setResult(null); setDialog(null); setNotice('Dataset opened'); void run(r.definition);
     } catch(e) {setModalError(message(e));} finally {setWorking(false);}
   }
@@ -319,7 +351,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     setWorking(true); setModalError('');
     try { const overwrite=collision?{id:collision.id,revision:collision.revision}:undefined;
       const r=await client.save(name.trim(),definition,saved,overwrite,folderId);
-      setSaved(r); setTitle(r.name); setBaseTitle(r.name); setBaseline(definitionKey(r.definition)); setDialog(null); setCollision(null); setNotice('Dataset saved');
+      setSaved(r); changeTitle(r.name); setBaseTitle(r.name); setBaseline(definitionKey(r.definition)); setDialog(null); setCollision(null); setNotice('Dataset saved');
     } catch(e) {
       setCollision(e instanceof RequestError && e.overwriteTarget ? e.overwriteTarget : null);
       if (!(e instanceof RequestError && e.overwriteTarget)) setModalError(message(e));
@@ -331,7 +363,7 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
     <WorkspaceBar onReports={onReports && (()=>{if(discardOK())onReports();})}/>
     <header className="editor-bar">
       <div className="bar-title">
-        {renaming ? <form className="title-edit" onSubmit={e=>{e.preventDefault();if(name.trim()){setTitle(name.trim());setRenaming(false);}}}>
+        {renaming ? <form className="title-edit" onSubmit={e=>{e.preventDefault();if(name.trim()){changeTitle(name.trim());setRenaming(false);}}}>
           <input autoFocus aria-label="Dataset title" maxLength={80} required value={name} onFocus={e=>e.target.select()}
             onChange={e=>setName(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setRenaming(false);}}}/>
           <div className="title-edit-actions">
@@ -344,7 +376,12 @@ export function ReportBuilder({catalog,client,initialReport,folderId,onReports}:
       <div className="editor-actions">
         {!onReports && <button type="button" className="secondary-btn" onClick={openList}>
           <Icon name="folder" size={16}/>Saved datasets</button>}
-
+        <div className="editor-history" role="group" aria-label="Edit history">
+          <button type="button" className="secondary-btn" aria-label="Undo" title="Undo"
+            disabled={historyLocked || history.index===0} onClick={()=>moveHistory(-1)}><Icon name="undo" size={16}/></button>
+          <button type="button" className="secondary-btn" aria-label="Redo" title="Redo"
+            disabled={historyLocked || history.index===history.entries.length-1} onClick={()=>moveHistory(1)}><Icon name="redo" size={16}/></button>
+        </div>
       </div>
     </header>
     </div>

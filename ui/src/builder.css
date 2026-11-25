@@ -19,6 +19,8 @@
 .bar-title { min-width: 0; gap: 12px; }
 .bar-title h1 { min-width: 0; font-size: 21px; }
 .editor-actions { flex-wrap: wrap; justify-content: flex-end; }
+.editor-history { display: flex; gap: 4px; }
+.editor-history .secondary-btn { width: 32px; min-height: 30px; padding: 0; }
 .rename-title { max-width: 100%; padding: 0; text-align: left; font: inherit; }
 .rename-title span { min-width: 0; overflow-wrap: anywhere; }
 .rename-title svg { flex: none; color: var(--soft); }
