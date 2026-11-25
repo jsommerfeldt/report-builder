@@ -34,15 +34,17 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
   const minWidth=Math.min(minimumWidth,maxWidth);
   const minHeight=Math.min(popupMinHeight,maxHeight);
   const preferred=custom??initial;
-  const width=simple?Math.min(312,maxWidth):clamp(preferred.width,minWidth,maxWidth);
+  const fullWidth=clamp(preferred.width,minWidth,maxWidth);
+  const width=simple?Math.min(312,maxWidth):fullWidth;
   const height=clamp(simple?Math.min(428,simpleHeightLimit):preferred.height,minHeight,maxHeight);
-  const x=clamp(preferred.x,bounds.left,bounds.right-width);
+  const x=clamp(preferred.x+fullWidth-width,bounds.left,bounds.right-width);
   const y=clamp(preferred.y,popupGap,bounds.bottom-height);
   const rect={x,y,width,height};
 
   function adjust(mode:GestureMode,start:PopupRect,dx:number,dy:number) {
     if(mode==='move'){
-      setCustom({...preferred,x:clamp(start.x+dx,bounds.left,bounds.right-start.width),
+      const left=clamp(start.x+dx,bounds.left,bounds.right-start.width);
+      setCustom({...preferred,x:left+start.width-fullWidth,
         y:clamp(start.y+dy,popupGap,bounds.bottom-start.height)});
       return;
     }
@@ -75,6 +77,11 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
     setHelpOpen(false);
     requestAnimationFrame(()=>helpButton.current?.focus({preventScroll:true}));
   }
+  function toggleSimple() {
+    const fullLeft=x+width-fullWidth;
+    if(fullLeft!==preferred.x)setCustom({...preferred,x:fullLeft});
+    setSimple(value=>!value);
+  }
 
   return <section id={id} className="builder-pane query-controls" role="dialog"
     aria-labelledby={id+'-heading'} hidden={!visible} data-builder-popup={panel} data-active={active || undefined}
@@ -91,7 +98,7 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
       <label className="query-simple-control">
         <span>Simple</span>
         <button type="button" role="switch" className="switch" aria-label="Simple" aria-checked={simple}
-          onClick={()=>setSimple(value=>!value)}><span/></button>
+          onClick={toggleSimple}><span/></button>
       </label>
       <button ref={helpButton} type="button" className="icon-button query-help" aria-label={help.title}
         aria-haspopup="dialog" title={help.title} onClick={()=>setHelpOpen(true)}><Icon name="help" size={16}/></button>
