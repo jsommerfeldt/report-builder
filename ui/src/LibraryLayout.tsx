@@ -6,7 +6,7 @@ import {Destination} from './useFieldDrag';
 
 const objectMinWidth=240;
 const popups={
-  fields:{id:'columns-pane',title:'Columns',icon:'grid',width:504,minWidth:456,help:columnsHelp},
+  fields:{id:'columns-pane',title:'Columns',icon:'columns',width:504,minWidth:456,help:columnsHelp},
   filters:{id:'filters-pane',title:'Filters',icon:'filter',width:400,minWidth:336,help:filtersHelp},
 } as const;
 const destinations=['fields','filters'] as const;

@@ -21,6 +21,7 @@ const paths = {
   trip: 'M3 6h12v11H3z M15 10h3l3 4v3h-6 M8 19a2 2 0 1 0-4 0 2 2 0 0 0 4 0 M20 19a2 2 0 1 0-4 0 2 2 0 0 0 4 0',
   warehouse: 'M3 21V9l9-6 9 6v12H3z M7 21V11h10v10 M7 15h10 M7 18h10',
   grid: 'M4 5h16v14H4z M4 10h16 M10 5v14',
+  columns: 'M3 5h4v14H3z M10 5h4v14h-4z M17 5h4v14h-4z',
   group: 'M4 4h6v6H4z M14 4h6v6h-6z M9 15h6v5H9z M7 10v2h10v-2 M12 12v3',
   help: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM9.5 9a2.5 2.5 0 1 1 4.3 1.7c-1 1-1.8 1.2-1.8 2.8m0 3h.01',
   collapse: 'M4 5v14m16-7H8m4-4-4 4 4 4',
