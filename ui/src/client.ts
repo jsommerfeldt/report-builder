@@ -26,7 +26,7 @@ export interface Catalog {
   scope: {company?: string; companies?: string[]; from: string; through: string}; starter: Definition;
 }
 export function sourceColumn(field:Field,entities:Catalog['entities']) {
-  return entities[field.entity]+'.'+field.label;
+  return `[${entities[field.entity]}].[${field.label}]`;
 }
 export interface Preview { fields: string[]; rows: (string | null)[][]; total: number; limit: number; sourceRows: number; aggregations?:Aggregations; columnNames?:ColumnNames }
 export interface SavedInfo { id: string; name: string; updated: string; revision: number; folderId?:string|null; deletedAt?:string }
