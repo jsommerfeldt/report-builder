@@ -151,7 +151,13 @@ def describe_table(entity, relation, column_names, primary_key, references):
     for name in column_names:
         field = BY_ID.get(f"{entity}.{name}")
         kind = field.kind if field else "text"
-        column = {"name": name, "type": type_names.get(kind, kind)}
+        if field:
+            label = field.label
+        elif name == "it_key":
+            label = "Transaction Key"
+        else:
+            label = name.replace("_", " ").title()
+        column = {"name": name, "label": label, "type": type_names.get(kind, kind)}
         if name in primary_key:
             column.update(type="integer", primaryKey=True)
         if name in references:

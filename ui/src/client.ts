@@ -2,7 +2,10 @@ export type Entity = 'sales' | 'customer' | 'product' | 'trip' | 'warehouse' | '
 export type TableId = Exclude<Entity,'measure'>;
 export interface SchemaTable {
   id:TableId; label:string; relation:string;
-  columns:{name:string;type:string;primaryKey?:boolean;references?:TableId}[];
+  columns:{name:string;label:string;type:string;primaryKey?:boolean;references?:TableId}[];
+}
+export function schemaTableName(table:SchemaTable,technicalNames:boolean) {
+  return technicalNames?table.relation:table.label;
 }
 export type Mode = 'summary' | 'detail';
 export const numericAggregations = ['sum','avg','median','min','max','count','unique'] as const;

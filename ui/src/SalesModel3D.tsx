@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Icon} from './Icon';
-import type {SchemaTable,TableId} from './client';
+import {SchemaTable,schemaTableName,TableId} from './client';
 
 type Point=readonly [x:number,y:number,z:number];
 interface Camera {yaw:number; pitch:number; zoom:number}
@@ -30,8 +30,8 @@ function segment(project:Project,start:Point,end:Point) {
   return 'M'+a.x+' '+a.y+' L'+b.x+' '+b.y;
 }
 
-function TableBlock({table,selected,project,compact,select}:{
-  table:SchemaTable;selected:boolean;project:Project;compact:boolean;select(id:TableId):void;
+function TableBlock({table,label,selected,project,width,select}:{
+  table:SchemaTable;label:string;selected:boolean;project:Project;width:number;select(id:TableId):void;
 }) {
   const id=table.id;
   const [x,y,z]=locations[id];
@@ -43,11 +43,13 @@ function TableBlock({table,selected,project,compact,select}:{
     return {index:i,corners:[p,low[j],high[j],high[i]],depth:(p.depth+low[j].depth)/2};
   }).sort((a,b)=>a.depth-b.depth);
   const points=(vertices:typeof low)=>vertices.map(p=>p.x+','+p.y).join(' ');
-  const label=compact?table.label:table.relation;
   const labelPoint=project([x,top,z]), labelY=Math.min(...high.map(p=>p.y))-8;
+  const compact=width<550;
   const labelWidth=label.length*(compact?6.3:7.2)+16;
+  const inset=labelWidth/2+4;
+  const labelX=labelPoint.x>=0 && labelPoint.x<=width?clamp(labelPoint.x,inset,width-inset):labelPoint.x;
   return <g className="schema-block" data-table={id} data-selected={selected} tabIndex={0} role="button"
-    aria-label={'Inspect '+table.relation} aria-pressed={selected}
+    aria-label={'Inspect '+label} aria-pressed={selected}
     onClick={e=>{if(e.detail===0)select(id);}}
     onKeyDown={e=>{
       if(e.key==='Enter' || e.key===' '){e.preventDefault();select(id);}
@@ -59,14 +61,16 @@ function TableBlock({table,selected,project,compact,select}:{
       <path d={segment(project,[x-w/3,top,z-d],[x-w/3,top,z+d])}/>
       <path d={segment(project,[x-w,top,z-d/3],[x+w,top,z-d/3])}/>
     </g>
-    <g transform={'translate('+labelPoint.x+' '+labelY+')'}>
+    <g transform={'translate('+labelX+' '+labelY+')'}>
       <rect className="block-label-bg" x={-labelWidth/2} y={-17} width={labelWidth} height={22} rx={4}/>
       <text className="block-label" textAnchor="middle" fontSize={compact?10.5:12} y={-2}>{label}</text>
     </g>
   </g>;
 }
 
-export function SalesModel3D({tables,selected,select}:{tables:SchemaTable[];selected:TableId;select(id:TableId):void}) {
+export function SalesModel3D({tables,selected,select,technicalNames}:{
+  tables:SchemaTable[];selected:TableId;select(id:TableId):void;technicalNames:boolean;
+}) {
   const svg=useRef<SVGSVGElement>(null);
   const [size,setSize]=useState({width:800,height:420});
   const [camera,setCamera]=useState<Camera>(home);
@@ -159,11 +163,12 @@ export function SalesModel3D({tables,selected,select}:{tables:SchemaTable[];sele
             </g>}
           </g>;
         })}
-        {ordered.map(table=><TableBlock key={table.id} table={table} selected={selected===table.id} project={project} compact={size.width<550} select={select}/>)}
+        {ordered.map(table=><TableBlock key={table.id} table={table} label={schemaTableName(table,technicalNames)}
+          selected={selected===table.id} project={project} width={size.width} select={select}/>)}
       </svg>
     </div>
     <div className="schema-camera-bar" role="group" aria-label="3D view controls">
-      <span id="schema-orbit-help">Arrow keys rotate the model.</span>
+      <span id="schema-orbit-help">Drag or use the arrow keys to rotate. Use the scroll wheel to zoom.</span>
       <div className="schema-camera-buttons">
         <button type="button" aria-label="Rotate left" title="Rotate left" onClick={()=>orbit(-0.28)}><Icon name="orbit" size={16}/></button>
         <button type="button" className="orbit-right" aria-label="Rotate right" title="Rotate right" onClick={()=>orbit(0.28)}><Icon name="orbit" size={16}/></button>

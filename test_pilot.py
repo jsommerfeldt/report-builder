@@ -63,7 +63,9 @@ class PilotTest(unittest.TestCase):
                 self.snapshot = snapshot
                 client = self.client()
                 self.sign_in(client)
-                tables = client.get("/api/catalog", base_url=ORIGIN).json["tables"]
+                catalog = client.get("/api/catalog", base_url=ORIGIN).json
+                tables = catalog["tables"]
+                field_labels = {f["id"]: f["label"] for f in catalog["fields"]}
                 expected = {}
                 for path in folder.glob("*.csv"):
                     with path.open(encoding="utf-8", newline="") as stream:
@@ -75,7 +77,14 @@ class PilotTest(unittest.TestCase):
                                  ["time_key", "company_key", "it_key", "lot_key"])
                 self.assertEqual(columns["creditsales"]["type"], "decimal")
                 self.assertEqual(columns["reporting_date"]["type"], "date")
+                self.assertEqual(columns["it_key"]["label"], "Transaction Key")
+                self.assertEqual(columns["customer_key"]["label"], "Customer Key")
                 for table in tables:
+                    self.assertEqual(table["label"], catalog["entities"][table["id"]])
+                    for column in table["columns"]:
+                        field_id = f"{table['id']}.{column['name']}"
+                        if field_id in field_labels:
+                            self.assertEqual(column["label"], field_labels[field_id], field_id)
                     if table["id"] != "sales":
                         [key] = [c["name"] for c in table["columns"] if c.get("primaryKey")]
                         self.assertEqual(columns[key]["references"], table["id"])
