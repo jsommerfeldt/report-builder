@@ -21,16 +21,16 @@ export function FieldSortControls({id,label,included,setting,priorities,sort}:Pr
         onClick={()=>sort({field:id,direction,enabled:!enabled})}><span/></button>
     </div>
     <div className="field-setting field-sort-control">
+      <button type="button" className="field-direction" role="switch" aria-checked={desc} disabled={!included || !enabled}
+        aria-label={'Descending order for '+label} title={desc?'Descending. Switch to ascending.':'Ascending. Switch to descending.'}
+        onClick={()=>sort({field:id,direction:desc?'asc':'desc',enabled:true})}>{desc?'↓ Desc':'↑ Asc'}</button>
+    </div>
+    <div className="field-setting field-sort-control">
       <select className="field-priority" aria-label={'Sort priority for '+label} title="Priority 1 sorts first"
         disabled={!included || !enabled} value={enabled?setting?.priority:''}
         onChange={e=>sort({field:id,direction,enabled:true,priority:Number(e.target.value)})}>
         {enabled?priorities.map(n=><option key={n} value={n}>{n}</option>):<option value="">—</option>}
       </select>
-    </div>
-    <div className="field-setting field-sort-control">
-      <button type="button" className="field-direction" role="switch" aria-checked={desc} disabled={!included || !enabled}
-        aria-label={'Descending order for '+label} title={desc?'Descending. Switch to ascending.':'Ascending. Switch to descending.'}
-        onClick={()=>sort({field:id,direction:desc?'asc':'desc',enabled:true})}>{desc?'↓ Desc':'↑ Asc'}</button>
     </div>
   </>;
 }

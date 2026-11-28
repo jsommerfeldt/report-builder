@@ -23,10 +23,10 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
   const priorities=order.filter(item=>item.enabled!==false).map((_,i)=>i+1);
   return <>
     {fields.length===0 ? <p className="hint">Drag a field here or select one in Objects.</p> :
-    <div className="configuration-scroll" tabIndex={0} role="group" aria-label="Field order and sorting">
+    <div className="configuration-scroll" tabIndex={0} role="group" aria-label="Field position and sorting">
     <div className="field-control-grid field-headings" aria-hidden="true">
-      <span>Order</span><span className="field-sort-control">Sort</span>
-      <span className="field-sort-control">Priority</span><span className="field-sort-control">Direction</span><span/>
+      <span>Position</span><span className="field-sort-control">Sort</span>
+      <span className="field-sort-control">Direction</span><span className="field-sort-control">Priority</span><span/>
     </div>
     <div className="field-stack" id="ordered-fields">{fields.map((f,i)=>{
       const included=outputIds.includes(f.id);
@@ -37,7 +37,8 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
       return <div className={'field-control-grid field-line '+f.entity} key={f.id} data-column={f.id}
         onPointerDown={e=>beginRow(e,f.id)}>
         <div className="column-order">
-          <span className="column-ordinal" id={'position-'+f.id}><span className="sr-only">Position </span>{i+1}</span>
+          <span className="column-ordinal" id={'position-'+f.id}><span className="sr-only">Position </span>{i+1}<span className="sr-only">{'. '+type}</span></span>
+          <span className="field-role-icon"><Icon name={isMeasure?'measure':'columns'} size={13}/></span>
           <div className="field-name">
             <div className="field-title">
               <button type="button" className="field-open" title={source}
@@ -57,7 +58,6 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
               </button>
               <EditableColumnName iconOnly name={label} itemType={type} source={source} onRename={name=>rename(f,name)}/>
             </div>
-            <span className="field-role"><Icon name={isMeasure?'measure':'columns'} size={13}/>{type}</span>
             {!included && <small className="hint field-hidden">Hidden by grouping</small>}
           </div>
         </div>

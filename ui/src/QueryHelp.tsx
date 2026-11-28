@@ -5,18 +5,14 @@ export const fieldsHelp={
   title:'Fields Help',
   body:<div className="query-help-content">
     <ul className="query-help-list">
-      <li>Click a field in <strong>Objects</strong> to add it. Use <strong>Run preview</strong> above Save to load rows.</li>
-      <li>Drag fields and measures into the order you want in Preview. Turn off <strong>Simple</strong> to set <strong>Sort</strong>, <strong>Priority</strong>, and <strong>Direction</strong> for result rows.</li>
-      <li>Click a <strong>Column</strong> row to turn it into a measure, or a <strong>Measure</strong> row to edit its formula. Choose <strong>Add Measure</strong> at the bottom to add a separate calculation.</li>
+      <li>Pick fields in <strong>Objects</strong> and choose <strong>Run preview</strong> to see your results.</li>
+      <li>Drag a field up or down to change its column <strong>Position</strong> in Preview.</li>
+      <li>To sort the results, turn off <strong>Simple</strong>. Turn on <strong>Sort</strong> for a field and choose a <strong>Direction</strong>. When sorting by several fields, <strong>Priority 1</strong> sorts first.</li>
+      <li>Click a <strong>Σ</strong> row to edit its measure formula. Click a column row to turn it into a measure, or choose <strong>Add Measure</strong> to add a separate calculation.</li>
     </ul>
     <details className="query-help-more">
-      <summary>Compare detail rows and grouped totals</summary>
+      <summary>See an example with sales by state</summary>
       <QueryModeExamples/>
-    </details>
-    <details className="query-help-more">
-      <summary>Build a measure</summary>
-      <p>Use <strong>Count distinct</strong> to count different nonblank values. For sales per case, divide <strong>Sum of Sales</strong> by <strong>Sum of Shipped Case Equivalents</strong>.</p>
-      <p>You can also drag a numeric field from Objects onto <strong>Add Measure</strong> to start with that field selected.</p>
     </details>
   </div>,
 };

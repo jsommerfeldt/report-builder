@@ -223,7 +223,7 @@ button.field-row { width: 100%; text-align: left; }
 .measure-filter-scope { color: var(--accent-hover); }
 .measure-filter-scope { justify-self: end; font-size: 12px; }
 .field-stack, .filter-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.field-control-grid { display: grid; grid-template-columns: minmax(0, 1fr) 36px 41px 45px 20px; align-items: center; gap: 4px; padding: 3px 5px; }
+.field-control-grid { display: grid; grid-template-columns: minmax(0, 1fr) 36px 49px 45px 20px; align-items: center; gap: 4px; padding: 3px 5px; }
 .configuration-scroll .field-control-grid { min-width: 408px; }
 .field-headings { padding-block: 5px; border-inline: 1px solid transparent; border-radius: var(--radius); background: var(--raised); color: var(--text); font-size: 11px; font-weight: 650; }
 .field-headings > span:not(:first-child) { text-align: center; }
@@ -251,12 +251,12 @@ button.field-row { width: 100%; text-align: left; }
 .field-setting { display: contents; }
 .query-controls[data-simple=true] .field-control-grid { grid-template-columns: minmax(0, 1fr) 20px; min-width: 0; }
 .query-controls[data-simple=true] .field-sort-control { display: none; }
-.column-order { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: 4px; min-width: 0; }
+.column-order { display: grid; grid-template-columns: 20px 14px minmax(0, 1fr); align-items: center; gap: 4px; min-width: 0; }
 .move-field { min-height: 24px; padding: 3px 0; cursor: grab; touch-action: none; }
 .move-field:active { cursor: grabbing; }
 .column-ordinal { display: grid; place-items: center; min-height: 18px; border-radius: var(--radius); background: var(--accent-subtle); color: var(--accent-hover); font-size: 10px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .field-name, .filter-name { min-width: 0; font-weight: 600; }
-.field-name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 6px; font-size: 12px; line-height: 1.35; }
+.field-name { font-size: 12px; line-height: 1.35; }
 .field-title { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .field-open { display: inline-flex; align-items: center; min-width: 0; min-height: 24px; padding: 2px 3px; touch-action: none; text-align: start; }
 /* The row opens the editor. Its individual controls sit above this hit area. */
@@ -268,10 +268,10 @@ button.field-row { width: 100%; text-align: left; }
 .field-line:is(:hover,:focus-within) .field-rename { opacity: 1; pointer-events: auto; }
 .field-rename:is(:hover,:focus-visible) { background: var(--surface); }
 .field-title:has(.column-name-input) .field-open { display: none; }
-.field-role { display: inline-flex; align-items: center; gap: 4px; min-width: 62px; color: var(--field-ink); font-size: 11px; white-space: nowrap; }
+.field-role-icon { display: grid; place-items: center; color: var(--field-ink); }
 @media (hover: none) { .field-rename { opacity: 1; pointer-events: auto; } }
 .field-hidden, .field-open > span, .column-name-button > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.field-hidden { grid-column: 1 / -1; padding-inline-start: 3px; font-weight: 400; }
+.field-hidden { padding-inline-start: 3px; font-weight: 400; }
 .column-name-button { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; padding: 2px 3px; border-radius: var(--radius); text-align: start; vertical-align: middle; }
 .column-name-button > svg { flex: none; visibility: hidden; }
 .column-name-button:is(:hover,:focus-visible) { color: var(--accent-hover); background: var(--accent-subtle); }
