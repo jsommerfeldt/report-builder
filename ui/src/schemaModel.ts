@@ -1,4 +1,4 @@
-// Both views use this illustrative sales model. Sample values describe the same fictional sale.
+// Illustrative sales schema shown in the 3D model.
 export const dimensions=['customer','product','trip','warehouse'] as const;
 export type Dimension=typeof dimensions[number];
 export type TableId='sales'|Dimension;
@@ -7,56 +7,44 @@ export const tableIds:readonly TableId[]=['sales',...dimensions];
 interface SchemaTable {
   name:string;
   relation:string;
-  caption:string;
   description:string;
-  question:string;
-  columns:readonly [label:string, column:string, type:string, example:string][];
+  columns:readonly [column:string, type:string][];
 }
 
 export const tables:Record<TableId,SchemaTable>={
   sales:{
-    name:'Sales',relation:'fact_sales',caption:'Value and volume',
+    name:'Sales',relation:'fact_sales',
     description:'Sales records the amount sold, credited and shipped. Use the connected tables to break those amounts down.',
-    question:'How much did each company sell during the week?',
     columns:[
-      ['Sales company','company','text','0001'],['Reporting date','reporting_date','date','Nov 12, 2026'],
-      ['Sales','sales','decimal','$120.00'],['Shipped case equivalents','shipquantitycseq','decimal','6'],
+      ['company','text'],['reporting_date','date'],['sales','decimal'],['shipquantitycseq','decimal'],
     ],
   },
   customer:{
-    name:'Customers',relation:'dim_customers',caption:'Who bought it',
+    name:'Customers',relation:'dim_customers',
     description:'A customer record describes the buyer and where goods are delivered.',
-    question:'Which customer regions bought the most apples?',
     columns:[
-      ['Customer name','customername','text','Orchard Market'],['Region','customerregiondescription','text','Twin Cities'],
-      ['Shipping state','shippingstate','text','MN'],['Shipping ZIP','shippingzip','text','55101'],
+      ['customername','text'],['customerregiondescription','text'],['shippingstate','text'],['shippingzip','text'],
     ],
   },
   product:{
-    name:'Products',relation:'dim_products',caption:'What was sold',
+    name:'Products',relation:'dim_products',
     description:'A product record describes the item, its packaging and how it is classified.',
-    question:'How much of our fruit sales came from apples?',
     columns:[
-      ['Product description','productdesc','text','Gala apples'],['Packaging','packaging','text','40 lb case'],
-      ['Commodity','commoditydescription','text','Apples'],['Department','departmentdescription','text','Fruit'],
+      ['productdesc','text'],['packaging','text'],['commoditydescription','text'],['departmentdescription','text'],
     ],
   },
   trip:{
-    name:'Trips',relation:'dim_trips',caption:'Which trip carried it',
+    name:'Trips',relation:'dim_trips',
     description:'A trip record describes a delivery run and when it was dispatched.',
-    question:'How many case equivalents were carried on the Thursday route?',
     columns:[
-      ['Trip number','tripnumber','text','T-204'],['Trip description','tripdescription','text','Thursday route'],
-      ['Dispatch date','dispatchdate','date','Nov 12, 2026'],['Dispatch time','dispatchdatetime','timestamp','Nov 12, 2026 · 6:00 AM'],
+      ['tripnumber','text'],['tripdescription','text'],['dispatchdate','date'],['dispatchdatetime','timestamp'],
     ],
   },
   warehouse:{
-    name:'Warehouses',relation:'dim_warehouses',caption:'Where it shipped from',
+    name:'Warehouses',relation:'dim_warehouses',
     description:'A warehouse record identifies the distribution site associated with the sale.',
-    question:'How many cases shipped from each warehouse?',
     columns:[
-      ['Warehouse name','warehousedesc','text','North Distribution Center'],['Warehouse code','warehouse','text','N01'],
-      ['Warehouse company','warehousecompany','text','0001'],
+      ['warehousedesc','text'],['warehouse','text'],['warehousecompany','text'],
     ],
   },
 };

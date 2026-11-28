@@ -6,7 +6,7 @@ export const fieldsHelp={
   body:<div className="query-help-content">
     <ul className="query-help-list">
       <li>Pick fields in <strong>Objects</strong> and choose <strong>Run preview</strong> to see your results.</li>
-      <li>Drag a field up or down to change its column <strong>Position</strong> in Preview.</li>
+      <li>Drag a field up or down to change its column <strong>Position</strong> in <strong>Preview Dataset</strong>.</li>
       <li>To sort the results, turn off <strong>Simple</strong>. Turn on <strong>Sort</strong> for a field and choose a <strong>Direction</strong>. When sorting by several fields, <strong>Priority 1</strong> sorts first.</li>
       <li>Click a <strong>Σ</strong> row to edit its measure formula. Click a column row to turn it into a measure, or choose <strong>Add Measure</strong> to add a separate calculation.</li>
     </ul>

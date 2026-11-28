@@ -7,8 +7,8 @@ import {EditableColumnName} from './EditableColumnName';
 import {SchemaViewer} from './SchemaViewer';
 
 const views=[
-  {id:'preview',label:'Preview',icon:'grid'},
-  {id:'data-model',label:'Data model',icon:'schema'},
+  {id:'preview',label:'Preview Dataset',icon:'grid'},
+  {id:'data-model',label:'Data Model',icon:'schema'},
 ] as const;
 export type BuilderView = typeof views[number]['id'];
 

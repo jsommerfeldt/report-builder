@@ -13,7 +13,7 @@ const scopes=['input','output'] as const;
 const scopeLabels={input:'Input rows',output:'Output rows'};
 const scopeHints={
   input:'Filter individual source rows before calculating results.',
-  output:'Filter result rows using the values shown in Preview.',
+  output:'Filter result rows using the values shown in Preview Dataset.',
 };
 const defaultPeriod:RelativePeriod={direction:'last',amount:7,unit:'days'};
 export function newFilterRule(field:Field):ReportFilter {
@@ -96,7 +96,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   }
   function outputHint(field:Field) {
     const name=columnNames?.[field.id]??field.label;
-    const changes=!selectedFields.includes(field.id)?' Shows '+name+' in Preview.'
+    const changes=!selectedFields.includes(field.id)?' Shows '+name+' in Preview Dataset.'
       :mode==='summary' && aggregations?.[field.id]==='none'?' Groups by '+name+'.'
       :editor?.moveField?' Keeps it in Fields.':'';
     return ['Filters each result row by '+name+'.'+changes, field.entity==='measure'?groupingNotice:'',

@@ -501,6 +501,8 @@ th[data-preview-field] { user-select: none; touch-action: pan-y; cursor: grab; }
   .editor-actions { margin-left: auto; }
 }
 @media (max-width: 395px) {
+  .builder-view-header { padding-inline: 8px; }
+  .builder-view-tabs { gap: 12px; }
   .title-edit { grid-template-columns: minmax(0, 1fr); }
   .editor-actions .primary-btn svg { display: none; }
 }
