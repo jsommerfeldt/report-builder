@@ -7,7 +7,7 @@ export const fieldsHelp={
     <ul className="query-help-list">
       <li>Click a field in <strong>Objects</strong> to add it. Use <strong>Run preview</strong> above Save to load rows.</li>
       <li>Drag fields and measures into the order you want in Preview. Turn off <strong>Simple</strong> to set <strong>Sort</strong>, <strong>Priority</strong>, and <strong>Direction</strong> for result rows.</li>
-      <li>For sales totals by state, leave <strong>Shipping State</strong> as a column. On <strong>Sales</strong>, choose <strong>Convert to measure</strong> and apply <strong>Sum</strong>. Use <strong>Edit formula</strong> to change the calculation later.</li>
+      <li>For sales totals by state, leave <strong>Shipping State</strong> as a column. Click the <strong>Column</strong> badge on <strong>Sales</strong> and apply <strong>Sum</strong>. Click the <strong>Measure</strong> badge to change the formula later.</li>
     </ul>
     <details className="query-help-more">
       <summary>Compare detail rows and grouped totals</summary>
@@ -43,7 +43,7 @@ export const measuresHelp={
   title:'Measures Help',
   body:<div className="query-help-content">
     <ul className="query-help-list">
-      <li>In Fields, choose <strong>Convert to measure</strong> on a column, or drag a numeric field here from Objects. Review the formula and click <strong>Add measure</strong> to apply it.</li>
+      <li>Click a <strong>Column</strong> badge in Fields or drag a numeric field here from Objects. Review the formula and click <strong>Add measure</strong> to apply it.</li>
       <li>Use <strong>Count distinct</strong> to count different nonblank values. For numbers, you can also calculate a median or combine two aggregates.</li>
       <li>Use <strong>Show</strong> to include the measure in Preview. To sort by it, open <strong>Fields</strong> and turn off <strong>Simple</strong>.</li>
       <li>Drag a measure to <strong>Filters</strong> to filter the calculated result for each group.</li>

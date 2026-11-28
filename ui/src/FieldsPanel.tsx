@@ -54,11 +54,11 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
           <div className="field-name">
             <EditableColumnName name={label} itemType={fieldType} source={source} onRename={name=>rename(f,name)}
               dragged={moved} onPointerDown={e=>begin(e,f.id)}/>
-            <div className="field-meta">
-              <span className="field-kind"><Icon name={isMeasure?'measure':'columns'} size={13}/>{fieldType}</span>
-              <button type="button" className="field-measure-action" aria-label={action+' ('+label+')'}
-                disabled={editingMeasure} onClick={()=>onMeasure(f.id)}>{action}</button>
-            </div>
+            <button type="button" className="field-kind" title={action}
+              aria-label={fieldType+' '+label+'. '+action} aria-haspopup="dialog"
+              disabled={editingMeasure} onClick={()=>onMeasure(f.id)}>
+              <Icon name={isMeasure?'measure':'columns'} size={13}/>{fieldType}
+            </button>
             {!included && <small className="hint field-hidden">Hidden by grouping</small>}
           </div>
         </div>

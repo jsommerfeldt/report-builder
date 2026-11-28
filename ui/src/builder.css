@@ -242,14 +242,28 @@ button.field-row { width: 100%; text-align: left; }
 .move-field:active { cursor: grabbing; }
 .column-ordinal { display: grid; place-items: center; min-height: 18px; border-radius: var(--radius); background: var(--accent-subtle); color: var(--accent-hover); font-size: 10px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .field-name, .filter-name { min-width: 0; font-weight: 600; }
-.field-name { font-size: 12px; line-height: 1.35; }
-.field-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; padding-inline-start: 3px; }
-.field-kind { display: inline-flex; align-items: center; gap: 4px; min-width: 6.6em; padding: 2px 5px; border-radius: var(--radius); background: var(--line); color: var(--muted); font-size: 11px; font-weight: 600; }
+.field-name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 6px; font-size: 12px; line-height: 1.35; }
+.field-name .column-name-button { justify-self: start; }
+.field-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 74px;
+  min-height: 24px;
+  padding: 2px 5px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  background: var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 .field-line.measure .field-kind { background: var(--build-line); color: var(--accent-hover); }
-.field-measure-action { min-height: 24px; padding: 2px 4px; border-radius: var(--radius); color: var(--accent-hover); font-size: 11px; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
-.field-measure-action:is(:hover,:focus-visible):enabled { background: var(--accent-subtle); }
+.field-kind:is(:hover,:focus-visible):enabled { border-color: var(--accent); background: var(--accent-subtle); color: var(--accent-hover); }
+.field-kind:disabled { opacity: 1; border-color: transparent; }
 .field-hidden, .column-name-button > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.field-hidden { font-weight: 400; }
+.field-hidden { grid-column: 1 / -1; padding-inline-start: 3px; font-weight: 400; }
 .column-name-button { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; padding: 2px 3px; border-radius: var(--radius); text-align: start; vertical-align: middle; }
 .column-name-button > svg { flex: none; visibility: hidden; }
 .column-name-button:is(:hover,:focus-visible) { color: var(--accent-hover); background: var(--accent-subtle); }

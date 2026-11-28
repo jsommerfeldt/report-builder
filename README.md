@@ -13,7 +13,7 @@ Install Python 3.13 through the Windows Python launcher, Node.js 24, and pnpm 11
 
 Build downloads the pinned Python and frontend dependencies. Start launches the local service and opens an authorized browser tab at `http://127.0.0.1:8784`. For later launches, double-click **Open Report Builder.cmd** or run `.\pilot.ps1 -Action Open` if the service is already running. An agent can use `Start -NoBrowser` followed by `Status`, then hand off with `Open` to launch the browser.
 
-Choose **New dataset**, add **Sales Company** and **Sales** from Objects, then open **Fields**. On Sales, choose **Convert to measure**, accept **Sum** with **Add measure**, and run Preview using the play button above Save. Preview shows totals for `0001` and `0030`.
+Choose **New dataset**, add **Sales Company** and **Sales** from Objects, then open **Fields**. Click the **Column** badge next to Sales, accept **Sum** with **Add measure**, and run Preview using the play button above Save. Preview shows totals for `0001` and `0030`.
 
 The [bundled snapshot](bundled-snapshot/) contains the complete pilot export for companies `0001` and `0030` from November 9 through 15, 2026, inclusive. It contains 233,735 sales rows and the corresponding customer, product, trip, and warehouse tables. The app reads these five CSVs directly on a fresh profile and verifies their hashes, relationships, row counts, and totals against the manifest at startup. Running the bundled export requires no PostgreSQL client, warehouse credentials, or saved dataset files.
 
@@ -47,7 +47,7 @@ In **Trash**, choose **Delete permanently** and confirm to remove a saved report
 **Schedule** opens a delivery draft for the selected report. Choose a recurrence, local time, time zone and To, Cc and Bcc recipients. One draft per report is saved in this browser profile. Opening Schedule again lets you edit or remove it. Email delivery is inactive.
 
 1. In **Objects**, expand Sales, Customers, Products, Trips, or Warehouses, or search for a field. Click a field to add it or drag it into **Fields**. Drag columns to reorder them. **Warehouse Code**, **Warehouse Name**, and **Warehouse Company** describe the warehouse recorded on the sale.
-2. **Fields** labels each entry **Column** or **Measure** in dataset order. Columns group the results by their values. With only columns visible, clear **Group identical rows** to see individual sales. Choose **Convert to measure** to replace a column in place, or **Edit formula** to change an existing measure.
+2. **Fields** labels each entry **Column** or **Measure** in dataset order. Columns group the results by their values. With only columns visible, clear **Group identical rows** to see individual sales. Click a **Column** badge to convert that field in place. Click a **Measure** badge to edit its formula.
 3. In **Fields**, turn off **Simple** to set **Sort**, **Priority**, and **Direction** for grouping fields and measures. **Run preview** above **Save dataset** in the sidebar displays the first 50 matching rows after sorting and sizes columns to those rows. Hover over a column name to see its original table and column, or click the name to edit it in place.
 4. Choose **Save dataset** and give the definition a name. Choose **Datasets** to return to the library. Saving an existing dataset updates its revision. If another tab saved first, reopen that revision before editing again.
 
