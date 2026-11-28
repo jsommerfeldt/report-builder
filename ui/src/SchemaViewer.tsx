@@ -2,7 +2,6 @@ import React,{useState} from 'react';
 import {Icon} from './Icon';
 import {SalesModel3D} from './SalesModel3D';
 import {dimensions,joins,salesGrain,TableId,tableIds,tables} from './schemaModel';
-import {WorkspaceBar} from './WorkspaceBar';
 import './schema.css';
 
 const mapPositions:Record<TableId,readonly [number,number]>={
@@ -81,39 +80,36 @@ function TableDetails({selected,select,technical}:Selection & {technical:boolean
   </aside>;
 }
 
-export function SchemaViewer() {
+export function SchemaViewer({title}:{title?:string}) {
   const [technical,setTechnical]=useState(false);
   const [selected,select]=useState<TableId>('sales');
-  return <div className="schema-page">
-    <WorkspaceBar/>
-    <main className="schema-main">
-      <header className="schema-intro">
-        <div><h1>Schema viewer</h1><p>An illustrative sales model with fictional example records.</p></div>
-        <div className="schema-modes" role="group" aria-label="Schema view">
-          <button type="button" aria-pressed={!technical} onClick={()=>setTechnical(false)}><Icon name="schema" size={15}/>Simple</button>
-          <button type="button" aria-pressed={technical} onClick={()=>setTechnical(true)}><Icon name="product" size={16}/>Technical 3D</button>
-        </div>
-      </header>
-      <div className="schema-workbench">
-        <section className="schema-map-panel" aria-labelledby="schema-map-title">
-          <header className="schema-map-header">
-            <div><h2 id="schema-map-title">{technical?'3D relationship model':'Sales relationships'}</h2>
-              <p>{technical?'Drag to orbit. Scroll to zoom.':'Select a table or connection to explore it.'}</p></div>
-            <label className="schema-picker">Table
-              <select value={selected} onChange={e=>select(e.target.value as TableId)}>
-                {tableIds.map(id=><option key={id} value={id}>{tables[id].name}</option>)}
-              </select>
-            </label>
-          </header>
-          {technical?<SalesModel3D selected={selected} select={select}/>:<>
-            <RelationshipMap selected={selected} select={select}/>
-            <div className="schema-map-note"><Icon name="schema" size={17}/>
-              <p>{selected==='sales'?'Many sales can share the same customer, product, trip or warehouse.':joins[selected].description}</p>
-            </div>
-          </>}
-        </section>
-        <TableDetails selected={selected} select={select} technical={technical}/>
+  return <div className="schema-main">
+    <header className="schema-intro">
+      <div>{title && <h1>{title}</h1>}<p>An illustrative sales model with fictional example records.</p></div>
+      <div className="schema-modes" role="group" aria-label="Schema view">
+        <button type="button" aria-pressed={!technical} onClick={()=>setTechnical(false)}><Icon name="schema" size={15}/>Simple</button>
+        <button type="button" aria-pressed={technical} onClick={()=>setTechnical(true)}><Icon name="product" size={16}/>Technical 3D</button>
       </div>
-    </main>
+    </header>
+    <div className="schema-workbench">
+      <section className="schema-map-panel" aria-labelledby="schema-map-title">
+        <header className="schema-map-header">
+          <div><h2 id="schema-map-title">{technical?'3D relationship model':'Sales relationships'}</h2>
+            <p>{technical?'Drag to orbit. Scroll to zoom.':'Select a table or connection to explore it.'}</p></div>
+          <label className="schema-picker">Table
+            <select value={selected} onChange={e=>select(e.target.value as TableId)}>
+              {tableIds.map(id=><option key={id} value={id}>{tables[id].name}</option>)}
+            </select>
+          </label>
+        </header>
+        {technical?<SalesModel3D selected={selected} select={select}/>:<>
+          <RelationshipMap selected={selected} select={select}/>
+          <div className="schema-map-note"><Icon name="schema" size={17}/>
+            <p>{selected==='sales'?'Many sales can share the same customer, product, trip or warehouse.':joins[selected].description}</p>
+          </div>
+        </>}
+      </section>
+      <TableDetails selected={selected} select={select} technical={technical}/>
+    </div>
   </div>;
 }

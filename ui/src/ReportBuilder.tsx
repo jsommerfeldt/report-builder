@@ -4,7 +4,7 @@ import {Catalog, Collision, ColumnNames, datasetFields, Definition, Field, Measu
 import {Modal} from './Modal';
 import {FieldLibrary} from './FieldLibrary';
 import {Icon} from './Icon';
-import {PreviewPane} from './PreviewPane';
+import {BuilderView,PreviewPane} from './PreviewPane';
 import {FilterEditor,FiltersPanel,newFilterRule} from './FiltersPanel';
 import {LibraryLayout} from './LibraryLayout';
 import {FieldsPanel} from './FieldsPanel';
@@ -122,7 +122,8 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const [objectsCollapsed,setObjectsCollapsed]=useState(false);
   const [openPanels,setOpenPanels]=useState<Destination[]>([]);
   const panelButtons=useRef<Partial<Record<Destination,HTMLButtonElement|null>>>({});
-  const previewPane=useRef<HTMLElement>(null);
+  const canvasRef=useRef<HTMLElement>(null);
+  const [view,setView]=useState<BuilderView>('preview');
   const [pickedField,setPickedField]=useState<{source:DragSource;id:string}|null>(null);
   const [fieldsHint,setFieldsHint]=useState('');
   const [previewDropActive,setPreviewDropActive]=useState(false);
@@ -394,6 +395,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
       setEditorSession(n=>n+1);setFilterEditor(null);setPickedField(null);setPreviewDropActive(false);setFieldsHint('');
       setOpenPanels([]);
       setMeasureEditor(null);
+      setView('preview');
       setHistory({entries:[{definition:opened,title:r.name}],index:0});
       setSaved(r); setBaseTitle(r.name); setRenaming(false); setBaseline(definitionKey(opened));
       setResult(null); setDialog(null); setNotice('Dataset opened'); void run(opened);
@@ -448,12 +450,12 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     }}>
       <LibraryLayout newReport={newReport} editorSession={editorSession} openPanels={openPanels}
         togglePanel={togglePanel} closePanel={closePanel} activatePanel={activatePanel} panelButtons={panelButtons}
-        previewPane={previewPane}
+        canvasRef={canvasRef}
         sidebarActions={<>
           <button type="button" className="primary-btn preview-run" data-current={previewCurrent}
             aria-label="Run preview" aria-describedby="preview-run-status" aria-controls="report-preview"
             aria-busy={busy} title={'Run preview · '+previewStatus} disabled={busy || !hasOutput || !!pendingMove}
-            onClick={()=>void run(definition)}><Icon name="play" size={16}/></button>
+            onClick={()=>{setView('preview');void run(definition);}}><Icon name="play" size={16}/></button>
           <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
           <button type="button" className="primary-btn save-dataset" data-dirty={dirty}
             aria-label="Save dataset" title={'Save dataset · '+saveStatus}
@@ -494,7 +496,8 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
               editor={filterEditor} setEditor={setFilterEditor} drop={dropField} onInteraction={id=>trackField('filters',id)} onPreviewHover={setPreviewDropActive}
               selectedFields={definition.fields} mode={definition.mode} groupingNotice={groupingNotice} aggregations={definition.aggregations} onChange={changeFilters}/>},
         }}/>
-      <PreviewPane paneRef={previewPane} data={displayData} outputIds={outputIds} byId={byId} error={error}
+      <PreviewPane key={editorSession} paneRef={canvasRef} view={view} onViewChange={setView}
+        data={displayData} outputIds={outputIds} byId={byId} error={error}
         entities={catalog.entities} columnNames={definition.columnNames} move={moveOutputColumn}
         rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}/>
       <p className="sr-only" role="status">{notice}</p>

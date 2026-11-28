@@ -4,6 +4,13 @@ import {Icon} from './Icon';
 import {ReorderMotion} from './ReorderMotion';
 import {showPreviewInsertionLine} from './previewInsertionLine';
 import {EditableColumnName} from './EditableColumnName';
+import {SchemaViewer} from './SchemaViewer';
+
+const views=[
+  {id:'preview',label:'Preview',icon:'grid'},
+  {id:'data-model',label:'Data model',icon:'schema'},
+] as const;
+export type BuilderView = typeof views[number]['id'];
 
 const dollars = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD'});
 const quantity = new Intl.NumberFormat('en-US', {maximumFractionDigits:4});
@@ -21,16 +28,18 @@ export function resultCell(value: string | null, field: Field, aggregation?:Aggr
 }
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:string;
   entities:Catalog['entities']; columnNames?:ColumnNames; paneRef:React.Ref<HTMLElement>;
+  view:BuilderView; onViewChange(view:BuilderView):void;
   rename(field:Field,name:string):void;
   move(id:string,anchor:string,after:boolean):void;
   hasFields: boolean; }
-export function PreviewPane({data,outputIds:ids,byId,entities,columnNames,paneRef,busy,error,hasFields,move,rename}:Props) {
+export function PreviewPane({data,outputIds:ids,byId,entities,columnNames,paneRef,view,onViewChange,busy,error,hasFields,move,rename}:Props) {
   const table=useRef<HTMLTableElement>(null);
   const [widths,setWidths]=useState<Record<string,number>>({});
   const drag=useRef<{pointer:number; x:number; id:string; width:number}|null>(null);
   const moving=useRef<{pointer:number;x:number;id:string;grip:number;motion:ReorderMotion|null}|null>(null);
   const dragged=useRef(false);
   const insertion=useRef<HTMLDivElement|null>(null);
+  const previewActive=view==='preview';
   function clearInsertion(){
     insertion.current?.remove();
     insertion.current=null;
@@ -83,13 +92,21 @@ export function PreviewPane({data,outputIds:ids,byId,entities,columnNames,paneRe
     const current=measure();
     setWidths(prev=>({...prev,...current,[id]:clamp(current[id]+(e.key==='ArrowRight'?16:-16))}));
   }
-  return <section ref={paneRef} className="preview" id="report-preview" aria-labelledby="preview-heading" data-library-zone="preview">
-    <div className="pane-header preview-head">
-      <h2 id="preview-heading"><Icon name="grid" size={16}/>Preview</h2>
-      {manual && <div className="preview-actions">
-        <button className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>
-      </div>}
-    </div>
+  function navigateTabs(event:React.KeyboardEvent<HTMLDivElement>) {
+    if(event.altKey || event.ctrlKey || event.metaKey)return;
+    let next:BuilderView;
+    switch(event.key){
+      case 'Home':next='preview';break;
+      case 'End':next='data-model';break;
+      case 'ArrowLeft':
+      case 'ArrowRight':next=previewActive?'data-model':'preview';break;
+      default:return;
+    }
+    event.preventDefault();
+    onViewChange(next);
+    event.currentTarget.querySelector<HTMLButtonElement>('#view-tab-'+next)?.focus();
+  }
+  const preview=<>
     {error && <div className="alert preview-alert" role="alert">{error}{data && ' The table shows the previous preview.'}</div>}
     {ids.length>0 ? <div className="table-scroll" tabIndex={0} aria-label="Preview table"><table ref={table}
       className={manual?'manual-widths':undefined} style={manual?{width:ids.reduce((sum,id)=>sum+widths[id],0)}:undefined}>
@@ -142,5 +159,26 @@ export function PreviewPane({data,outputIds:ids,byId,entities,columnNames,paneRe
       <div className="empty-preview"><span className="empty-icon"><Icon name="grid" size={26}/></span><strong>{busy?'Running preview':hasFields?'No results to display':'Choose your first field'}</strong>
         {!busy && <span>{hasFields?'Choose a column to group by or add a measure.':
           'Select a field in Objects or drag it here.'}</span>}</div>}
+  </>;
+  return <section ref={paneRef} className="builder-canvas" aria-label="Dataset workspace">
+    <div className="builder-view-header">
+      <div className="builder-view-tabs" role="tablist" aria-label="Dataset view" onKeyDown={navigateTabs}>
+        {views.map(({id,label,icon})=><button key={id} type="button" id={'view-tab-'+id} role="tab"
+          aria-controls={'report-'+id} aria-selected={view===id} tabIndex={view===id?0:-1} onClick={()=>onViewChange(id)}>
+          <Icon name={icon} size={16}/>{label}
+        </button>)}
+      </div>
+      {previewActive && manual && <div className="preview-actions">
+        <button className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>
+      </div>}
+    </div>
+    <div id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
+      hidden={!previewActive} tabIndex={ids.length?undefined:0} data-library-zone="preview">
+      {preview}
+    </div>
+    <div id="report-data-model" className="builder-model" role="tabpanel" aria-labelledby="view-tab-data-model"
+      hidden={previewActive} tabIndex={0}>
+      <SchemaViewer/>
+    </div>
   </section>;
 }

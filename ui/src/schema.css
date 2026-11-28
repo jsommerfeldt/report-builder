@@ -1,8 +1,11 @@
 .schema-page { min-height: 100dvh; background: var(--bg); }
-.schema-main { max-width: 1480px; margin: 0 auto; padding: clamp(18px, 3vw, 40px); }
+.schema-main { max-width: 1480px; margin: 0 auto; padding: clamp(18px, 3vw, 40px); container: sales-model / inline-size; }
+.builder-model .schema-main { padding: 12px 16px 16px; }
 .schema-intro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 22px; }
 .schema-intro h1 { font-size: clamp(24px, 2vw, 30px); letter-spacing: -.025em; }
 .schema-intro p, .schema-map-header p { margin-top: 4px; color: var(--muted); line-height: 1.5; }
+.builder-model .schema-intro { gap: 10px 16px; margin-bottom: 12px; }
+.builder-model .schema-intro p { margin-top: 0; font-size: 13px; }
 .schema-modes { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--line-control); border-radius: 6px; background: var(--surface); }
 .schema-modes button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border-radius: 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .schema-modes button:hover { background: var(--accent-subtle); color: var(--accent-hover); }
@@ -102,7 +105,7 @@
 .schema-block[data-selected=true] .block-label-bg { fill: #175861; stroke: #95dfd8; }
 .schema-block:is(:hover,:focus-visible) .block-label-bg { stroke: white; stroke-width: 2; }
 .schema-camera-bar { justify-content: space-between; flex-wrap: wrap; }
-.schema-camera-buttons { display: flex; align-items: center; gap: 4px; }
+.schema-camera-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .schema-camera-buttons button { display: grid; place-items: center; min-width: 30px; min-height: 30px; padding: 2px 6px; border-radius: var(--radius); border: 1px solid var(--line-control); color: var(--accent-hover); background: var(--surface); font-size: 14px; }
 .schema-camera-buttons button:hover:enabled { background: var(--accent-subtle); }
 .schema-camera-buttons output { min-width: 37px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -111,13 +114,16 @@
 @media (pointer: coarse) {
   .schema-camera-buttons button { min-width: 38px; min-height: 38px; }
 }
-@media (max-width: 880px) {
+@container sales-model (max-width: 830px) {
   .schema-workbench { grid-template-columns: minmax(0, 1fr); }
   .schema-details { border-inline-start: 0; border-top: 1px solid var(--line); }
   .schema-details section { max-width: 620px; }
 }
 @media (max-width: 580px) {
   .schema-main { padding: 18px 10px; }
+  .builder-model .schema-main { padding-inline: 10px; }
+}
+@container sales-model (max-width: 540px) {
   .schema-map-header, .schema-details { padding: 14px; }
   .schema-node { justify-content: center; gap: 4px; min-height: 65px; flex-direction: column; padding: 7px 3px; text-align: center; }
   .schema-node-icon { width: auto; height: auto; background: transparent; }

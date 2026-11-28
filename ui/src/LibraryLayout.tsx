@@ -10,7 +10,7 @@ const popups={
   filters:{id:'filters-pane',title:'Filters',icon:'filter',width:400,minWidth:336,help:filtersHelp},
 } as const;
 const destinations=['fields','filters'] as const;
-type Workspace={width:number;height:number;objectsHeight:number;railWidth:number;previewHeight:number};
+type Workspace={width:number;height:number;objectsHeight:number;railWidth:number;canvasHeight:number};
 type PopupBounds={left:number;right:number;bottom:number};
 
 function popupDefaults(workspace:Workspace,bounds:PopupBounds,objectsWidth:number,compact:boolean,openPanels:Destination[]):Record<Destination,PopupRect> {
@@ -19,8 +19,8 @@ function popupDefaults(workspace:Workspace,bounds:PopupBounds,objectsWidth:numbe
   const rightInset=compact?0:20;
   const rightEdge=right-rightInset;
   const maxHeight=Math.max(0,bottom-popupGap);
-  const columnsHeight=Math.min(Math.round(workspace.previewHeight*.8),maxHeight);
-  const filtersHeight=Math.min(Math.round(workspace.previewHeight*.65),maxHeight);
+  const columnsHeight=Math.min(Math.round(workspace.canvasHeight*.8),maxHeight);
+  const filtersHeight=Math.min(Math.round(workspace.canvasHeight*.65),maxHeight);
   const previewTop=compact?workspace.objectsHeight:0;
   const top=previewTop+52;
   const roomForPair=!compact && rightEdge-workspace.railWidth-objectsWidth>=popups.fields.width+gap+popups.filters.width;
@@ -77,14 +77,14 @@ interface LayoutProps {
   openPanels:Destination[]; togglePanel(panel:Destination):void; closePanel(panel:Destination):void; activatePanel(panel:Destination):void;
   objectsCollapsed:boolean; toggleObjects():void;
   panelButtons:React.MutableRefObject<Partial<Record<Destination,HTMLButtonElement|null>>>;
-  previewPane:React.RefObject<HTMLElement>;
+  canvasRef:React.RefObject<HTMLElement>;
 }
 export function LibraryLayout({library,newReport,editorSession,panels,openPanels,togglePanel,closePanel,activatePanel,objectsCollapsed,
-  toggleObjects,panelButtons,previewPane,sidebarActions}:LayoutProps) {
+  toggleObjects,panelButtons,canvasRef,sidebarActions}:LayoutProps) {
   const key='report-builder.library.'+(newReport?'new-report-':'')+'objects-width';
   const [preferredWidth,setPreferredWidth]=useState(()=>readObjectWidth(key));
   const [workspace,setWorkspace]=useState<Workspace>(()=>({
-    width:document.documentElement.clientWidth,height:document.documentElement.clientHeight,objectsHeight:0,railWidth:0,previewHeight:0,
+    width:document.documentElement.clientWidth,height:document.documentElement.clientHeight,objectsHeight:0,railWidth:0,canvasHeight:0,
   }));
   const layout=useRef<HTMLElement>(null);
   const objects=useRef<HTMLElement>(null);
@@ -101,18 +101,18 @@ export function LibraryLayout({library,newReport,editorSession,panels,openPanels
     const editor=layout.current?.parentElement;
     const objectPane=objects.current;
     const sidebar=rail.current;
-    const preview=previewPane.current;
-    if(!editor || !objectPane || !sidebar || !preview)return;
+    const canvas=canvasRef.current;
+    if(!editor || !objectPane || !sidebar || !canvas)return;
     const observer=new ResizeObserver(()=>setWorkspace({
       width:editor.clientWidth,height:editor.clientHeight,objectsHeight:objectPane.offsetHeight,railWidth:sidebar.offsetWidth,
-      previewHeight:preview.offsetHeight,
+      canvasHeight:canvas.offsetHeight,
     }));
     observer.observe(editor);
     observer.observe(objectPane);
     observer.observe(sidebar);
-    observer.observe(preview);
+    observer.observe(canvas);
     return ()=>observer.disconnect();
-  },[previewPane]);
+  },[canvasRef,editorSession]);
   function resizeObjects(width:number) {
     if(width===objectsWidth)return;
     setPreferredWidth(width);
@@ -138,10 +138,6 @@ export function LibraryLayout({library,newReport,editorSession,panels,openPanels
             if(!openPanels.includes(panel))requestAnimationFrame(()=>closeButtons.current[panel]?.focus({preventScroll:true}));
           }}><Icon name={icon} size={16}/></button>;
       })}
-      <a className="secondary-btn schema-link" href="/?view=schema" target="_blank" rel="noopener noreferrer"
-        aria-label="Schema viewer (opens in a new tab)" title="Schema viewer (opens in a new tab)">
-        <Icon name="schema" size={16}/>
-      </a>
       <div className="builder-rail-actions">{sidebarActions}</div>
     </div>
     <aside ref={objects} id="objects-pane" className="builder-pane library-wrap" hidden={objectsCollapsed}

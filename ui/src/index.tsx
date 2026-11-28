@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom';
 import {Catalog, pilotClient, pilotLibrary, request, RequestError} from './client';
 import {ReportWorkspace} from './ReportWorkspace';
 import {SchemaViewer} from './SchemaViewer';
+import {WorkspaceBar} from './WorkspaceBar';
 import {browserScheduleDrafts} from './scheduleDrafts';
 import './theme.css';
 import './builder.css';
@@ -17,7 +18,10 @@ async function start() {
     const catalog=await request<Catalog>('catalog');
     if(new URLSearchParams(location.search).get('view')==='schema'){
       document.title='Schema viewer · Sales workspace';
-      ReactDOM.render(<SchemaViewer/>,root);
+      ReactDOM.render(<div className="schema-page">
+        <WorkspaceBar/>
+        <main><SchemaViewer title="Schema viewer"/></main>
+      </div>,root);
     }else{
       ReactDOM.render(<ReportWorkspace catalog={catalog} client={pilotClient} library={pilotLibrary} schedules={browserScheduleDrafts}/>,root);
     }
