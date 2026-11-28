@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {Field, ReportClient} from './client';
+import {Field,fieldValueLabel,fieldValueSource,ReportClient} from './client';
 import {Icon} from './Icon';
 
 interface Props {
@@ -50,23 +50,24 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
         onChange={e=>search(e.target.value)} onKeyDown={e=>{
           if(e.key!=='Enter' || e.nativeEvent.isComposing)return;
           e.preventDefault();
-          const matched=options.find(v=>v===text)??options.find(v=>same(v,text));
+          const matched=options.find(v=>v===text)??options.find(v=>same(v,text)||same(fieldValueLabel(field,v),text));
           if(custom || (matched && !contains(selected,matched) && (!multiple || selected.length<256))){
             choose(matched??text);
             search('');
           }
         }}/>
     </div>
-    {selected.length>0 && <div className="picked-values" aria-label="Chosen values">{selected.map(v=><button type="button" key={v} aria-label={'Remove value '+v}
-      onClick={()=>change(selected.filter(x=>x!==v))}>{v}<Icon name="close" size={11}/></button>)}</div>}
+    {selected.length>0 && <div className="picked-values" aria-label="Chosen values">{selected.map(v=><button type="button" key={v}
+      aria-label={'Remove value '+fieldValueLabel(field,v)} title={fieldValueSource(field,v)}
+      onClick={()=>change(selected.filter(x=>x!==v))}>{fieldValueLabel(field,v)}<Icon name="close" size={11}/></button>)}</div>}
     {custom && <button className="text-action custom-value" type="button" onClick={()=>{choose(text);search('');}}>Use “{text}”</button>}
     {lookup && <div className="value-options" role="group" aria-label="Available values">{options.map(v=><label key={v}>
-      <input type={multiple?'checkbox':'radio'} name={multiple?undefined:'filter-value-choice'}
+      <input type={multiple?'checkbox':'radio'} name={multiple?undefined:'filter-value-choice'} title={fieldValueSource(field,v)}
         checked={multiple?contains(selected,v):selected[0]===v}
-        disabled={multiple && !contains(selected,v) && selected.length>=256} onChange={()=>choose(v)}/>{v}</label>)}
+        disabled={multiple && !contains(selected,v) && selected.length>=256} onChange={()=>choose(v)}/>{fieldValueLabel(field,v)}</label>)}
       {progress && <span role="status">{progress}</span>}
       {progress==='Could not load values.' && <button type="button" className="text-action" onClick={()=>setRetry(retry+1)}>Retry</button>}
-      {!progress && !options.length && <span>No matching values in this snapshot.</span>}
+      {!progress && !options.length && <span>No matching values.</span>}
       {!progress && options.length<total && <button type="button" className="text-action" onClick={()=>setOffset(options.length)}>Show more values</button>}
     </div>}
   </>;

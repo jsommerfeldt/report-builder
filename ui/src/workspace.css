@@ -159,3 +159,5 @@
 @media (max-width: 460px) {
   .reports-location, .reports-search { width: 100%; }
 }
+.model-options { display: grid; gap: 8px; padding: 16px 20px 20px; }
+.model-options button { justify-content: flex-start; min-height: 42px; }

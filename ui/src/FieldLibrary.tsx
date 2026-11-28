@@ -1,9 +1,7 @@
 import React, {useState} from 'react';
 import {Catalog, Entity} from './client';
 import {DropField, useFieldDrag} from './useFieldDrag';
-import {Icon} from './Icon';
-
-const entityOrder: readonly Entity[] = ['sales','customer','product','trip','warehouse','measure'];
+import {entityIcon,Icon} from './Icon';
 
 export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPreviewHover}: {
   catalog:Catalog; fields:string[]; selectField(id:string):void; drop:DropField; onInteraction(field:string|null):void;
@@ -15,7 +13,8 @@ export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPr
   const [collapsedMatches,setCollapsedMatches]=useState<Entity[]>([]);
   const query = search.trim().toLowerCase();
   const found = catalog.fields.filter(f => (catalog.entities[f.entity] + ' ' + f.label).toLowerCase().includes(query));
-  const groups=entityOrder.map(entity=>({entity,items:found.filter(field=>field.entity===entity)})).filter(group=>group.items.length);
+  const groups=[...new Set(catalog.fields.map(field=>field.entity))]
+    .map(entity=>({entity,items:found.filter(field=>field.entity===entity)})).filter(group=>group.items.length);
   const isExpanded=(entity:Entity)=>query?!collapsedMatches.includes(entity):open.includes(entity);
   const allExpanded=groups.length>0 && groups.every(group=>isExpanded(group.entity));
   function toggleAll() {
@@ -39,7 +38,7 @@ export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPr
         const expanded = isExpanded(entity);
         return <section className={'field-group ' + entity} key={entity}>
           <button type="button" className="group-title" aria-expanded={expanded} onClick={()=>toggleGroup(entity)}>
-            <span className="entity-icon"><Icon name={entity} size={16}/></span>
+            <span className="entity-icon"><Icon name={entityIcon(entity)} size={16}/></span>
             <strong>{catalog.entities[entity]}</strong><span className="group-count">{items.length}</span>
             <span className={expanded ? 'twist' : 'twist closed'}><Icon name="chevron" size={15}/></span>
           </button>

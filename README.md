@@ -1,6 +1,6 @@
 # Dataset Builder
 
-A single-user CSV pilot for building sales datasets. A fresh profile starts with an empty dataset library and the [bundled sales snapshot](bundled-snapshot/manifest.json).
+A single-user workspace for building datasets. A fresh profile starts with an empty dataset library and the [bundled sales snapshot](bundled-snapshot/manifest.json). A profile with a PostgreSQL reporting connection can publish models such as Sales and Purchasing. [PostgreSQL setup and model reference](docs/postgres-model-catalog.md)
 
 ## Quick start on Windows
 

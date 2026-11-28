@@ -18,6 +18,10 @@
 .bar-title, .editor-actions, .rename-title, .title-edit-actions { display: flex; align-items: center; gap: 8px; }
 .bar-title { min-width: 0; gap: 12px; }
 .bar-title h1 { min-width: 0; font-size: 21px; }
+.dataset-model-label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.dataset-model-label svg { color: var(--accent); flex: none; }
+.membership-note { margin: 0 0 10px; padding: 7px 10px; border-inline-start: 2px solid var(--accent); color: var(--muted); font-size: 12px; }
+.membership-total :is(th,td) { position: static; border-top: 1px solid var(--line-control); background: var(--raised); font-weight: 600; }
 .editor-actions { flex-wrap: wrap; justify-content: flex-end; }
 .editor-history { display: flex; gap: 4px; }
 .editor-history .secondary-btn { width: 32px; min-height: 30px; padding: 0; }
@@ -270,6 +274,7 @@ button.field-row { width: 100%; text-align: left; }
 }
 .field-line.measure { --field-ink: var(--accent-hover); --field-fill: #dcf0ed; --field-border: #b3d6d1; }
 .field-line:has(.field-open:hover) { border-color: var(--field-ink); }
+.field-open[data-calculable=false] { cursor: grab; }
 .field-line .column-ordinal { background: var(--surface); color: var(--field-ink); }
 .field-setting { display: contents; }
 .query-controls[data-simple=true] .field-control-grid { grid-template-columns: minmax(0, 1fr) 20px; min-width: 0; }

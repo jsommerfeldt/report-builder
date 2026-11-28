@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Start', 'Open', 'Stop', 'Build', 'Export', 'Activate', 'Rollback', 'Status')]
+    [ValidateSet('Start', 'Open', 'Stop', 'Build', 'Export', 'Activate', 'Rollback', 'Status', 'SyncModels')]
     [string] $Action = 'Start',
     [switch] $NoBrowser
 )
@@ -45,7 +45,11 @@ if ($Action -eq 'Build') {
         py -3.13 -m venv (Join-Path $pilotHome 'venv')
         if ($LASTEXITCODE) { throw 'Could not create the pilot Python environment.' }
     }
-    & $python -m pip --isolated --disable-pip-version-check --no-input install --only-binary=:all: --index-url https://pypi.org/simple -r (Join-Path $PSScriptRoot 'requirements.txt')
+    $requirements = @('-r', (Join-Path $PSScriptRoot 'requirements.txt'))
+    if ($env:REPORT_BUILDER_POSTGRES_DSN) {
+        $requirements += @('-r', (Join-Path $PSScriptRoot 'requirements-postgres.txt'))
+    }
+    & $python -m pip --isolated --disable-pip-version-check --no-input install --only-binary=:all: --index-url https://pypi.org/simple @requirements
     if ($LASTEXITCODE) { throw 'Python dependency installation failed.' }
     foreach ($name in 'package.json','pnpm-lock.yaml','tsconfig.json') {
         Copy-Item -LiteralPath (Join-Path $source $name) -Destination $buildDir -Force
@@ -66,6 +70,11 @@ if ($Action -eq 'Status') {
     return
 }
 if (-not (Test-Path -LiteralPath $python)) { throw 'Run pilot.ps1 -Action Build first.' }
+if ($Action -eq 'SyncModels') {
+    & $python -B $server sync-models
+    if ($LASTEXITCODE) { throw 'PostgreSQL model synchronization failed.' }
+    return
+}
 if ($Action -in 'Export','Activate','Rollback') {
     $snapshotAction = @{ Export='stage'; Activate='activate'; Rollback='rollback' }[$Action]
     & $python -B (Join-Path $PSScriptRoot 'export_csv.py') $snapshotAction

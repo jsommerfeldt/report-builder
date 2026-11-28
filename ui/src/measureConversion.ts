@@ -1,7 +1,7 @@
 import {Definition,Field,Measure,MeasureFormat,numericAggregations,NumericAggregation,resultLabel} from './client';
 
 export function measureAggregations(field:Field):readonly NumericAggregation[] {
-  return field.measure?numericAggregations:['unique'];
+  return field.aggregations??(field.measure?numericAggregations:['unique']);
 }
 
 export function defaultAggregation(field:Field):NumericAggregation {
@@ -41,7 +41,7 @@ export function editorDefinition(saved:Definition,sources:Field[]):Definition {
     if(method==='none' || method==='first' || method==='last' || (field.measure && saved.groupBy?.includes(key)))continue;
     if(!field.measure && method!=='unique')continue;
     const aggregation=method??'sum';
-    const stem='measure.legacy_'+key.replace('.','_');
+    const stem='measure.legacy_'+key.replace('.','_').slice(0,62);
     let id=stem;
     for(let suffix=2;d.measures?.[id];suffix++)id=stem+'_'+suffix;
     const measure:Measure={name:resultLabel(field,aggregation,saved.columnNames?.[key]),

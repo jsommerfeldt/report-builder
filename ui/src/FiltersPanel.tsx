@@ -1,5 +1,5 @@
 import React, {useLayoutEffect,useRef} from 'react';
-import {Catalog,ColumnNames,Definition,Field,FilterOp,Mode,RelativePeriod,ReportClient,ReportFilter,sourceColumn} from './client';
+import {Catalog,ColumnNames,Definition,Field,fieldValueLabel,FilterOp,Mode,RelativePeriod,ReportClient,ReportFilter,resultLabel,sourceColumn} from './client';
 import {Icon} from './Icon';
 import {EditableColumnName} from './EditableColumnName';
 import {isNumericFilterValue,MatchCaseButton,ValuePicker} from './ValuePicker';
@@ -46,7 +46,7 @@ function summarize(rule:ReportFilter,field:Field) {
   const value=rule.value;
   if(isPeriod(value))return (value.direction==='last'?'Last':'Next')+' '+value.amount+' '+(value.amount===1?value.unit.slice(0,-1):value.unit);
   const values=selectedValues(value);
-  const selection=values.length===1?values[0]:values.length>1?values.length+' selected':'';
+  const selection=values.length===1?fieldValueLabel(field,values[0]):values.length>1?values.length+' selected':'';
   return [label(rule.op,field),selection,field.measure?scopeLabels[rule.scope??'input']:'',
     rule.caseSensitive?'Match case':''].filter(Boolean).join(' · ');
 }
@@ -95,7 +95,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
     if(index<rules.length)onChange(rules.map((rule,i)=>i===index?{...rule,enabled}:rule));
   }
   function outputHint(field:Field) {
-    const name=columnNames?.[field.id]??field.label;
+    const name=resultLabel(field,undefined,columnNames?.[field.id]);
     const changes=!selectedFields.includes(field.id)?' Shows '+name+' in Preview Dataset.'
       :mode==='summary' && aggregations?.[field.id]==='none'?' Groups by '+name+'.'
       :editor?.moveField?' Keeps it in Fields.':'';
@@ -123,6 +123,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
     <form id="filter-editor" aria-label="Filter details" aria-describedby={'filter-name-'+editor.index}
       className="filter-editor" onSubmit={commit}>
       {editor.moveField && !outputScope && <p className="hint">Apply the filter to finish the move. Cancel to restore the column.</p>}
+      {editing.membership && <p className="hint">Matches source rows by customer category membership.</p>}
       <div className="filter-value-control" data-has-values={showValues}>
         {(showValues || editing.measure) && <div className="filter-value-heading">
           {showValues && <label className="filter-value-label filter-condition-label" htmlFor="filter-condition">Condition</label>}
@@ -189,7 +190,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   return <div ref={overview} tabIndex={-1}>
       {rows.length ? <ul className="filter-list" aria-label="Filter rules">{rows.map((r,i)=>{
         const f=fields.find(field=>field.id===r.field)!;
-        const name=columnNames?.[f.id]??f.label;
+        const name=resultLabel(f,undefined,columnNames?.[f.id]);
         const draft=i===rules.length;
         const expanded=editorIndex===i;
         const summary=draft?'New filter':summarize(r,f);

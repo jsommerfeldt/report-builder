@@ -1,12 +1,17 @@
-export type Entity = 'sales' | 'customer' | 'product' | 'trip' | 'warehouse' | 'measure';
-export type TableId = Exclude<Entity,'measure'>;
+export type Entity = string;
+export type TableId = string;
 export interface SchemaTable {
-  id:TableId; label:string; relation:string;
-  columns:{name:string;label:string;type:string;primaryKey?:boolean;references?:TableId}[];
+  id:TableId; label:string; relation:string; schema?:string;
+  columns:{name:string;label:string;type:string;primaryKey?:boolean;reportingKey?:boolean;references?:TableId}[];
 }
 export function schemaTableName(table:SchemaTable,technicalNames:boolean) {
-  return technicalNames?table.relation:table.label;
+  return technicalNames?[table.schema,table.relation].filter(Boolean).join('.'):table.label;
 }
+export interface Relationship {
+  id:string; from:TableId; to:TableId; label:string; pairs:[string,string][];
+  kind:'one'|'membership'; optional:boolean; evidence?:'constraint'|'declared'|'snapshot';
+}
+export interface ModelChoice {id:string;label:string}
 export type Mode = 'summary' | 'detail';
 export const numericAggregations = ['sum','avg','median','min','max','count','unique'] as const;
 export type NumericAggregation = typeof numericAggregations[number];
@@ -32,37 +37,62 @@ export interface ReportFilter {
 }
 export interface Order {field:string; direction:'asc'|'desc'; enabled?:boolean; priority?:number}
 export interface Definition {
-  version:1|2; source:'sales'; mode:Mode; fields:string[]; filters?:ReportFilter[]; order?:Order[];
+  version:1|2|3; source:string; mode:Mode; fields:string[]; filters?:ReportFilter[]; order?:Order[];
   groupBy?:string[];
   aggregations?:Partial<Record<string,Aggregation|'none'>>;
   columnNames?:ColumnNames;
   measures?:Measures;
+  catalogRevision?:string;
+  fieldBindings?:Record<string,string>;
 }
-export interface Field { id: string; entity: Entity; label: string; kind: MeasureFormat | 'date' | 'datetime' | 'text'; measure: boolean }
+export interface Field {
+  id:string; entity:Entity; label:string; outputLabel?:string; kind:MeasureFormat | 'date' | 'datetime' | 'text'; measure:boolean;
+  aggregations?:NumericAggregation[]|null; membership?:boolean;
+  valueLabels?:Record<string,string>; valueSources?:Record<string,string>;
+  technical?:{schema:string;table:string;column:string};
+}
 export function datasetFields(fields:Field[],measures?:Measures):Field[] {
   if(!measures)return fields;
   return fields.concat(Object.entries(measures).map(([id,m])=>({id,entity:'measure',label:m.name,kind:m.format,measure:true})));
 }
 export interface Catalog {
-  entities: Record<Entity, string>; tables: SchemaTable[]; fields: Field[]; counts: Partial<Record<Entity, number>>;
-  scope: {company?: string; companies?: string[]; from: string; through: string}; starter: Definition;
+  id?:string; label?:string; root?:TableId; revision?:string;
+  models?:ModelChoice[]; relationships?:Relationship[];
+  entities: Record<Entity, string>; tables: SchemaTable[]; fields: Field[]; counts?: Partial<Record<Entity, number>>;
+  scope?: {company?: string; companies?: string[]; from: string; through: string}; starter: Definition;
+}
+export type CatalogLoader=(modelId?:string)=>Promise<Catalog>;
+export function fieldValueLabel(field:Field,value:string) {
+  const labels=field.valueLabels;
+  return labels && Object.prototype.hasOwnProperty.call(labels,value)?labels[value]:value;
+}
+export function fieldValueSource(field:Field,value:string|null) {
+  if(value===null)return undefined;
+  const sources=field.valueSources;
+  return sources && Object.prototype.hasOwnProperty.call(sources,value)?sources[value]:value;
 }
 export function sourceColumn(field:Field,entities:Catalog['entities']) {
   return `[${entities[field.entity]}].[${field.label}]`;
 }
 export function resultLabel(field:Field, aggregation?:Aggregation, name?:string) {
   if(name)return name;
-  if(aggregation==='unique')return 'Unique count of '+field.label;
-  return aggregation && aggregation!=='sum'?aggregationLabels[aggregation]+' of '+field.label:field.label;
+  const label=field.outputLabel??field.label;
+  if(aggregation==='unique')return 'Unique count of '+label;
+  return aggregation && aggregation!=='sum'?aggregationLabels[aggregation]+' of '+label:label;
 }
-export interface Preview { fields: string[]; rows: (string | null)[][]; total: number; limit: number; sourceRows: number; aggregations?:Aggregations; columnNames?:ColumnNames; measures?:Measures }
+export interface Preview {
+  fields:string[]; rows:(string|null)[][]; total:number; limit:number; sourceRows?:number;
+  aggregations?:Aggregations; columnNames?:ColumnNames; measures?:Measures; modelId?:string; catalogRevision?:string;
+  grandTotal?:Record<string,string|null>;
+}
 export interface SavedInfo { id: string; name: string; updated: string; revision: number; folderId?:string|null; deletedAt?:string }
 export interface SavedReport extends SavedInfo { definition: Definition }
 export type Overwrite = Pick<SavedInfo,'id'|'revision'>;
 export type Collision = Overwrite & {name:string};
 export interface Choices {values:string[]; total:number}
 export interface ReportClient {
-  values(field:string, query:string, offset:number, version?:Definition['version']):Promise<Choices>;
+  values(field:string, query:string, offset:number, version?:Definition['version'],
+    model?:Pick<Definition,'source'|'catalogRevision'>):Promise<Choices>;
   preview(d: Definition): Promise<Preview>;
   list(): Promise<SavedInfo[]>;
   open(id: string): Promise<SavedReport>;
@@ -84,7 +114,7 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
   return res.json();
 }
 export const pilotClient: ReportClient = {
-  values: (field,query,offset,version) => request('values','POST',{field,query,offset,version}),
+  values: (field,query,offset,version,model) => request('values','POST',{field,query,offset,version,...model}),
   preview: d => request('preview', 'POST', d),
   list: async () => (await request<{reports: SavedInfo[]}>('reports')).reports,
   open: id => request('reports/' + id),
@@ -92,6 +122,8 @@ export const pilotClient: ReportClient = {
     ? request('reports/' + existing.id, 'PUT', {name, definition, revision: existing.revision,overwrite})
     : request('reports', 'POST', {name, definition,overwrite,folderId}),
 };
+
+export const loadCatalog:CatalogLoader=modelId=>request(modelId?'catalog?model='+encodeURIComponent(modelId):'catalog');
 
 export interface Folder {id:string; name:string; parentId:string|null; revision:number}
 export interface Library {reports:SavedInfo[]; folders:Folder[]}

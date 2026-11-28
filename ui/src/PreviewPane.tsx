@@ -1,5 +1,5 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {Aggregation, Catalog, ColumnNames, Field, Preview, resultLabel, sourceColumn} from './client';
+import {Aggregation,Aggregations,Catalog,ColumnNames,Field,fieldValueLabel,fieldValueSource,Preview,resultLabel,sourceColumn} from './client';
 import {Icon} from './Icon';
 import {ReorderMotion} from './ReorderMotion';
 import {showPreviewInsertionLine} from './previewInsertionLine';
@@ -24,7 +24,15 @@ export function resultCell(value: string | null, field: Field, aggregation?:Aggr
   if (field.kind === 'currency') return dollars.format(Number(value));
   if (field.kind === 'percent') return percent.format(Number(value));
   if (field.kind === 'quantity') return quantity.format(Number(value));
-  return value;
+  return fieldValueLabel(field,value);
+}
+export function MembershipTotal({values,fields,aggregations}:{values:Record<string,string|null>;fields:Field[];aggregations?:Aggregations}) {
+  const label=fields.find(f=>f.membership)?.id;
+  return <tfoot className="membership-total"><tr>{fields.map(f=>f.id===label?
+    <th key={f.id} scope="row">Total across matching source rows</th>:
+    <td key={f.id} className={numericResult(f,aggregations?.[f.id])?'numeric':''}>
+      {Object.prototype.hasOwnProperty.call(values,f.id)?resultCell(values[f.id],f,aggregations?.[f.id]):null}
+    </td>)}</tr></tfoot>;
 }
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:string;
   catalog:Catalog; columnNames?:ColumnNames; paneRef:React.Ref<HTMLElement>;
@@ -40,6 +48,7 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
   const dragged=useRef(false);
   const insertion=useRef<HTMLDivElement|null>(null);
   const previewActive=view==='preview';
+  const membership=ids.some(id=>byId[id].membership);
   function clearInsertion(){
     insertion.current?.remove();
     insertion.current=null;
@@ -108,6 +117,7 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
   }
   const preview=<>
     {error && <div className="alert preview-alert" role="alert">{error}{data && ' The table shows the previous preview.'}</div>}
+    {membership && <p className="membership-note">A source row can appear in multiple categories. Totals use all input filters and count each matching source row once.</p>}
     {ids.length>0 ? <div className="table-scroll" tabIndex={0} aria-label="Preview table"><table ref={table}
       className={manual?'manual-widths':undefined} style={manual?{width:ids.reduce((sum,id)=>sum+widths[id],0)}:undefined}>
       {manual && <colgroup>{ids.map(id=><col key={id} style={{width:widths[id]}}/>)}</colgroup>}<thead><tr>{ids.map(id => {
@@ -153,9 +163,10 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
           }}
           onLostPointerCapture={()=>{drag.current=null;}}/></th>;
     })}</tr></thead><tbody>{data?.total===0 && <tr><td colSpan={ids.length}>No rows match the current filters.</td></tr>}{data?.rows.map((row,i) => <tr key={i}>{row.map((value,j) => {
-      const f=byId[ids[j]]; return <td key={f.id} title={value??undefined} className={numericResult(f,data.aggregations?.[f.id])?'numeric':''}>
+      const f=byId[ids[j]]; return <td key={f.id} title={fieldValueSource(f,value)} className={numericResult(f,data.aggregations?.[f.id])?'numeric':''}>
         {resultCell(value,f,data.aggregations?.[f.id])}</td>;
-    })}</tr>)}</tbody></table></div> :
+    })}</tr>)}</tbody>{data?.grandTotal && <MembershipTotal values={data.grandTotal} fields={ids.map(id=>byId[id])}
+      aggregations={data.aggregations}/>}</table></div> :
       <div className="empty-preview"><span className="empty-icon"><Icon name="grid" size={26}/></span><strong>{busy?'Running preview':hasFields?'No results to display':'Choose your first field'}</strong>
         {!busy && <span>{hasFields?'Choose a column to group by or add a measure.':
           'Select a field in Objects or drag it here.'}</span>}</div>}
@@ -178,7 +189,7 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
     </div>
     <div id="report-data-model" className="builder-model" role="tabpanel" aria-labelledby="view-tab-data-model"
       hidden={previewActive} tabIndex={0}>
-      <SchemaViewer tables={catalog.tables}/>
+      <SchemaViewer catalog={catalog}/>
     </div>
   </section>;
 }

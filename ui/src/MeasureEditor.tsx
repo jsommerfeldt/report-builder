@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {AggregateTerm, aggregationLabels, Catalog, Field, Measure, MeasureFormat, MeasureOperator, numericAggregations, NumericAggregation} from './client';
+import {AggregateTerm, aggregationLabels, Catalog, Field, Measure, MeasureFormat, MeasureOperator, numericAggregations, NumericAggregation,resultLabel} from './client';
 import {Icon} from './Icon';
 import {defaultAggregation, defaultMeasureFormat, measureAggregations} from './measureConversion';
 import {isNumericFilterValue} from './ValuePicker';
@@ -22,13 +22,14 @@ const operations:Record<MeasureOperator, {label:string; symbol:string; spoken:st
 };
 
 function termLabel(field:Field, method:NumericAggregation) {
-  if(method==='unique')return 'Count of different '+field.label+' values';
-  if(method==='count')return 'Count of nonblank '+field.label+' values';
-  return aggregationLabels[method]+' of '+field.label;
+  const label=resultLabel(field);
+  if(method==='unique')return 'Count of different '+label+' values';
+  if(method==='count')return 'Count of nonblank '+label+' values';
+  return aggregationLabels[method]+' of '+label;
 }
 
 export function MeasureEditor({catalog,source,initial,replaceLabel,groupingFields,onApply,onCancel}:Props) {
-  const fields=catalog.fields;
+  const fields=catalog.fields.filter(field=>measureAggregations(field).length);
   const numericFields=fields.filter(field=>field.measure);
   const startingField=source??numericFields[0]??fields[0];
   const [name,setName]=useState(initial?.name??source?.label??'New measure');
@@ -52,7 +53,7 @@ export function MeasureEditor({catalog,source,initial,replaceLabel,groupingField
 
   function chooseField(id:string) {
     const field=fields.find(item=>item.id===id)!;
-    setLeft({field:id,aggregation:field.measure===firstField.measure?left.aggregation:defaultAggregation(field)});
+    setLeft({field:id,aggregation:measureAggregations(field).includes(left.aggregation)?left.aggregation:defaultAggregation(field)});
   }
 
   function apply(event:React.FormEvent) {
@@ -75,7 +76,7 @@ export function MeasureEditor({catalog,source,initial,replaceLabel,groupingField
           </label>
         </h4>
         <div className="measure-input-pair">
-          <label>Field<select value={left.field} title={firstField.label} onChange={event=>chooseField(event.target.value)}>
+          <label>Field<select value={left.field} title={resultLabel(firstField)} onChange={event=>chooseField(event.target.value)}>
             {tables.map(table=><optgroup key={table} label={catalog.entities[table]}>
               {selectableFields.filter(field=>field.entity===table).map(field=><option key={field.id} value={field.id}>{field.label}</option>)}
             </optgroup>)}
@@ -116,12 +117,16 @@ export function MeasureEditor({catalog,source,initial,replaceLabel,groupingField
               onChange={event=>setNumber(event.target.value)}/>
               {number && !validNumber && <small id="measure-number-hint">Enter a number such as 2.5.</small>}
             </label>:<div className="measure-input-pair">
-              <label>Second field<select value={right.field} title={rightField?.label} onChange={event=>setRight({...right,field:event.target.value})}>
+              <label>Second field<select value={right.field} title={rightField && resultLabel(rightField)} onChange={event=>{
+                const field=numericFields.find(f=>f.id===event.target.value)!;
+                const aggregation=measureAggregations(field).includes(right.aggregation)?right.aggregation:defaultAggregation(field);
+                setRight({field:field.id,aggregation});
+              }}>
                 <option value="" disabled>Choose a field</option>
-                {numericFields.map(field=><option key={field.id} value={field.id}>{field.label}</option>)}
+                {numericFields.map(field=><option key={field.id} value={field.id}>{resultLabel(field)}</option>)}
               </select></label>
               <label>Summarize by<select value={right.aggregation} onChange={event=>setRight({...right,aggregation:event.target.value as NumericAggregation})}>
-                {numericAggregations.map(method=><option key={method} value={method}>{aggregationLabels[method]}</option>)}
+                {(rightField?measureAggregations(rightField):numericAggregations).map(method=><option key={method} value={method}>{aggregationLabels[method]}</option>)}
               </select></label>
             </div>}
           </>}
@@ -137,7 +142,7 @@ export function MeasureEditor({catalog,source,initial,replaceLabel,groupingField
               <em>{useNumber?'Enter a number':'Choose a field'}</em>}
           </>}
         </output>
-        <p title={groupingFields.join(', ')}>{!groupingFields.length?'Across all matching sales':
+        <p title={groupingFields.join(', ')}>{!groupingFields.length?'Across all matching rows':
           'Grouped by '+(groupingFields.length>2?groupingFields.length+' fields':groupingFields.join(', '))}</p>
       </div>
     </div>

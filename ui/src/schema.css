@@ -11,11 +11,17 @@
 .schema-picker, .schema-name-toggle { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
 .schema-name-toggle { min-height: 32px; cursor: pointer; white-space: nowrap; }
 .schema-picker select { width: 10.5em; max-width: 100%; min-height: 32px; padding: 4px 8px; border: 1px solid var(--line-control); border-radius: var(--radius); color: var(--text); background: var(--surface); }
-.schema-details { min-width: 0; padding: 16px; border-inline-start: 1px solid var(--line); }
+.schema-details { min-width: 0; max-height: min(720px, 78dvh); overflow-y: auto; padding: 16px; border-inline-start: 1px solid var(--line); }
 .schema-detail-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
 .schema-detail-header > svg { flex: none; color: var(--accent-hover); }
 .schema-detail-header h2 { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
 .schema-column-count { margin-inline-start: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.schema-roles { margin-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.schema-roles summary { cursor: pointer; padding: 4px 0 9px; color: var(--accent-hover); font-weight: 600; }
+.schema-roles summary span { margin-inline-start: 4px; color: var(--muted); font-weight: 400; }
+.schema-roles ul { display: grid; gap: 3px; margin: 0 0 8px; padding: 0; list-style: none; }
+.schema-roles li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 6px; color: var(--muted); }
+.schema-roles button { display: inline-flex; align-items: center; gap: 4px; text-align: start; }
 .schema-columns { table-layout: fixed; font-size: 12px; }
 .schema-columns :is(th, td) { padding: 6px 7px; white-space: normal; overflow-wrap: anywhere; }
 .schema-columns th { position: static; font-weight: 600; }
@@ -38,7 +44,7 @@ button.schema-key:hover { color: var(--surface); background: var(--accent-hover)
 .spatial-join text, [data-technical-names=true] :is(.block-label, .schema-column-label) { font-family: Consolas, ui-monospace, monospace; }
 .spatial-join text { fill: #c1f2ed; font-size: 10px; }
 .schema-block { --top: #799bad; --face: #456d83; --side: #315365; --edge: #9bbbc6; cursor: pointer; }
-.schema-block[data-table=sales] { --top: #5bbab8; --face: #2e848a; --side: #21666e; --edge: #93d5d0; }
+.schema-block[data-root=true] { --top: #5bbab8; --face: #2e848a; --side: #21666e; --edge: #93d5d0; }
 .schema-block[data-selected=true] { --top: #81d6cf; --face: #3b969a; --side: #297b83; --edge: #caefeb; }
 .schema-block polygon { stroke: var(--edge); stroke-width: 1; stroke-linejoin: round; }
 .block-top { fill: var(--top); }
@@ -61,7 +67,7 @@ button.schema-key:hover { color: var(--surface); background: var(--accent-hover)
 }
 @container sales-model (max-width: 830px) {
   .schema-workbench { grid-template-columns: minmax(0, 1fr); }
-  .schema-details { border-inline-start: 0; border-top: 1px solid var(--line); }
+  .schema-details { max-height: none; overflow: visible; border-inline-start: 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 580px) {
   .schema-main { padding: 18px 10px; }

@@ -1,16 +1,24 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Icon} from './Icon';
-import {SchemaTable,schemaTableName,TableId} from './client';
+import {Relationship,SchemaTable,schemaTableName,TableId} from './client';
 
 type Point=readonly [x:number,y:number,z:number];
 interface Camera {yaw:number; pitch:number; zoom:number}
 const home:Camera={yaw:-0.25,pitch:0.61,zoom:1};
 const minZoom=0.65,maxZoom=1.7;
-const locations:Record<TableId,Point>={
-  sales:[0,45,0],customer:[-155,0,-108],product:[155,0,-108],trip:[155,0,108],warehouse:[-155,0,108],
-};
 const gridTicks=[-240,-200,-160,-120,-80,-40,0,40,80,120,160,200,240];
 const clamp=(n:number,low:number,high:number)=>Math.min(high,Math.max(low,n));
+
+function tablePositions(tables:SchemaTable[],root:TableId) {
+  const positions=new Map<TableId,Point>([[root,[0,45,0]]]);
+  const related=tables.filter(table=>table.id!==root);
+  const radius=Math.min(192,Math.max(151,related.length*25));
+  related.forEach((table,index)=>{
+    const angle=-Math.PI*.76+(2*Math.PI*index)/related.length;
+    positions.set(table.id,[Math.cos(angle)*radius*1.18,0,Math.sin(angle)*radius*.86]);
+  });
+  return positions;
+}
 
 function perspective({yaw,pitch,zoom}:Camera,width:number,height:number) {
   const cosYaw=Math.cos(yaw), sinYaw=Math.sin(yaw), cosPitch=Math.cos(pitch), sinPitch=Math.sin(pitch);
@@ -30,12 +38,12 @@ function segment(project:Project,start:Point,end:Point) {
   return 'M'+a.x+' '+a.y+' L'+b.x+' '+b.y;
 }
 
-function TableBlock({table,label,selected,project,width,select}:{
-  table:SchemaTable;label:string;selected:boolean;project:Project;width:number;select(id:TableId):void;
+function TableBlock({table,label,root,position,selected,project,width,select}:{
+  table:SchemaTable;label:string;root:boolean;position:Point;selected:boolean;project:Project;width:number;select(id:TableId):void;
 }) {
   const id=table.id;
-  const [x,y,z]=locations[id];
-  const w=id==='sales'?43:36,d=id==='sales'?33:27,top=y+14,bottom=y-10;
+  const [x,y,z]=position;
+  const w=root?43:36,d=root?33:27,top=y+14,bottom=y-10;
   const floor:Point[]=[[x-w,bottom,z-d],[x+w,bottom,z-d],[x+w,bottom,z+d],[x-w,bottom,z+d]];
   const low=floor.map(project),high=floor.map(([px,,pz])=>project([px,top,pz]));
   const sides=low.map((p,i)=>{
@@ -45,16 +53,19 @@ function TableBlock({table,label,selected,project,width,select}:{
   const points=(vertices:typeof low)=>vertices.map(p=>p.x+','+p.y).join(' ');
   const labelPoint=project([x,top,z]), labelY=Math.min(...high.map(p=>p.y))-8;
   const compact=width<550;
-  const labelWidth=label.length*(compact?6.3:7.2)+16;
+  const characterWidth=compact?6.3:7.2;
+  const maxCharacters=Math.max(8,Math.floor((Math.min(width*.75,260)-16)/characterWidth));
+  const visibleLabel=label.length>maxCharacters?label.slice(0,maxCharacters-1)+'…':label;
+  const labelWidth=visibleLabel.length*characterWidth+16;
   const inset=labelWidth/2+4;
   const labelX=labelPoint.x>=0 && labelPoint.x<=width?clamp(labelPoint.x,inset,width-inset):labelPoint.x;
-  return <g className="schema-block" data-table={id} data-selected={selected} tabIndex={0} role="button"
+  return <g className="schema-block" data-table={id} data-root={root} data-selected={selected} tabIndex={0} role="button"
     aria-label={'Inspect '+label} aria-pressed={selected}
     onClick={e=>{if(e.detail===0)select(id);}}
     onKeyDown={e=>{
       if(e.key==='Enter' || e.key===' '){e.preventDefault();select(id);}
     }}>
-    <title>{table.relation}</title>
+    <title>{schemaTableName(table,true)}</title>
     {sides.map(face=><polygon key={face.index} className={'block-side side-'+face.index} points={points(face.corners)}/>)}
     <polygon className="block-top" points={points(high)}/>
     <g className="block-table-lines" aria-hidden="true">
@@ -63,13 +74,14 @@ function TableBlock({table,label,selected,project,width,select}:{
     </g>
     <g transform={'translate('+labelX+' '+labelY+')'}>
       <rect className="block-label-bg" x={-labelWidth/2} y={-17} width={labelWidth} height={22} rx={4}/>
-      <text className="block-label" textAnchor="middle" fontSize={compact?10.5:12} y={-2}>{label}</text>
+      <text className="block-label" textAnchor="middle" fontSize={compact?10.5:12} y={-2}>{visibleLabel}</text>
     </g>
   </g>;
 }
 
-export function SalesModel3D({tables,selected,select,technicalNames}:{
-  tables:SchemaTable[];selected:TableId;select(id:TableId):void;technicalNames:boolean;
+export function ModelGraph({tables,root,relationships,label,selected,select,technicalNames}:{
+  tables:SchemaTable[];root:TableId;relationships:Relationship[];label:string;
+  selected:TableId;select(id:TableId):void;technicalNames:boolean;
 }) {
   const svg=useRef<SVGSVGElement>(null);
   const [size,setSize]=useState({width:800,height:420});
@@ -106,12 +118,20 @@ export function SalesModel3D({tables,selected,select,technicalNames}:{
     };
   },[zoomBy]);
   const project=perspective(camera,size.width,size.height);
-  const ordered=[...tables].sort((a,b)=>project(locations[a.id]).depth-project(locations[b.id]).depth);
+  const locations=tablePositions(tables,root);
+  const ordered=[...tables].sort((a,b)=>project(locations.get(a.id)!).depth-project(locations.get(b.id)!).depth);
+  const beams=new Map<string,Relationship[]>();
+  for(const role of relationships){
+    if(!locations.has(role.from) || !locations.has(role.to))continue;
+    const key=[role.from,role.to].sort().join('/');
+    const group=beams.get(key)??[];
+    group.push(role);beams.set(key,group);
+  }
 
   return <>
     <div className="schema-space">
       <svg ref={svg} viewBox={'0 0 '+size.width+' '+size.height} role="group" tabIndex={0}
-        aria-label="Interactive 3D sales model" aria-describedby="schema-orbit-help"
+        aria-label={'Interactive 3D '+label.toLowerCase()+' model'} aria-describedby="schema-orbit-help"
         onPointerDown={e=>{
           if(!e.isPrimary || e.button!==0)return;
           const hit=(e.target as Element).closest('[data-table]')?.getAttribute('data-table');
@@ -151,20 +171,26 @@ export function SalesModel3D({tables,selected,select,technicalNames}:{
         <g className="schema-floor" aria-hidden="true">
           {gridTicks.map(t=><path key={t} d={segment(project,[t,-24,-240],[t,-24,240])+' '+segment(project,[-240,-24,t],[240,-24,t])}/>)}
         </g>
-        {tables.filter(table=>table.id!=='sales').map(({id})=>{
-          const [x,y,z]=locations[id],active=selected==='sales' || selected===id;
-          const line=segment(project,locations.sales,locations[id]);
-          const mid=project([x*0.52,(45+y)/2,z*0.52]);
-          return <g key={id} data-table={id} className="spatial-join" data-active={active}>
+        {Array.from(beams,([key,roles])=>{
+          const {from,to,kind,optional}=roles[0];
+          const origin=locations.get(from)!,target=locations.get(to)!;
+          const line=segment(project,origin,target);
+          const mid=project([(origin[0]+target[0])/2,(origin[1]+target[1])/2,(origin[2]+target[2])/2]);
+          const active=selected===from || selected===to;
+          const badge=roles.length>1?roles.length+' roles':kind==='membership'?'1 : N':optional?'N : 0…1':'N : 1';
+          if(from===to)return null;
+          return <g key={key} data-table={selected===to?from:to} className="spatial-join" data-active={active}>
+            <title>{roles.map(role=>role.label).join(', ')}</title>
             <path className="join-beam" d={line}/><path className="schema-wire-hit" d={line}/>
-            {selected===id && <g transform={'translate('+mid.x+' '+mid.y+')'}>
-              <rect x={-23} y={-9} width={46} height={18} rx={4}/>
-              <text textAnchor="middle" y={3}>{id==='trip'?'N : 0…1':'N : 1'}</text>
+            {selected===to && <g transform={'translate('+mid.x+' '+mid.y+')'}>
+              <rect x={-26} y={-9} width={52} height={18} rx={4}/>
+              <text textAnchor="middle" y={3}>{badge}</text>
             </g>}
           </g>;
         })}
         {ordered.map(table=><TableBlock key={table.id} table={table} label={schemaTableName(table,technicalNames)}
-          selected={selected===table.id} project={project} width={size.width} select={select}/>)}
+          root={table.id===root} position={locations.get(table.id)!} selected={selected===table.id}
+          project={project} width={size.width} select={select}/>)}
       </svg>
     </div>
     <div className="schema-camera-bar" role="group" aria-label="3D view controls">
