@@ -6,7 +6,7 @@ import {Destination} from './useFieldDrag';
 export type PopupRect={x:number;y:number;width:number;height:number};
 export const popupGap=8;
 export const popupMinHeight=156;
-export const popupSimpleWidth=312;
+const popupSimpleWidth=312;
 export const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,Math.round(value)));
 const resizeEdges={
   'top-left':[-1,-1],top:[0,-1],'top-right':[1,-1],right:[1,0],

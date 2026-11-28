@@ -28,6 +28,7 @@ export function MeasureEditor({fields,source,initial,replaceLabel,groupingNotice
   const [useConstant,setUseConstant]=useState(!!second && 'constant' in second);
   const [constant,setConstant]=useState(second && 'constant' in second?second.constant:'');
   const valid=name.trim().length>0 && (!operator || !useConstant || isNumericFilterValue(constant));
+  const submitLabel=replaceLabel?'Replace '+replaceLabel:initial?'Apply changes':'Add measure';
   const option=(value:NumericAggregation)=><option key={value} value={value}>{aggregationLabels[value]}</option>;
   function chooseFirst(id:string) {
     const field=fields.find(f=>f.id===id)!;
@@ -43,44 +44,46 @@ export function MeasureEditor({fields,source,initial,replaceLabel,groupingNotice
   }
   return <form className="measure-editor" aria-label="Measure formula" onSubmit={apply}
     onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();onCancel();}}}>
-    <h4 className="measure-heading" aria-label={name.trim() || 'Measure name'}>
-      <input aria-label="Measure name" placeholder="Measure name" autoFocus required maxLength={80} value={name}
-        onFocus={e=>e.currentTarget.select()} onChange={e=>setName(e.target.value)}/>
-    </h4>
-    <fieldset><legend>Calculation</legend>
-      <div className="measure-term">
-        <select aria-label="First aggregation" value={left.aggregation}
-          onChange={e=>setLeft({...left,aggregation:e.target.value as NumericAggregation})}>
-          {measureAggregations(firstField).map(option)}
-        </select>
-        <select aria-label="First field" title={firstField.label} value={left.field} onChange={e=>chooseFirst(e.target.value)}>
-          {fields.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}
-        </select>
-      </div>
-      {firstField.measure && <select aria-label="Operation" value={operator} onChange={e=>setOperator(e.target.value as MeasureOperator|'')}>
-        <option value="">Single aggregate</option><option value="+">+ Add</option><option value="-">− Subtract</option>
-        <option value="*">× Multiply</option><option value="/">÷ Divide</option>
-      </select>}
-      {operator && <div className="measure-term">
-        <select aria-label="Second aggregation or constant" value={useConstant?'constant':right.aggregation} onChange={e=>{
-          setUseConstant(e.target.value==='constant');
-          if(e.target.value!=='constant')setRight({...right,aggregation:e.target.value as NumericAggregation});
-        }}>{numericAggregations.map(option)}<option value="constant">Constant</option></select>
-        {useConstant?<input aria-label="Constant value" placeholder="Enter a number" inputMode="decimal" maxLength={160}
-          value={constant} onChange={e=>setConstant(e.target.value)}/>:
-          <select aria-label="Second numeric field" title={numericFields.find(f=>f.id===right.field)?.label}
-            value={right.field} onChange={e=>setRight({...right,field:e.target.value})}>
-            {numericFields.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}
-          </select>}
-      </div>}
-    </fieldset>
-    <label>Display format<select value={format} onChange={e=>setFormat(e.target.value as MeasureFormat)}>
-      <option value="quantity">Number</option><option value="currency">Currency ($)</option><option value="percent">Percentage (%)</option>
-    </select></label>
-    {groupingNotice && <p className="hint">{groupingNotice}</p>}
-    <div className="filter-buttons">
+    <div className="measure-form-body">
+      <h4 className="measure-heading" aria-label={name.trim() || 'Measure name'}>
+        <input aria-label="Measure name" placeholder="Measure name" autoFocus required maxLength={80} value={name}
+          onFocus={e=>e.currentTarget.select()} onChange={e=>setName(e.target.value)}/>
+      </h4>
+      <fieldset><legend>Calculation</legend>
+        <div className="measure-term">
+          <select aria-label="First aggregation" value={left.aggregation}
+            onChange={e=>setLeft({...left,aggregation:e.target.value as NumericAggregation})}>
+            {measureAggregations(firstField).map(option)}
+          </select>
+          <select aria-label="First field" title={firstField.label} value={left.field} onChange={e=>chooseFirst(e.target.value)}>
+            {fields.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}
+          </select>
+        </div>
+        {firstField.measure && <select aria-label="Operation" value={operator} onChange={e=>setOperator(e.target.value as MeasureOperator|'')}>
+          <option value="">Single aggregate</option><option value="+">+ Add</option><option value="-">− Subtract</option>
+          <option value="*">× Multiply</option><option value="/">÷ Divide</option>
+        </select>}
+        {operator && <div className="measure-term">
+          <select aria-label="Second aggregation or constant" value={useConstant?'constant':right.aggregation} onChange={e=>{
+            setUseConstant(e.target.value==='constant');
+            if(e.target.value!=='constant')setRight({...right,aggregation:e.target.value as NumericAggregation});
+          }}>{numericAggregations.map(option)}<option value="constant">Constant</option></select>
+          {useConstant?<input aria-label="Constant value" placeholder="Enter a number" inputMode="decimal" maxLength={160}
+            value={constant} onChange={e=>setConstant(e.target.value)}/>:
+            <select aria-label="Second numeric field" title={numericFields.find(f=>f.id===right.field)?.label}
+              value={right.field} onChange={e=>setRight({...right,field:e.target.value})}>
+              {numericFields.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}
+            </select>}
+        </div>}
+      </fieldset>
+      <label>Display format<select value={format} onChange={e=>setFormat(e.target.value as MeasureFormat)}>
+        <option value="quantity">Number</option><option value="currency">Currency ($)</option><option value="percent">Percentage (%)</option>
+      </select></label>
+      {groupingNotice && <p className="hint">{groupingNotice}</p>}
+    </div>
+    <div className="field-pane-actions measure-editor-actions">
       <button type="button" className="secondary-btn" onClick={onCancel}>Cancel</button>
-      <button type="submit" className="primary-btn" disabled={!valid}>{replaceLabel?'Replace '+replaceLabel:initial?'Apply changes':'Add measure'}</button>
+      <button type="submit" className="primary-btn" disabled={!valid} title={submitLabel}><span>{submitLabel}</span></button>
     </div>
   </form>;
 }

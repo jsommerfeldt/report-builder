@@ -13,6 +13,11 @@ export const fieldsHelp={
       <summary>Compare detail rows and grouped totals</summary>
       <QueryModeExamples/>
     </details>
+    <details className="query-help-more">
+      <summary>Build a measure</summary>
+      <p>Use <strong>Count distinct</strong> to count different nonblank values. For sales per case, divide <strong>Sum of Sales</strong> by <strong>Sum of Shipped Case Equivalents</strong>.</p>
+      <p>You can also drag a numeric field from Objects onto <strong>Add Measure</strong> to start with that field selected.</p>
+    </details>
   </div>,
 };
 
@@ -20,7 +25,7 @@ export const filtersHelp={
   title:'Filters Help',
   body:<div className="query-help-content">
     <ol className="query-help-list">
-      <li>Drag a field from <strong>Objects</strong>, <strong>Fields</strong>, or <strong>Measures</strong> into <strong>Filters</strong>. You can also focus the field and press <strong>Shift+Down</strong>.</li>
+      <li>Drag a column or measure from <strong>Objects</strong> or <strong>Fields</strong> into <strong>Filters</strong>. You can also focus the field and press <strong>Shift+Down</strong>.</li>
       <li>Choose a <strong>Condition</strong>, then select or enter any values it needs.</li>
       <li>Choose <strong>Apply filter</strong>, then <strong>Run preview</strong> above Save.</li>
     </ol>
@@ -36,18 +41,5 @@ export const filtersHelp={
         <li>Drop a field onto a window or its sidebar button. Hold <strong>Ctrl</strong> when dragging between <strong>Fields</strong> and <strong>Filters</strong> to keep the field in both.</li>
       </ul>
     </details>
-  </div>,
-};
-
-export const measuresHelp={
-  title:'Measures Help',
-  body:<div className="query-help-content">
-    <ul className="query-help-list">
-      <li>To total Sales, click the <strong>Sales</strong> column row in Fields, choose <strong>Sum</strong>, and click <strong>Replace Sales</strong>.</li>
-      <li>Use <strong>Count distinct</strong> to count different nonblank values. For numbers, you can also calculate a median or combine two aggregates.</li>
-      <li>Use <strong>Show</strong> to include the measure in Preview. To sort by it, open <strong>Fields</strong> and turn off <strong>Simple</strong>.</li>
-      <li>Drag a measure to <strong>Filters</strong> to filter the calculated result for each group.</li>
-    </ul>
-    <p className="query-help-example">For sales per case equivalent, divide <strong>Sum of Sales</strong> by <strong>Sum of Shipped Case Equivalents</strong>.</p>
   </div>,
 };

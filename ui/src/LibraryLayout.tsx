@@ -1,16 +1,15 @@
 import React, {useEffect,useRef,useState} from 'react';
 import {Icon} from './Icon';
-import {fieldsHelp,filtersHelp,measuresHelp} from './QueryHelp';
-import {clamp,PopupRect,popupGap,popupMinHeight,popupSimpleWidth,QueryPopup} from './QueryPopup';
+import {fieldsHelp,filtersHelp} from './QueryHelp';
+import {clamp,PopupRect,popupGap,popupMinHeight,QueryPopup} from './QueryPopup';
 import {Destination} from './useFieldDrag';
 
 const objectMinWidth=240;
 const popups={
   fields:{id:'fields-pane',title:'Fields',icon:'columns',width:504,minWidth:456,help:fieldsHelp},
   filters:{id:'filters-pane',title:'Filters',icon:'filter',width:400,minWidth:336,help:filtersHelp},
-  measures:{id:'measures-pane',title:'Measures',icon:'measure',width:428,minWidth:336,help:measuresHelp},
 } as const;
-const destinations=['fields','filters','measures'] as const;
+const destinations=['fields','filters'] as const;
 type Workspace={width:number;height:number;objectsHeight:number;railWidth:number;previewHeight:number};
 type PopupBounds={left:number;right:number;bottom:number};
 
@@ -32,44 +31,19 @@ function popupDefaults(workspace:Workspace,bounds:PopupBounds,objectsWidth:numbe
   };
   const fields=panel('fields',defaultY,columnsHeight);
   const filters=panel('filters',defaultY,filtersHeight);
-  const measures=panel('measures',defaultY,filtersHeight);
-
-  if(openPanels.includes('measures') && openPanels.length>1){
-    const initial={fields,filters,measures};
-    const visible=destinations.filter(key=>openPanels.includes(key));
-    const previewLeft=Math.max(left,workspace.railWidth+objectsWidth);
-    const slotWidth=Math.floor((rightEdge-previewLeft-gap*(visible.length-1))/visible.length);
-    if(!compact && slotWidth>=popupSimpleWidth){
-      // Align the right edges so Simple windows fit side by side at their default widths.
-      let edge=rightEdge;
-      for(const key of visible.slice().reverse()){
-        const rect=initial[key];
-        initial[key]={...rect,x:edge-rect.width};
-        edge-=Math.min(rect.width,slotWidth)+gap;
-      }
-    }else{
-      const offset=48;
-      const firstTop=Math.max(popupGap,Math.min(top,bottom-popupMinHeight-offset*(visible.length-1)));
-      visible.forEach((key,index)=>{
-        const y=firstTop+offset*index;
-        initial[key]=panel(key,y,Math.min(initial[key].height,bottom-y));
-      });
-    }
-    return initial;
-  }
-  if(roomForPair)return {fields:{...fields,x:filters.x-gap-fields.width},filters,measures};
-  if(!openPanels.includes('fields') || !openPanels.includes('filters'))return {fields,filters,measures};
+  if(roomForPair)return {fields:{...fields,x:filters.x-gap-fields.width},filters};
+  if(openPanels.length<2)return {fields,filters};
 
   const stackedHeight=Math.min(columnsHeight,bottom-top)-gap;
   if(stackedHeight>=2*popupMinHeight){
     const fieldsHeight=clamp(stackedHeight*.47,popupMinHeight,stackedHeight-popupMinHeight);
-    return {fields:panel('fields',top,fieldsHeight),filters:panel('filters',top+fieldsHeight+gap,stackedHeight-fieldsHeight),measures};
+    return {fields:panel('fields',top,fieldsHeight),filters:panel('filters',top+fieldsHeight+gap,stackedHeight-fieldsHeight)};
   }
   // In a short viewport, stagger the title bars so either window can be brought forward.
   const offset=46;
   const cascadeHeight=Math.min(filtersHeight,Math.max(popupMinHeight,bottom-top-offset));
   const cascadeTop=Math.max(popupGap,Math.min(top,bottom-cascadeHeight-offset));
-  return {fields:panel('fields',cascadeTop,cascadeHeight),filters:panel('filters',cascadeTop+offset,cascadeHeight),measures};
+  return {fields:panel('fields',cascadeTop,cascadeHeight),filters:panel('filters',cascadeTop+offset,cascadeHeight)};
 }
 
 function readObjectWidth(key:string) {
@@ -176,7 +150,7 @@ export function LibraryLayout({library,newReport,editorSession,panels,openPanels
       const {content,footer,visible,acceptsDrop,highlight}=panels[panel];
       return <QueryPopup key={panel+'-'+editorSession} panel={panel} id={id} title={title} icon={icon}
         visible={visible} active={active===panel} initial={initial[panel]} bounds={bounds} minimumWidth={minWidth}
-        simpleHeightLimit={panel==='measures'?initial.measures.height:simpleHeightLimit}
+        simpleHeightLimit={simpleHeightLimit}
         acceptsDrop={acceptsDrop} highlight={acceptsDrop && highlight} help={help} footer={footer}
         closeRef={button=>{closeButtons.current[panel]=button;}}
         onClose={()=>closePanel(panel)} onActivate={()=>activatePanel(panel)}>{content}</QueryPopup>;

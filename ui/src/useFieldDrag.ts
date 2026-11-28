@@ -2,10 +2,10 @@ import {PointerEvent as ReactPointerEvent,useEffect,useRef} from 'react';
 import {ReorderMotion} from './ReorderMotion';
 import {showPreviewInsertionLine} from './previewInsertionLine';
 
-export type Destination='fields'|'filters'|'measures';
+export type Destination='fields'|'filters';
 export type DragSource='objects'|Destination;
 type DropOptions={anchor?:string;after?:boolean;copy?:boolean;filterIndex?:number};
-export type DropField=(id:string,zone:Destination|'preview',source:DragSource,options?:DropOptions)=>void;
+export type DropField=(id:string,zone:Destination|'preview'|'add-measure',source:DragSource,options?:DropOptions)=>void;
 
 export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:(field:string|null)=>void,onPreviewHover:(active:boolean)=>void) {
   const stop=useRef<(notify?:boolean)=>void>(()=>{});
@@ -118,7 +118,7 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
       try {
         if(name==='filters')drop(id,'filters',dragSource,{copy:p.ctrlKey && dragSource==='fields'});
         if(dropIntoColumns)drop(id,'fields',dragSource,{...slot,copy:p.ctrlKey && dragSource==='filters',filterIndex});
-        if(name==='preview' || name==='measures')drop(id,name,dragSource,{...position,copy:p.ctrlKey && dragSource==='filters',filterIndex});
+        if(name==='preview' || name==='add-measure')drop(id,name,dragSource,{...position,copy:p.ctrlKey && dragSource==='filters',filterIndex});
       } finally {
         onInteraction(null);
         onPreviewHover(false);

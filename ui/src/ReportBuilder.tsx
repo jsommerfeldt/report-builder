@@ -10,7 +10,6 @@ import {LibraryLayout} from './LibraryLayout';
 import {FieldsPanel} from './FieldsPanel';
 import {MeasureEditor} from './MeasureEditor';
 import {convertColumn,editorDefinition} from './measureConversion';
-import {MeasuresPanel} from './MeasuresPanel';
 import {Destination,DragSource,DropField} from './useFieldDrag';
 import {WorkspaceBar} from './WorkspaceBar';
 
@@ -102,6 +101,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const {definition,title}=history.entries[history.index];
   const catalog=useMemo(()=>({...sourceCatalog,fields:datasetFields(sourceCatalog.fields,definition.measures)}),[sourceCatalog,definition.measures]);
   const [measureEditor,setMeasureEditor]=useState<{id?:string;source?:string;replace?:boolean}|null>(null);
+  const fieldsListScroll=useRef(0);
   const [baseTitle,setBaseTitle]=useState(title);
   const [renaming,setRenaming]=useState(false);
   const [collision,setCollision]=useState<Collision|null>(null);
@@ -123,16 +123,13 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const panelButtons=useRef<Partial<Record<Destination,HTMLButtonElement|null>>>({});
   const previewPane=useRef<HTMLElement>(null);
   const [pickedField,setPickedField]=useState<{source:DragSource;id:string}|null>(null);
-  const [popupHint,setPopupHint]=useState<{panel:Destination;message:string}|null>(null);
+  const [fieldsHint,setFieldsHint]=useState('');
   const [previewDropActive,setPreviewDropActive]=useState(false);
   const fieldsOpen=openPanels.includes('fields');
   const filtersOpen=openPanels.includes('filters');
-  const measuresOpen=openPanels.includes('measures');
   const byId = useMemo(() => Object.fromEntries(catalog.fields.map(f => [f.id, f])) as Record<string,Field>, [catalog]);
-  const draggingMeasure=!!pickedField && !!definition.measures?.[pickedField.id];
   const fieldsTarget=!!pickedField && pickedField.source!=='fields';
   const numericObject=pickedField?.source==='objects' && byId[pickedField.id]?.measure;
-  const measuresTarget=!!pickedField && pickedField.source!=='measures' && !measureEditor && (draggingMeasure || !!numericObject);
   const filtersTarget=!!pickedField && pickedField.source!=='filters';
   const filtersAcceptDrop=!filterEditor;
   const historyLocked=renaming || !!dialog || !!pickedField || !!measureEditor || (filtersOpen && !!filterEditor);
@@ -140,7 +137,6 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const generation = useRef(0);
   const selectedFields=definition.fields.filter(id=>id!==pendingMove);
   const columns=selectedFields.map(id=>byId[id]);
-  const measures=catalog.fields.filter(field=>field.entity==='measure');
   const hasSelectedMeasure=definition.fields.some(id=>definition.measures?.[id]);
   const groupBy=definition.fields.filter(id=>!definition.measures?.[id] && !definition.aggregations?.[id] && includesDimension(definition,id));
   const grouped=definition.mode==='summary';
@@ -209,14 +205,14 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
       return prev.entries[index]?{...prev,index}:prev;
     });
     setFilterEditor(null);
-    setPopupHint(null);
+    setFieldsHint('');
     setError('');
     setNotice('');
   }
   function keepOutputColumn(id:string) {
     const name=definition.columnNames?.[id]??byId[id].label;
-    if(definition.measures?.[id])explainQueryAction('measures','Remove the output filter for '+name+' before hiding this measure.');
-    else explainQueryAction('fields','Change the output filter for '+name+' to Input rows or remove it before hiding this column.');
+    if(definition.measures?.[id])explainFieldsAction('Remove the output filter for '+name+' before hiding this measure.');
+    else explainFieldsAction('Change the output filter for '+name+' to Input rows or remove it before hiding this column.');
   }
   function changeFields(fields:string[]) {
     const dependent=definition.filters?.find(rule=>rule.scope==='output' && !fields.includes(rule.field));
@@ -231,7 +227,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   }
   function changeFilters(filters:ReportFilter[]) {
     changeDefinition(prev=>withFilters(prev,filters,byId,pendingMove));
-    setPopupHint(null);
+    setFieldsHint('');
     setNotice('');setError('');
   }
   function renameColumn(field:Field,value:string) {
@@ -261,29 +257,29 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     if(replacing && filterEditor?.rule.field===replacing && filterEditor.rule.scope==='output'){
       setFilterEditor({...filterEditor,moveField:undefined,rule:{...filterEditor.rule,field:id}});
     }
-    setPopupHint(null);setNotice('');setError('');
+    setFieldsHint('');setNotice('');setError('');
     closeMeasureEditor(id);
   }
-  function startNewMeasure() {
-    if(measureEditor || !sourceCatalog.fields.length)return;
-    setMeasureEditor({});
-    revealDestination('measures');
+  function openMeasureEditor(id?:string) {
+    if(measureEditor || !sourceCatalog.fields.length || (id && id===pendingMove))return;
+    fieldsListScroll.current=document.querySelector<HTMLElement>('#fields-pane > .query-scroll')?.scrollTop??0;
+    if(!id)setMeasureEditor({});
+    else if(definition.measures?.[id])setMeasureEditor({id});
+    else setMeasureEditor({source:id,replace:definition.fields.includes(id)});
+    revealDestination('fields');
   }
-  function canOpenMeasure(id:string) {
-    return pendingMove!==id && (!measureEditor || measureEditor.id===id || measureEditor.source===id);
-  }
-  function openMeasureForField(id:string) {
-    if(!canOpenMeasure(id))return;
-    if(!measureEditor)setMeasureEditor(definition.measures?.[id]?{id}:{source:id,replace:definition.fields.includes(id)});
-    else requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('.measure-heading input')?.focus({preventScroll:true}));
-    revealDestination('measures');
-  }
-  function closeMeasureEditor(id?:string) {
-    setMeasureEditor(null);
+  function focusFieldsPane(id?:string,scrollTop?:number) {
     requestAnimationFrame(()=>{
-      const edit=id && document.querySelector<HTMLButtonElement>('[data-measure="'+id+'"] .measure-edit');
-      (edit || document.querySelector<HTMLButtonElement>('.new-measure'))?.focus();
+      const pane=document.getElementById('fields-pane');
+      const list=pane?.querySelector<HTMLElement>('.query-scroll');
+      if(list && scrollTop!==undefined)list.scrollTop=scrollTop;
+      const row=id && pane?.querySelector<HTMLButtonElement>('[data-column="'+id+'"] .field-open');
+      (row || pane?.querySelector<HTMLElement>('.measure-heading input, .add-measure'))?.focus();
     });
+  }
+  function closeMeasureEditor(id=measureEditor?.id??measureEditor?.source) {
+    setMeasureEditor(null);
+    focusFieldsPane(id,fieldsListScroll.current);
   }
   function toggle(id:string) {
     changeFields(definition.fields.includes(id) ? definition.fields.filter(f => f !== id) : [...definition.fields,id]);
@@ -319,7 +315,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   }
   function revealDestination(panel:Destination) {
     activatePanel(panel);
-    setPopupHint(null);
+    setFieldsHint('');
   }
   function togglePanel(panel:Destination) {
     if(openPanels.includes(panel))closePanel(panel);
@@ -327,14 +323,13 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   }
   function closePanel(panel:Destination) {
     if(panel==='filters' && pendingMove)setFilterEditor(null);
-    if(panel==='measures')setMeasureEditor(null);
-    setPopupHint(prev=>prev?.panel===panel?null:prev);
+    if(panel==='fields'){setMeasureEditor(null);setFieldsHint('');}
     setOpenPanels(prev=>prev.filter(item=>item!==panel));
     requestAnimationFrame(()=>panelButtons.current[panel]?.focus({preventScroll:true}));
   }
-  function explainQueryAction(panel:Destination,message:string) {
-    setPopupHint({panel,message});
-    activatePanel(panel);
+  function explainFieldsAction(message:string) {
+    setFieldsHint(message);
+    activatePanel('fields');
   }
   function startFilter(id:string,source:DragSource,copy:boolean) {
     const count=definition.filters?.length??0;
@@ -348,12 +343,10 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const dropField:DropField=(id,zone,source,{anchor,after,copy=false,filterIndex}={})=>{
     if(!byId[id] || id===anchor || id===pendingMove)return;
     if(zone==='filters'){startFilter(id,source,copy);return;}
-    const isMeasure=byId[id].entity==='measure';
-    if(zone==='measures' && !isMeasure){
-      if(source==='objects' && byId[id].measure)openMeasureForField(id);
+    if(zone==='add-measure'){
+      if(source==='objects' && byId[id].measure)openMeasureEditor(id);
       return;
     }
-    const panel=zone==='preview'?(isMeasure?'measures':'fields'):zone;
     if(source==='filters'){
       changeDefinition(prev=>{
         const fields=prev.fields.includes(id) && (copy || !anchor)?prev.fields:placeField(prev.fields,id,anchor,after);
@@ -361,24 +354,23 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
         return updateFieldSelection(prev,fields,filters,byId);
       });
       setNotice('');setError('');
-      const selector=panel==='measures'?'[data-measure="'+id+'"] .measure-edit':'[data-column="'+id+'"] .field-open';
-      requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>(selector)?.focus());
+      focusFieldsPane(id);
     }else if(zone==='fields' && source==='fields' && anchor){
       changeFields(reorderFields(definition.fields,selectedFields,id,anchor,after));
     }else if(zone==='fields' || anchor || !definition.fields.includes(id)){
       changeFields(placeField(definition.fields,id,anchor,after));
     }
-    revealDestination(panel);
+    revealDestination('fields');
   };
   function selectObjectField(id:string) {
     if(id===pendingMove)return;
     const inColumns=definition.fields.includes(id);
     const inFilters=definition.filters?.some(rule=>rule.field===id);
     if(!inColumns && inFilters){
-      explainQueryAction('fields','Drag this field onto the sidebar button, or hold Ctrl while dragging it between Fields and Filters, to use it in both.');
+      explainFieldsAction('Drag this field onto the Fields sidebar button, or hold Ctrl while dragging it between Fields and Filters, to use it in both.');
       return;
     }
-    setPopupHint(null);
+    setFieldsHint('');
     toggle(id);
   }
   function trackField(source:DragSource,id:string|null) {
@@ -399,7 +391,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     setWorking(true); setModalError('');
     try { const r=await client.open(id);
       const opened=editorDefinition(r.definition,sourceCatalog.fields);
-      setEditorSession(n=>n+1);setFilterEditor(null);setPickedField(null);setPreviewDropActive(false);setPopupHint(null);
+      setEditorSession(n=>n+1);setFilterEditor(null);setPickedField(null);setPreviewDropActive(false);setFieldsHint('');
       setOpenPanels([]);
       setMeasureEditor(null);
       setHistory({entries:[{definition:opened,title:r.name}],index:0});
@@ -475,41 +467,32 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
         library={<FieldLibrary key={editorSession} catalog={catalog} fields={selectedFields} selectField={selectObjectField}
           drop={dropField} onInteraction={id=>trackField('objects',id)} onPreviewHover={setPreviewDropActive}/>}
         panels={{
-          fields:{visible:fieldsOpen && !previewDropActive,highlight:fieldsTarget,acceptsDrop:true,content:<>
-            {popupHint?.panel==='fields' && <p className="query-drag-hint" role="status">{popupHint.message}</p>}
-            <FieldsPanel fields={columns} outputIds={outputIds}
-              entities={catalog.entities} columnNames={definition.columnNames} rename={renameColumn}
-              order={definition.order??[]} drop={dropField} onInteraction={id=>trackField('fields',id)} onPreviewHover={setPreviewDropActive}
-              remove={toggle} sort={changeSort}
-              groupBy={groupBy} summary={grouped} canSummarize={summaryIds.length>0 && !hasSelectedMeasure} onSummaryChange={setSummary}
-              canOpenMeasure={canOpenMeasure} onMeasure={openMeasureForField}/>
-          </>,footer:<div className="field-pane-actions">
-            <button type="button" className="primary-btn" aria-haspopup="dialog"
-              disabled={!!measureEditor || !sourceCatalog.fields.length} onClick={startNewMeasure}>
+          fields:{visible:fieldsOpen && !previewDropActive,highlight:fieldsTarget,acceptsDrop:!measureEditor,content:<>
+            {fieldsHint && <p className="query-drag-hint" role="status">{fieldsHint}</p>}
+            {measureEditor?
+              <MeasureEditor fields={sourceCatalog.fields}
+                source={sourceField && {...sourceField,label:definition.columnNames?.[sourceField.id]??sourceField.label}}
+                initial={measureEditor.id?definition.measures?.[measureEditor.id]:undefined}
+                replaceLabel={replaceField && (definition.columnNames?.[replaceField.id]??replaceField.label)}
+                groupingNotice={measureEditor.id?undefined:measureNotice}
+                onApply={applyMeasure} onCancel={()=>closeMeasureEditor()}/>:
+              <FieldsPanel fields={columns} outputIds={outputIds}
+                entities={catalog.entities} columnNames={definition.columnNames} rename={renameColumn}
+                order={definition.order??[]} drop={dropField} onInteraction={id=>trackField('fields',id)} onPreviewHover={setPreviewDropActive}
+                remove={toggle} sort={changeSort} onMeasure={openMeasureEditor}
+                groupBy={groupBy} summary={grouped} canSummarize={summaryIds.length>0 && !hasSelectedMeasure} onSummaryChange={setSummary}/>}
+          </>,footer:!measureEditor && <div className="field-pane-actions">
+            <button type="button" className="primary-btn add-measure" data-library-zone="add-measure"
+              data-field-target={numericObject || undefined} disabled={!sourceCatalog.fields.length} onClick={()=>openMeasureEditor()}>
               <Icon name="plus" size={14}/>Add Measure
             </button>
             <button type="button" className="secondary-btn" disabled><Icon name="plus" size={14}/>Add Custom</button>
           </div>},
-          filters:{visible:filtersOpen && !previewDropActive,highlight:filtersTarget,acceptsDrop:filtersAcceptDrop,content:<>
-            {popupHint?.panel==='filters' && <p className="query-drag-hint" role="status">{popupHint.message}</p>}
+          filters:{visible:filtersOpen && !previewDropActive,highlight:filtersTarget,acceptsDrop:filtersAcceptDrop,content:
             <FiltersPanel fields={catalog.fields} entities={catalog.entities} lookup={lookup} rules={definition.filters??[]}
               columnNames={definition.columnNames} rename={renameColumn} open={filtersOpen}
               editor={filterEditor} setEditor={setFilterEditor} drop={dropField} onInteraction={id=>trackField('filters',id)} onPreviewHover={setPreviewDropActive}
-              selectedFields={definition.fields} mode={definition.mode} groupingNotice={groupingNotice} aggregations={definition.aggregations} onChange={changeFilters}/>
-          </>},
-          measures:{visible:measuresOpen && !previewDropActive,highlight:measuresTarget,acceptsDrop:measuresTarget,content:<>
-            {popupHint?.panel==='measures' && <p className="query-drag-hint" role="status">{popupHint.message}</p>}
-            {measureEditor?<MeasureEditor key={measureEditor.id??measureEditor.source??'new'} fields={sourceCatalog.fields}
-              source={sourceField && {...sourceField,label:definition.columnNames?.[sourceField.id]??sourceField.label}}
-              initial={measureEditor.id?definition.measures?.[measureEditor.id]:undefined}
-              replaceLabel={replaceField && (definition.columnNames?.[replaceField.id]??replaceField.label)}
-              groupingNotice={measureEditor.id?undefined:measureNotice}
-              onApply={applyMeasure} onCancel={()=>closeMeasureEditor(measureEditor.id)}/>:
-              <MeasuresPanel fields={measures} outputIds={outputIds} columnNames={definition.columnNames}
-                canCreate={sourceCatalog.fields.length>0} onCreate={startNewMeasure} onEdit={openMeasureForField}
-                onToggle={toggle} drop={dropField}
-                onInteraction={id=>trackField('measures',id)} onPreviewHover={setPreviewDropActive}/>}
-          </>},
+              selectedFields={definition.fields} mode={definition.mode} groupingNotice={groupingNotice} aggregations={definition.aggregations} onChange={changeFilters}/>},
         }}/>
       <PreviewPane paneRef={previewPane} data={displayData} outputIds={outputIds} byId={byId} error={error}
         entities={catalog.entities} columnNames={definition.columnNames} move={moveOutputColumn}

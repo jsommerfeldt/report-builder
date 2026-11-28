@@ -13,11 +13,11 @@ interface Props {
   remove(id:string):void; sort(setting:Order):void;
   groupBy:string[]; summary:boolean; canSummarize:boolean;
   onSummaryChange(value:boolean):void;
-  canOpenMeasure(id:string):boolean; onMeasure(id:string):void;
+  onMeasure(id:string):void;
 }
 
 export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreviewHover,remove,sort,columnNames,entities,rename,
-  groupBy,summary,canSummarize,onSummaryChange,canOpenMeasure,onMeasure}:Props) {
+  groupBy,summary,canSummarize,onSummaryChange,onMeasure}:Props) {
   const {begin,beginRow,moved}=useFieldDrag(drop,'fields',onInteraction,onPreviewHover);
   const settings=new Map(order.map(item=>[item.field,item]));
   const priorities=order.filter(item=>item.enabled!==false).map((_,i)=>i+1);
@@ -34,18 +34,17 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
       const source=sourceColumn(f,entities);
       const isMeasure=f.entity==='measure';
       const type=isMeasure?'Measure':'Column';
-      const available=canOpenMeasure(f.id);
       return <div className={'field-control-grid field-line '+f.entity} key={f.id} data-column={f.id}
         onPointerDown={e=>beginRow(e,f.id)}>
         <div className="column-order">
           <span className="column-ordinal" id={'position-'+f.id}><span className="sr-only">Position </span>{i+1}</span>
           <div className="field-name">
             <div className="field-title">
-              <button type="button" className="field-open" title={source} aria-haspopup="dialog"
+              <button type="button" className="field-open" title={source}
                 aria-label={isMeasure?'Edit formula for '+label:'Convert '+label+' to a measure'}
-                aria-describedby={'position-'+f.id} aria-disabled={!available || undefined} aria-keyshortcuts="ArrowUp ArrowDown Shift+ArrowDown"
+                aria-describedby={'position-'+f.id} aria-keyshortcuts="ArrowUp ArrowDown Shift+ArrowDown"
                 onPointerDown={e=>begin(e,f.id)}
-                onClick={e=>{if(available && (!e.detail || !moved.current))onMeasure(f.id);}}
+                onClick={e=>{if(!e.detail || !moved.current)onMeasure(f.id);}}
                 onKeyDown={e=>{
                   if(e.shiftKey && e.key==='ArrowDown'){e.preventDefault();drop(f.id,'filters','fields',{copy:e.ctrlKey});return;}
                   const up=e.key==='ArrowUp'||(e.altKey && e.key==='ArrowLeft');
