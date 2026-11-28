@@ -1,16 +1,12 @@
 .schema-page { min-height: 100dvh; background: var(--bg); }
 .schema-main { max-width: 1480px; margin: 0 auto; padding: clamp(18px, 3vw, 40px); container: sales-model / inline-size; }
 .builder-model .schema-main { padding: 12px 16px 16px; }
-.schema-intro { margin-bottom: 22px; }
-.schema-intro h1 { font-size: clamp(24px, 2vw, 30px); letter-spacing: -.025em; }
-.schema-intro p, .schema-map-header p { margin-top: 4px; color: var(--muted); line-height: 1.5; }
-.builder-model .schema-intro { margin-bottom: 12px; }
-.builder-model .schema-intro p { margin-top: 0; font-size: 13px; }
+.schema-title { margin-bottom: 22px; font-size: clamp(24px, 2vw, 30px); letter-spacing: -.025em; }
 .schema-workbench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 320px); border: 1px solid var(--line-control); border-radius: 8px; background: var(--surface); overflow: hidden; }
 .schema-map-panel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; }
 .schema-map-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 17px 20px; border-bottom: 1px solid var(--line); }
 .schema-map-header h2 { font-size: 16px; font-weight: 650; }
-.schema-map-header p { font-size: 12px; }
+.schema-map-header p { margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .schema-picker { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
 .schema-picker select { max-width: 100%; min-height: 32px; padding: 4px 8px; border: 1px solid var(--line-control); border-radius: var(--radius); color: var(--text); background: var(--surface); }
 .schema-details { min-width: 0; padding: 22px 20px; border-inline-start: 1px solid var(--line); }

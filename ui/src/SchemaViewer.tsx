@@ -54,10 +54,7 @@ function TableDetails({selected,select}:Selection) {
 export function SchemaViewer({title}:{title?:string}) {
   const [selected,select]=useState<TableId>('sales');
   return <div className="schema-main">
-    <header className="schema-intro">
-      {title && <h1>{title}</h1>}
-      <p>Illustrative sales model</p>
-    </header>
+    {title && <h1 className="schema-title">{title}</h1>}
     <div className="schema-workbench">
       <section className="schema-map-panel" aria-labelledby="schema-map-title">
         <header className="schema-map-header">
