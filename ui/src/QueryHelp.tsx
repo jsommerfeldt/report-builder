@@ -7,7 +7,7 @@ export const columnsHelp={
     <ul className="query-help-list">
       <li>Click a field in <strong>Objects</strong> to add it. Use <strong>Run preview</strong> above Save to load rows.</li>
       <li>Drag a column row to reorder it. Turn on <strong>Sort</strong> to order the results by that column.</li>
-      <li>For totals by state, add <strong>Shipping State</strong> and <strong>Sales</strong> to a new dataset. Keep <strong>Sum</strong> selected on Sales.</li>
+      <li>For totals by state, add <strong>Shipping State</strong> and <strong>Sales</strong>. Click <strong>Measure</strong> on Sales and apply <strong>Sum</strong>.</li>
     </ul>
     <details className="query-help-more">
       <summary>Compare detail rows and grouped totals</summary>
@@ -43,7 +43,8 @@ export const measuresHelp={
   title:'Measures Help',
   body:<div className="query-help-content">
     <ul className="query-help-list">
-      <li>Choose <strong>+ Measure</strong> to create a calculation for this dataset. Click its name to edit the formula.</li>
+      <li>Choose <strong>Measure</strong> beside a column, or drag a numeric field here from Objects. Review the formula and click <strong>Add measure</strong> to apply it.</li>
+      <li>Use <strong>Count distinct</strong> to count different nonblank values. For numbers, you can also calculate a median or combine two aggregates.</li>
       <li>Use the <strong>Show</strong> switch to include the measure in Preview. Turn off <strong>Simple</strong> to sort by it.</li>
       <li>Drag a measure to <strong>Filters</strong> to filter the calculated result for each group.</li>
     </ul>

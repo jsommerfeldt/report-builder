@@ -84,8 +84,9 @@ FIELDS = (
 )
 BY_ID = {field.id: field for field in FIELDS}
 MEASURES = tuple(field.column for field in FIELDS if field.measure)
-MEASURE_AGGREGATIONS = ("sum", "avg", "min", "max", "count")
-NUMERIC_AGGREGATIONS = (*MEASURE_AGGREGATIONS, "none")
+BASE_NUMERIC_AGGREGATIONS = ("sum", "avg", "min", "max", "count")
+MEASURE_AGGREGATIONS = (*BASE_NUMERIC_AGGREGATIONS, "median", "unique")
+NUMERIC_AGGREGATIONS = (*BASE_NUMERIC_AGGREGATIONS, "none")
 DIMENSION_AGGREGATIONS = ("first", "last", "count", "unique")
 DECIMAL_PATTERN = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
 PREVIEW_LIMIT = 50
@@ -102,12 +103,15 @@ def validate_measures(measures):
     if not isinstance(measures, dict):
         raise InvalidDefinition("Invalid dataset measures.")
 
-    def validate_aggregate(term):
+    def validate_aggregate(term, *, numeric_only):
         if not isinstance(term, dict) or set(term) != {"field", "aggregation"}:
-            raise InvalidDefinition("Choose a numeric field and aggregation for the measure.")
+            raise InvalidDefinition("Choose a source field and aggregation for the measure.")
         field = BY_ID.get(term["field"]) if isinstance(term["field"], str) else None
-        if not field or not field.measure or term["aggregation"] not in MEASURE_AGGREGATIONS:
-            raise InvalidDefinition("Choose a supported aggregation on a numeric source field.")
+        if not field or (numeric_only and not field.measure):
+            raise InvalidDefinition("Choose an available source field. Arithmetic requires numeric fields.")
+        options = MEASURE_AGGREGATIONS if field.measure else ("unique",)
+        if term["aggregation"] not in options:
+            raise InvalidDefinition("Choose an aggregation supported by the source field.")
 
     for key, measure in measures.items():
         if not isinstance(key, str) or not re.fullmatch(r"measure\.[a-zA-Z0-9_-]{1,80}", key):
@@ -120,7 +124,7 @@ def validate_measures(measures):
             raise InvalidDefinition("Enter a measure name of 1 to 80 characters.")
         if measure["format"] not in ("currency", "quantity", "percent"):
             raise InvalidDefinition("Choose a measure display format.")
-        validate_aggregate(measure["left"])
+        validate_aggregate(measure["left"], numeric_only="operator" in measure)
         if "operator" in measure:
             if measure["operator"] not in ("+", "-", "*", "/"):
                 raise InvalidDefinition("Choose a supported measure operation.")
@@ -130,7 +134,7 @@ def validate_measures(measures):
                 if not isinstance(value, str) or len(value) > 160 or not DECIMAL_PATTERN.fullmatch(value):
                     raise InvalidDefinition("Enter a decimal number for the measure constant.")
             else:
-                validate_aggregate(right)
+                validate_aggregate(right, numeric_only=True)
     return {key: {**m, "name": m["name"].strip()} for key, m in measures.items()}
 
 
@@ -262,11 +266,11 @@ def validate_definition(value):
             result["columnNames"] = {key: name.strip() for key, name in names.items()}
     if "groupBy" in value:
         group_by = value["groupBy"]
-        dimensions = {key for key in ids if not fields[key].measure}
+        dimensions = set(ids) - measures.keys()
         if (not isinstance(group_by, list) or len(group_by) > len(dimensions)
                 or any(not isinstance(key, str) or key not in dimensions for key in group_by)
                 or len(set(group_by)) != len(group_by)):
-            raise InvalidDefinition("Group by selected non-measure columns, each at most once.")
+            raise InvalidDefinition("Group by selected source columns, each at most once.")
         result["groupBy"] = list(group_by)
     if "aggregations" in value:
         aggregations = value["aggregations"]
@@ -276,6 +280,8 @@ def validate_definition(value):
         ):
             raise InvalidDefinition("Choose a supported aggregation for each selected column.")
         if aggregations:
+            if any(BY_ID[key].measure and key in aggregations for key in result.get("groupBy", ())):
+                raise InvalidDefinition("A numeric column cannot be both grouped and aggregated.")
             result["aggregations"] = dict(aggregations)
     output_ids = summary_fields(result) if result["mode"] == "summary" else ids
     if not output_ids:

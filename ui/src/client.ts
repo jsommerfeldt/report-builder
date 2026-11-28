@@ -1,8 +1,8 @@
 export type Entity = 'sales' | 'customer' | 'product' | 'trip' | 'warehouse' | 'measure';
 export type Mode = 'summary' | 'detail';
-export const numericAggregations = ['sum','avg','min','max','count'] as const;
+export const numericAggregations = ['sum','avg','median','min','max','count','unique'] as const;
 export type NumericAggregation = typeof numericAggregations[number];
-export type Aggregation = NumericAggregation | 'first' | 'last' | 'unique';
+export type Aggregation = NumericAggregation | 'first' | 'last';
 export type AggregateTerm = {field:string; aggregation:NumericAggregation};
 export type MeasureOperator = '+' | '-' | '*' | '/';
 export type MeasureFormat = 'currency' | 'quantity' | 'percent';
@@ -13,7 +13,7 @@ export type Measures = Record<string,Measure>;
 export type Aggregations = Partial<Record<string, Aggregation>>;
 export type ColumnNames = Partial<Record<string,string>>;
 export const aggregationLabels:Record<Aggregation,string>={
-  sum:'Sum',avg:'Average',min:'Minimum',max:'Maximum',count:'Count',first:'First',last:'Last',unique:'Unique',
+  sum:'Sum',avg:'Average',median:'Median',min:'Minimum',max:'Maximum',count:'Count',first:'First',last:'Last',unique:'Count distinct',
 };
 export type FilterOp = 'in' | 'neq' | 'contains' | 'not_contains' | 'starts_with' | 'ends_with' |
   'gt' | 'gte' | 'lt' | 'lte' | 'blank' | 'relative';
@@ -41,6 +41,11 @@ export interface Catalog {
 }
 export function sourceColumn(field:Field,entities:Catalog['entities']) {
   return `[${entities[field.entity]}].[${field.label}]`;
+}
+export function resultLabel(field:Field, aggregation?:Aggregation, name?:string) {
+  if(name)return name;
+  if(aggregation==='unique')return 'Unique count of '+field.label;
+  return aggregation && aggregation!=='sum'?aggregationLabels[aggregation]+' of '+field.label:field.label;
 }
 export interface Preview { fields: string[]; rows: (string | null)[][]; total: number; limit: number; sourceRows: number; aggregations?:Aggregations; columnNames?:ColumnNames; measures?:Measures }
 export interface SavedInfo { id: string; name: string; updated: string; revision: number; folderId?:string|null; deletedAt?:string }

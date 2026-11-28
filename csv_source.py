@@ -7,6 +7,7 @@ import operator
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
+from statistics import median
 
 from model import (BY_ID, COMPANIES, CSV_COLUMNS, CSV_COLUMNS_WITH_DATETIME, CSV_COLUMNS_WITH_WAREHOUSES, FIELDS,
                    LEGACY_COLUMNS, LEGACY_COMPANY, MEASURES, PREVIEW_LIMIT, RELATIONSHIPS, InvalidDefinition,
@@ -76,7 +77,7 @@ def measure_reader(measure, read_aggregate):
     return evaluate
 
 
-def query_columns(output_ids, aggregations, measures):
+def query_columns(output_ids, aggregations, measures, group_by):
     # Each (source field, aggregation) is accumulated once, even when several outputs use it.
     positions = {}
 
@@ -89,7 +90,9 @@ def query_columns(output_ids, aggregations, measures):
         if key in measures:
             outputs.append(measure_reader(measures[key], read_aggregate))
         else:
-            method = aggregations.get(key, "sum" if BY_ID[key].measure else None)
+            # Saved summaries predating explicit numeric group keys used Sum by default.
+            implicit = "sum" if BY_ID[key].measure and key not in group_by else None
+            method = aggregations.get(key, implicit)
             outputs.append(read_aggregate(key, method))
     return list(positions), outputs
 
@@ -297,7 +300,7 @@ class CsvSnapshot:
         by_id = dataset_fields(measures)
         aggregations = {} if detail else {key: method for key, method in definition.get("aggregations", {}).items()
                                           if method != "none"}
-        slots, outputs = query_columns(output_ids, aggregations, selected_measures)
+        slots, outputs = query_columns(output_ids, aggregations, selected_measures, set(definition.get("groupBy", ())))
         fields = [BY_ID[key] for key, method in slots]
         entities = {field.entity for field in fields if field.entity in RELATIONSHIPS}
         input_filters, output_filters = [], []
@@ -326,6 +329,7 @@ class CsvSnapshot:
         count_positions = [i for i, method in calculations if method == "count"]
         average_positions = [i for i, method in calculations if method == "avg"]
         unique_positions = [i for i, method in calculations if method == "unique"]
+        median_positions = [i for i, method in calculations if method == "median"]
         ordered_positions = [i for i, method in calculations if method in ("first", "last")]
         rows = []
         groups = {}
@@ -355,10 +359,13 @@ class CsvSnapshot:
                 for index in ordered_positions:
                     if values[index] == "":
                         values[index] = None
-                groups[key] = (values, {i: int(values[i] is not None) for i in average_positions},
-                               {i: set() if values[i] in (None, "") else {values[i]} for i in unique_positions})
+                for index in unique_positions:
+                    values[index] = set() if values[index] in (None, "") else {values[index]}
+                for index in median_positions:
+                    values[index] = [] if values[index] is None else [values[index]]
+                groups[key] = (values, {i: int(values[i] is not None) for i in average_positions})
                 continue
-            target, average_counts, distinct = groups[key]
+            target, average_counts = groups[key]
             for index, method in calculations:
                 value = values[index]
                 if value in (None, ""):
@@ -367,7 +374,10 @@ class CsvSnapshot:
                     target[index] += 1
                     continue
                 if method == "unique":
-                    distinct[index].add(value)
+                    target[index].add(value)
+                    continue
+                if method == "median":
+                    target[index].append(value)
                     continue
                 if method == "avg":
                     average_counts[index] += 1
@@ -383,9 +393,11 @@ class CsvSnapshot:
             total = matched if input_filters else len(facts)
         else:
             # Groups keep the first matching fact's position until an enabled field sorts them.
-            for values, average_counts, distinct in groups.values():
-                for index, unique in distinct.items():
-                    values[index] = len(unique)
+            for values, average_counts in groups.values():
+                for index in unique_positions:
+                    values[index] = len(values[index])
+                for index in median_positions:
+                    values[index] = median(values[index]) if values[index] else None
                 for index, count in average_counts.items():
                     if count:
                         values[index] /= count

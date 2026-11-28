@@ -1,5 +1,5 @@
 import React from 'react';
-import {Aggregation,aggregationLabels,Catalog,ColumnNames,Definition,Field,numericAggregations,Order,sourceColumn} from './client';
+import {Catalog,ColumnNames,Field,Order,sourceColumn} from './client';
 import {Icon} from './Icon';
 import {DropField,useFieldDrag} from './useFieldDrag';
 import {EditableColumnName} from './EditableColumnName';
@@ -11,13 +11,13 @@ interface Props {
   onPreviewHover(active:boolean):void;
   columnNames?:ColumnNames; entities:Catalog['entities']; rename(field:Field,name:string):void;
   remove(id:string):void; sort(setting:Order):void;
-  groupBy:string[]; summary:boolean; canSummarize:boolean; aggregations?:Definition['aggregations'];
+  groupBy:string[]; summary:boolean; canSummarize:boolean;
   onSummaryChange(value:boolean):void;
-  onAggregationChange(id:string,value:Aggregation|'none'):void;
+  onMeasure(id:string):void; editingMeasure:boolean;
 }
 
 export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreviewHover,remove,sort,columnNames,entities,rename,
-  groupBy,summary,canSummarize,onSummaryChange,aggregations,onAggregationChange}:Props) {
+  groupBy,summary,canSummarize,onSummaryChange,onMeasure,editingMeasure}:Props) {
   const {begin,beginRow,moved}=useFieldDrag(drop,'fields',onInteraction,onPreviewHover);
   const settings=new Map(order.map(item=>[item.field,item]));
   const priorities=order.filter(item=>item.enabled!==false).map((_,i)=>i+1);
@@ -30,7 +30,6 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
     </div>
     <div className="field-stack" id="ordered-fields">{fields.map((f,i)=>{
       const included=outputIds.includes(f.id);
-      const method=aggregations?.[f.id];
       const label=columnNames?.[f.id]??f.label;
       const source=sourceColumn(f,entities);
       return <div className={'field-control-grid field-line '+f.entity} key={f.id} data-column={f.id}
@@ -56,22 +55,16 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
           </div>
         </div>
         <div className="field-setting field-calculation">
-          {f.measure ? <>
-            <select className="field-grouping" aria-label={'Aggregation for '+label}
-              title="Choose a calculation or keep this column for detail rows" value={method??'sum'}
-              onChange={e=>onAggregationChange(f.id,e.target.value as Aggregation|'none')}>
-              <option value="none">None</option>
-              {numericAggregations.map(value=><option key={value} value={value}>{aggregationLabels[value]}</option>)}
-            </select>
-          </> : <span className="hint">{method && method!=='none'?aggregationLabels[method]:null}</span>}
+          <button type="button" className="column-measure" aria-label={'Create measure from '+label}
+            title={'Create measure from '+label} disabled={editingMeasure} onClick={()=>onMeasure(f.id)}>Measure</button>
         </div>
         <FieldSortControls id={f.id} label={label} included={included} setting={settings.get(f.id)} priorities={priorities} sort={sort}/>
         <button type="button" className="remove-field" aria-label={'Remove '+label} onClick={()=>remove(f.id)}><Icon name="close" size={12}/></button>
       </div>;
     })}</div>
     </div>}
-    {canSummarize && !groupBy.length && <label className="totals-option">
-      <input type="checkbox" checked={summary} onChange={e=>onSummaryChange(e.target.checked)}/>Totals only
+    {canSummarize && <label className="totals-option">
+      <input type="checkbox" checked={summary} onChange={e=>onSummaryChange(e.target.checked)}/>{groupBy.length?'Group identical rows':'Totals only'}
     </label>}
   </>;
 }

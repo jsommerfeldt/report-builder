@@ -95,9 +95,9 @@ class PilotTest(unittest.TestCase):
         self.assertEqual(detail["fields"], definition["fields"])
         self.assertEqual(detail["total"], 4)
 
-    def test_grouping_accepts_selected_dimensions_only(self):
+    def test_grouping_accepts_selected_source_columns_only(self):
         state = "customer.shippingstate"
-        for value in (None, state, [state, state], [False], [[state]], ["sales.sales"], ["trip.tripnumber"]):
+        for value in (None, state, [state, state], [False], [[state]], ["sales.creditsales"], ["trip.tripnumber"]):
             with self.subTest(value=value), self.assertRaises(InvalidDefinition):
                 self.snapshot.preview({**self.d, "groupBy": value})
         dimension_only = {**self.d, "fields": [state], "groupBy": []}
@@ -124,6 +124,44 @@ class PilotTest(unittest.TestCase):
                         {"sales.creditsales": "sum"}):
             with self.subTest(invalid=invalid), self.assertRaises(InvalidDefinition):
                 self.snapshot.preview({**query, "aggregations": invalid})
+
+    def test_numeric_grouping_has_separate_slots_for_source_and_measure(self):
+        sales, total = "sales.sales", "measure.total"
+        self.snapshot.facts.append(dict(self.snapshot.facts[0]))
+        formula = {"name": "Total", "format": "currency", "left": {"field": sales, "aggregation": "sum"}}
+        query = {**self.d, "fields": [sales, total], "groupBy": [sales], "measures": {total: formula}}
+        self.assertEqual(self.snapshot.preview(query)["rows"], [["14.20", "28.40"], ["-2.10", "-2.10"], [None, None]])
+        self.assertEqual(self.snapshot.preview({**query, "fields": [total], "groupBy": []})["rows"], [["26.30"]])
+        self.assertEqual(self.snapshot.preview({**self.d, "fields": [sales]})["rows"], [["26.30"]])
+        with self.assertRaises(InvalidDefinition):
+            self.snapshot.preview({**query, "aggregations": {sales: "sum"}})
+
+    def test_typed_measures_ignore_blanks_and_evaluate_per_group(self):
+        sales, state = "sales.sales", "customer.shippingstate"
+        measures = {key: {"name": key, "format": "quantity", "left": {"field": field, "aggregation": method}}
+                    for key, field, method in [("measure.middle", sales, "median"), ("measure.prices", sales, "unique"),
+                                               ("measure.cities", "customer.shippingcity", "unique"),
+                                               ("measure.dates", "sales.reporting_date", "unique")]}
+        query = {**self.d, "fields": [state, *measures], "measures": measures, "groupBy": [state]}
+        self.assertEqual(self.snapshot.preview(query)["rows"],
+                         [["MN", "6.05", "2", "1", "1"], ["~NO", None, "0", "0", "1"]])
+        self.snapshot.facts.append(dict(self.snapshot.facts[0]))
+        self.assertEqual(self.snapshot.preview(query)["rows"][0], ["MN", "14.20", "2", "1", "1"])
+        filtered = {**query, "filters": [{"field": "measure.middle", "op": "gt", "value": "10",
+                                          "enabled": True, "scope": "output"}]}
+        self.assertEqual(self.snapshot.preview(filtered)["rows"], [["MN", "14.20", "2", "1", "1"]])
+
+    def test_datetime_count_distinct_and_invalid_measure_type_combinations(self):
+        snapshot = self.expanded_fixture(with_dispatch_time=True)
+        formula = {"name": "Times", "format": "quantity", "left": {"field": "trip.dispatchdatetime", "aggregation": "unique"}}
+        self.assertEqual(snapshot.preview({**self.d, "version": 2, "fields": ["measure.times"],
+                                           "measures": {"measure.times": formula}})["rows"], [["1"]])
+        for invalid in ({**formula, "left": {"field": "customer.shippingstate", "aggregation": "median"}},
+                        {**formula, "operator": "+", "right": {"constant": "1"}},
+                        {**formula, "left": {"field": "sales.sales", "aggregation": "median"},
+                         "operator": "/", "right": formula["left"]}):
+            with self.subTest(invalid=invalid), self.assertRaises(InvalidDefinition):
+                snapshot.preview({**self.d, "version": 2, "fields": ["measure.bad"], "measures": {"measure.bad": invalid}})
 
     def test_measure_operands_filters_order_and_persistence(self):
         sales = {"field": "sales.sales", "aggregation": "sum"}

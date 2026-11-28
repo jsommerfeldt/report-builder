@@ -1,5 +1,5 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {Aggregation, aggregationLabels, Catalog, ColumnNames, Field, Preview, sourceColumn} from './client';
+import {Aggregation, Catalog, ColumnNames, Field, Preview, resultLabel, sourceColumn} from './client';
 import {Icon} from './Icon';
 import {ReorderMotion} from './ReorderMotion';
 import {showPreviewInsertionLine} from './previewInsertionLine';
@@ -18,11 +18,6 @@ export function resultCell(value: string | null, field: Field, aggregation?:Aggr
   if (field.kind === 'percent') return percent.format(Number(value));
   if (field.kind === 'quantity') return quantity.format(Number(value));
   return value;
-}
-export function resultLabel(field:Field, aggregation?:Aggregation, name?:string) {
-  if(name)return name;
-  if(aggregation==='unique')return 'Unique count of '+field.label;
-  return aggregation && aggregation!=='sum'?aggregationLabels[aggregation]+' of '+field.label:field.label;
 }
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:string;
   entities:Catalog['entities']; columnNames?:ColumnNames; paneRef:React.Ref<HTMLElement>;

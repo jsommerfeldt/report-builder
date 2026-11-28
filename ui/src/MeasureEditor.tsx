@@ -1,29 +1,39 @@
 import React,{useState} from 'react';
 import {AggregateTerm,aggregationLabels,Field,Measure,MeasureFormat,MeasureOperator,numericAggregations,NumericAggregation} from './client';
 import {isNumericFilterValue} from './ValuePicker';
+import {defaultAggregation,defaultMeasureFormat} from './measureConversion';
 
 interface Props {
   fields:Field[];
+  source?:Field;
   initial?:Measure;
   groupingNotice?:string;
   onApply(measure:Measure):void;
   onCancel():void;
 }
 
-export function MeasureEditor({fields,initial,groupingNotice,onApply,onCancel}:Props) {
-  const [name,setName]=useState(initial?.name??'New measure');
-  const [left,setLeft]=useState<AggregateTerm>(initial?.left??{field:fields[0].id,aggregation:'sum'});
+export function MeasureEditor({fields,source,initial,groupingNotice,onApply,onCancel}:Props) {
+  const numericFields=fields.filter(field=>field.measure);
+  const startingField=source??numericFields[0]??fields[0];
+  const [name,setName]=useState(initial?.name??source?.label??'New measure');
+  const [left,setLeft]=useState<AggregateTerm>(initial?.left??{field:startingField.id,aggregation:defaultAggregation(startingField)});
   const [chosenFormat,setFormat]=useState<MeasureFormat|undefined>(initial?.format);
-  const firstField=fields.find(f=>f.id===left.field);
-  const format=chosenFormat??(left.aggregation!=='count' && firstField?.kind==='currency'?'currency':'quantity');
+  const firstField=fields.find(f=>f.id===left.field)!;
+  const format=chosenFormat??defaultMeasureFormat(firstField,left.aggregation);
   const [operator,setOperator]=useState<MeasureOperator|''>(initial?.operator??'');
   const second=initial?.right;
-  const [right,setRight]=useState<AggregateTerm>(second && 'field' in second?second:{...left});
+  const defaultRight:AggregateTerm=firstField.measure?left:{field:numericFields[0]?.id??'',aggregation:'sum'};
+  const [right,setRight]=useState<AggregateTerm>(second && 'field' in second?second:defaultRight);
   const [useConstant,setUseConstant]=useState(!!second && 'constant' in second);
   const [constant,setConstant]=useState(second && 'constant' in second?second.constant:'');
   const valid=name.trim().length>0 && (!operator || !useConstant || isNumericFilterValue(constant));
   const aggregationOptions=numericAggregations.map(value=><option key={value} value={value}>{aggregationLabels[value]}</option>);
-  const fieldOptions=fields.map(f=><option key={f.id} value={f.id}>{f.label}</option>);
+  function chooseFirst(id:string) {
+    const field=fields.find(f=>f.id===id)!;
+    const aggregation=field.measure===firstField.measure?left.aggregation:defaultAggregation(field);
+    setLeft({field:id,aggregation});
+    if(!field.measure)setOperator('');
+  }
   function apply(e:React.FormEvent) {
     e.preventDefault();
     if(!valid)return;
@@ -39,13 +49,17 @@ export function MeasureEditor({fields,initial,groupingNotice,onApply,onCancel}:P
     <fieldset><legend>Calculation</legend>
       <div className="measure-term">
         <select aria-label="First aggregation" value={left.aggregation}
-          onChange={e=>setLeft({...left,aggregation:e.target.value as NumericAggregation})}>{aggregationOptions}</select>
-        <select aria-label="First numeric field" value={left.field} onChange={e=>setLeft({...left,field:e.target.value})}>{fieldOptions}</select>
+          onChange={e=>setLeft({...left,aggregation:e.target.value as NumericAggregation})}>
+          {firstField.measure?aggregationOptions:<option value="unique">{aggregationLabels.unique}</option>}
+        </select>
+        <select aria-label="First field" title={firstField.label} value={left.field} onChange={e=>chooseFirst(e.target.value)}>
+          {fields.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}
+        </select>
       </div>
-      <select aria-label="Operation" value={operator} onChange={e=>setOperator(e.target.value as MeasureOperator|'')}>
+      {firstField.measure && <select aria-label="Operation" value={operator} onChange={e=>setOperator(e.target.value as MeasureOperator|'')}>
         <option value="">Single aggregate</option><option value="+">+ Add</option><option value="-">− Subtract</option>
         <option value="*">× Multiply</option><option value="/">÷ Divide</option>
-      </select>
+      </select>}
       {operator && <div className="measure-term">
         <select aria-label="Second aggregation or constant" value={useConstant?'constant':right.aggregation} onChange={e=>{
           setUseConstant(e.target.value==='constant');
@@ -53,7 +67,10 @@ export function MeasureEditor({fields,initial,groupingNotice,onApply,onCancel}:P
         }}>{aggregationOptions}<option value="constant">Constant</option></select>
         {useConstant?<input aria-label="Constant value" placeholder="Enter a number" inputMode="decimal" maxLength={160}
           value={constant} onChange={e=>setConstant(e.target.value)}/>:
-          <select aria-label="Second numeric field" value={right.field} onChange={e=>setRight({...right,field:e.target.value})}>{fieldOptions}</select>}
+          <select aria-label="Second numeric field" title={numericFields.find(f=>f.id===right.field)?.label}
+            value={right.field} onChange={e=>setRight({...right,field:e.target.value})}>
+            {numericFields.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}
+          </select>}
       </div>}
     </fieldset>
     <label>Display format<select value={format} onChange={e=>setFormat(e.target.value as MeasureFormat)}>

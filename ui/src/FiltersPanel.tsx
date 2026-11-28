@@ -1,5 +1,5 @@
 import React, {useLayoutEffect,useRef} from 'react';
-import {aggregationLabels,Catalog,ColumnNames,Definition,Field,FilterOp,Mode,RelativePeriod,ReportClient,ReportFilter,sourceColumn} from './client';
+import {Catalog,ColumnNames,Definition,Field,FilterOp,Mode,RelativePeriod,ReportClient,ReportFilter,sourceColumn} from './client';
 import {Icon} from './Icon';
 import {EditableColumnName} from './EditableColumnName';
 import {isNumericFilterValue,MatchCaseButton,ValuePicker} from './ValuePicker';
@@ -96,12 +96,10 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   }
   function outputHint(field:Field) {
     const name=columnNames?.[field.id]??field.label;
-    const method=aggregations?.[field.id]??'sum';
-    const result=mode==='summary' && field.entity!=='measure'?aggregationLabels[method==='none'?'sum':method]+' of '+name:name;
-    const changes=!selectedFields.includes(field.id)?' Adds '+name+' to Columns.'
-      :mode==='summary' && method==='none'?' Sets its aggregation to Sum.'
+    const changes=!selectedFields.includes(field.id)?' Shows '+name+' in Preview.'
+      :mode==='summary' && aggregations?.[field.id]==='none'?' Groups by '+name+'.'
       :editor?.moveField?' Keeps it in Columns.':'';
-    return ['Filters each result row by '+result+'.'+changes, field.entity==='measure'?groupingNotice:'',
+    return ['Filters each result row by '+name+'.'+changes, field.entity==='measure'?groupingNotice:'',
       field.kind==='percent'?'Enter 0.25 for 25%.':''].filter(Boolean).join(' ');
   }
   function closeEditor() {

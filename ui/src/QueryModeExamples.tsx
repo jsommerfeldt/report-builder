@@ -31,10 +31,10 @@ function ModeExample({title,description,rows}:{
 export function QueryModeExamples() {
   return <div className="mode-comparison">
     <ModeExample title="Detail rows"
-      description={<>Start with <strong>Sales</strong> alone, choose <strong>None</strong>, then add <strong>Shipping State</strong>.</>}
+      description={<>Add <strong>Shipping State</strong> and <strong>Sales</strong> to Columns, then clear <strong>Group identical rows</strong>.</>}
       rows={detailRows}/>
     <ModeExample title="Grouped totals"
-      description={<>In a new dataset, add both fields and keep <strong>Sum</strong> on <strong>Sales</strong>.</>}
+      description={<>On the <strong>Sales</strong> column, choose <strong>Measure</strong> and apply <strong>Sum</strong>. Each state now has one total.</>}
       rows={[...totalsByState]}/>
   </div>;
 }

@@ -13,7 +13,7 @@ Install Python 3.13 through the Windows Python launcher, Node.js 24, and pnpm 11
 
 Build downloads the pinned Python and frontend dependencies. Start launches the local service and opens an authorized browser tab at `http://127.0.0.1:8784`. For later launches, double-click **Open Report Builder.cmd** or run `.\pilot.ps1 -Action Open` if the service is already running. An agent can use `Start -NoBrowser` followed by `Status`, then hand off with `Open` to launch the browser.
 
-Choose **New dataset**, add **Sales Company** and **Sales** from Objects, and click the play button beside the **Preview** title. Preview shows totals for `0001` and `0030`.
+Choose **New dataset**, add **Sales Company** and **Sales** from Objects, then open **Columns**. Click **Measure** beside Sales, accept **Sum** with **Add measure**, and run Preview using the play button above Save. Preview shows totals for `0001` and `0030`.
 
 The [bundled snapshot](bundled-snapshot/) contains the complete pilot export for companies `0001` and `0030` from November 9 through 15, 2026, inclusive. It contains 233,735 sales rows and the corresponding customer, product, trip, and warehouse tables. The app reads these five CSVs directly on a fresh profile and verifies their hashes, relationships, row counts, and totals against the manifest at startup. Running the bundled export requires no PostgreSQL client, warehouse credentials, or saved dataset files.
 
@@ -47,13 +47,15 @@ In **Trash**, choose **Delete permanently** and confirm to remove a saved report
 **Schedule** opens a delivery draft for the selected report. Choose a recurrence, local time, time zone and To, Cc and Bcc recipients. One draft per report is saved in this browser profile. Opening Schedule again lets you edit or remove it. Email delivery is inactive.
 
 1. In **Objects**, expand Sales, Customers, Products, Trips, or Warehouses, or search for a field. Click a field to add it or drag it into **Columns**. Drag columns to reorder them. **Warehouse Code**, **Warehouse Name**, and **Warehouse Company** describe the warehouse recorded on the sale.
-2. In **Columns**, non-numeric fields group the results by default. For numeric fields, use the dropdown to choose a calculation. **Count** counts nonblank values, and **None** keeps a column for detail rows. When no columns define groups, clear **Totals only** to see one row per sale. The **?** icon shows both views.
+2. In **Columns**, selected source fields group the results by their values. With only source columns visible, clear **Group identical rows** to see individual sales. Choose **Measure** beside any column to open its prefilled formula. **Add measure** replaces that grouping column in the same output position. **Cancel** keeps the original column.
 3. In **Columns**, turn on **Sort** for each visible column and choose **Asc** or **Desc**. **Run preview** above **Save dataset** in the sidebar displays the first 50 matching rows after sorting and sizes columns to those rows. Hover over a column name to see its original table and column, or click the name to edit it in place.
 4. Choose **Save dataset** and give the definition a name. Choose **Datasets** to return to the library. Saving an existing dataset updates its revision. If another tab saved first, reopen that revision before editing again.
 
-With no groups selected, **Totals only** calculates the selected aggregations across all matching sales in one row.
+A measure with no grouping columns calculates one result across all matching sales. When an older summary opens in the editor, its numeric column aggregations appear as equivalent measures with their display names, positions, sorts, and output filters.
 
 Choose **Measures → + Measure** to create a named calculation for the current dataset. For **Sales per Case Equivalent**, select **Sum** of **Sales**, **÷ Divide**, and **Sum** of **Shipped Case Equivalents**. Choose **Currency**, add the measure, and run Preview. The source columns can stay in Objects. Adding **Sales Company** groups the result by company. Without a grouping column the formula uses all matching sales. Division by zero displays a blank.
+
+You can also drop a numeric field from **Objects** onto the **Measures** pane or its **Σ** sidebar button. The editor starts with that field and **Sum**. If the field is already in Columns, applying the formula converts it. Text, date, and date/time columns start with **Count distinct**. Numeric measures also support **Average**, **Median**, **Minimum**, **Maximum**, **Count**, and **Count distinct**. Median ignores blanks and averages the middle pair for an even count. Count distinct counts each nonblank value once per group.
 
 Click a measure's name in **Measures** to edit its formula. Use **Show** to include it in Preview or hide it for later use. You can also find it under **Objects → Measures**. Measure filters apply to **Output rows** after aggregation and before sorting. For a percentage threshold, enter the ratio (for example, `0.25` for 25%).
 
@@ -73,7 +75,7 @@ Drag a field from **Objects** into **Filters**, or focus the field in **Objects*
 
 Use one comparison for each end of a numeric or date range. **Before** and **after** exclude the entered date or timestamp. **On or before** and **on or after** include it. **Relative to now** recalculates when the report runs. Days and weeks include today, and date and time fields also support hours counted from the current local time.
 
-For a numeric filter, choose **Input rows** to limit which source rows contribute to the calculation, or **Output rows** to keep results whose displayed number meets the condition. For example, adding **Sales Company** to Columns and filtering **Output rows** for **Sales** of at least 1,000 keeps companies with at least 1,000 in total sales when Sales uses Sum. Applying an output filter adds the numeric column to Columns if needed. In detail mode, both scopes use individual row values.
+For a numeric source filter, choose **Input rows** to limit the sales included or **Output rows** to filter the grouped values. Converting a column carries its output filters to the new measure. Its input filters still apply to the source. For example, grouping by **Sales Company** and filtering a **Sum of Sales** measure to at least 1,000 keeps companies with at least 1,000 in total sales.
 
 Click the title to rename the draft. Choose **Apply title**, then **Save dataset** to persist it. Saving under another dataset's name prompts for confirmation. **Replace dataset** updates the named target. When editing a different previously saved dataset, its original definition stays available under its original name.
 

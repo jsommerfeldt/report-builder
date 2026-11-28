@@ -207,7 +207,8 @@ button.field-row { width: 100%; text-align: left; }
 .measure-editor label { display: grid; gap: 3px; }
 .measure-editor fieldset { display: grid; gap: 5px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .measure-editor legend { padding: 0 0 3px; }
-.measure-term { display: grid; grid-template-columns: clamp(84px, 32%, 104px) minmax(0, 1fr); gap: 5px; }
+.measure-term { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px; }
+.measure-term > select:first-child { width: auto; min-width: 84px; }
 .measure-editor :is(input, select) { width: 100%; min-width: 0; min-height: 30px; padding: 3px 6px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--surface); font-size: 12px; font-weight: 400; }
 .measure-heading input { font-size: 15px; font-weight: 600; }
 .measure-grid { display: grid; grid-template-columns: minmax(88px, 1fr) 36px 41px 45px 36px; align-items: center; gap: 4px; padding: 3px 5px; }
@@ -253,7 +254,7 @@ button.field-row { width: 100%; text-align: left; }
 .column-name-input { width: 100%; min-width: 0; padding: 2px 3px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--surface); user-select: text; }
 .column-name-input:focus-visible { outline-offset: 0; }
 .field-sort { justify-self: center; }
-.field-grouping, .field-priority, .field-direction {
+.column-measure, .field-priority, .field-direction {
   min-width: 0;
   width: 100%;
   padding: 3px 2px;
@@ -262,7 +263,8 @@ button.field-row { width: 100%; text-align: left; }
   background: var(--surface);
   font-size: 11px;
 }
-.field-grouping { padding-inline-start: 4px; }
+.column-measure { color: var(--accent-hover); font-weight: 600; }
+.column-measure:hover:enabled { background: var(--accent-subtle); border-color: var(--accent); }
 .field-direction[aria-checked=true]:enabled { color: var(--accent-hover); background: var(--accent-subtle); }
 .remove-field { display: grid; place-items: center; min-height: 23px; padding: 2px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--surface); color: var(--danger); }
 .remove-field:hover { background: var(--danger-subtle); color: var(--danger); }
