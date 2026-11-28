@@ -44,6 +44,7 @@ class Field:
     column: str
     label: str
     kind: str = "text"
+    aggregations: tuple[str, ...] | None = None
 
     @property
     def id(self):
@@ -100,17 +101,27 @@ class InvalidDefinition(ValueError):
     pass
 
 
-def validate_measures(measures):
+class ModelChanged(InvalidDefinition):
+    """The requested data model and its current bindings differ."""
+
+
+class ModelUnavailable(RuntimeError):
+    """The configured PostgreSQL model cannot serve the request."""
+
+
+def validate_measures(measures, source_fields=BY_ID):
     if not isinstance(measures, dict):
         raise InvalidDefinition("Invalid dataset measures.")
 
     def validate_aggregate(term, *, numeric_only):
         if not isinstance(term, dict) or set(term) != {"field", "aggregation"}:
             raise InvalidDefinition("Choose a source field and aggregation for the measure.")
-        field = BY_ID.get(term["field"]) if isinstance(term["field"], str) else None
+        field = source_fields.get(term["field"]) if isinstance(term["field"], str) else None
         if not field or (numeric_only and not field.measure):
             raise InvalidDefinition("Choose an available source field. Arithmetic requires numeric fields.")
-        options = MEASURE_AGGREGATIONS if field.measure else ("unique",)
+        options = field.aggregations
+        if options is None:
+            options = MEASURE_AGGREGATIONS if field.measure else ("unique",)
         if term["aggregation"] not in options:
             raise InvalidDefinition("Choose an aggregation supported by the source field.")
 
@@ -139,9 +150,9 @@ def validate_measures(measures):
     return {key: {**m, "name": m["name"].strip()} for key, m in measures.items()}
 
 
-def dataset_fields(measures):
-    return {**BY_ID, **{key: Field("measure", key.split(".", 1)[1], m["name"], m["format"])
-                       for key, m in measures.items()}}
+def dataset_fields(measures, source_fields=BY_ID):
+    return {**source_fields, **{key: Field("measure", key.split(".", 1)[1], m["name"], m["format"])
+                               for key, m in measures.items()}}
 
 
 def describe_table(entity, relation, column_names, primary_key, references):
@@ -244,32 +255,32 @@ def validate_filters(rules, fields=BY_ID):
     return rules
 
 
-def summary_fields(definition):
+def summary_fields(definition, source_fields=BY_ID):
     group_by = definition.get("groupBy")
     aggregations = definition.get("aggregations", {})
     measures = definition.get("measures", {})
     return [key for key in definition["fields"] if
-            key in measures or (aggregations.get(key) != "none" if BY_ID[key].measure
+            key in measures or (aggregations.get(key) != "none" if source_fields[key].measure
              else key in aggregations or group_by is None or key in group_by)]
 
 
-def validate_definition(value):
+def validate_definition(value, source_fields=BY_ID, *, source="sales", versions=(1, 2)):
     if (not isinstance(value, dict)
             or set(value) - {"filters", "order", "groupBy", "aggregations", "columnNames", "measures"}
             != {"version", "source", "mode", "fields"}):
         raise InvalidDefinition("The dataset definition has an unsupported format.")
-    if type(value["version"]) is not int or value["version"] not in (1, 2) or value["source"] != "sales":
+    if type(value["version"]) is not int or value["version"] not in versions or value["source"] != source:
         raise InvalidDefinition("The dataset source or definition version is unavailable.")
     if value["mode"] not in ("detail", "summary"):
         raise InvalidDefinition("Choose a detail or summary preview.")
-    measures = validate_measures(value.get("measures", {}))
-    fields = dataset_fields(measures)
+    measures = validate_measures(value.get("measures", {}), source_fields)
+    fields = dataset_fields(measures, source_fields)
     ids = value["fields"]
     if not isinstance(ids, list) or not 1 <= len(ids) <= len(fields):
         raise InvalidDefinition("Choose at least one available field.")
     if any(not isinstance(key, str) or key not in fields for key in ids) or len(set(ids)) != len(ids):
         raise InvalidDefinition("Each selected field must be available and appear once.")
-    result = {"version": value["version"], "source": "sales", "mode": value["mode"], "fields": list(ids)}
+    result = {"version": value["version"], "source": source, "mode": value["mode"], "fields": list(ids)}
     if measures:
         result["measures"] = measures
         if value["mode"] == "detail" and any(key in measures for key in ids):
@@ -298,15 +309,20 @@ def validate_definition(value):
     if "aggregations" in value:
         aggregations = value["aggregations"]
         if not isinstance(aggregations, dict) or any(
-            key not in ids or key in measures or method not in (NUMERIC_AGGREGATIONS if fields[key].measure else DIMENSION_AGGREGATIONS)
-            for key, method in aggregations.items()
+            key not in ids or key in measures for key in aggregations
         ):
             raise InvalidDefinition("Choose a supported aggregation for each selected column.")
+        for key, method in aggregations.items():
+            field = fields[key]
+            allowed = NUMERIC_AGGREGATIONS if field.measure else DIMENSION_AGGREGATIONS
+            if method not in allowed or (field.aggregations is not None and method != "none"
+                                         and method not in field.aggregations):
+                raise InvalidDefinition("Choose a supported aggregation for " + field.label + ".")
         if aggregations:
-            if any(BY_ID[key].measure and key in aggregations for key in result.get("groupBy", ())):
+            if any(fields[key].measure and key in aggregations for key in result.get("groupBy", ())):
                 raise InvalidDefinition("A numeric column cannot be both grouped and aggregated.")
             result["aggregations"] = dict(aggregations)
-    output_ids = summary_fields(result) if result["mode"] == "summary" else ids
+    output_ids = summary_fields(result, source_fields) if result["mode"] == "summary" else ids
     if not output_ids:
         raise InvalidDefinition("Choose a column to group by or a numeric column to aggregate.")
     if any(rule.get("scope") == "output" and rule["field"] not in output_ids for rule in result.get("filters", ())):
@@ -318,7 +334,7 @@ def validate_definition(value):
         by_field = {}
         for item in order:
             if (not isinstance(item, dict) or set(item) - {"enabled", "priority"} != {"field", "direction"}
-                    or item["field"] not in ids or item["field"] in by_field
+                    or not isinstance(item["field"], str) or item["field"] not in ids or item["field"] in by_field
                     or type(item.get("enabled", True)) is not bool
                     or item["direction"] not in ("asc", "desc")):
                 raise InvalidDefinition("Order by each output field at most once.")

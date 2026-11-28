@@ -1,0 +1,636 @@
+{
+  "tables": {
+    "sales": {
+      "schema": "public",
+      "name": "fact_sales",
+      "label": "Sales",
+      "fields": [
+        { "column": "sales", "label": "Sales", "kind": "currency" },
+        { "column": "creditsales", "label": "Credit Sales", "kind": "currency" },
+        { "column": "shipquantitycseq", "label": "Shipped Case Equivalents", "kind": "quantity" }
+      ],
+      "labels": {
+        "sales": "Sales",
+        "creditsales": "Credit Sales",
+        "shipquantitycseq": "Shipped Case Equivalents",
+        "it_key": "Transaction Key"
+      }
+    },
+    "purchasing": {
+      "schema": "public",
+      "name": "fact_purchasing",
+      "label": "Purchasing",
+      "fields": [
+        { "column": "orderquantity", "label": "Ordered Quantity", "kind": "quantity" },
+        { "column": "receivequantity", "label": "Received Quantity", "kind": "quantity" },
+        {
+          "column": "productcost",
+          "label": "Product Cost",
+          "kind": "currency",
+          "aggregations": [
+            "count",
+            "unique"
+          ]
+        }
+      ],
+      "labels": {
+        "orderquantity": "Ordered Quantity",
+        "receivequantity": "Received Quantity",
+        "productcost": "Product Cost"
+      }
+    },
+    "po": {
+      "schema": "public",
+      "name": "dim_po",
+      "label": "Purchase Orders",
+      "fields": [
+        { "column": "ponumber", "label": "Purchase Order Number" },
+        { "column": "poline", "label": "Purchase Order Line" },
+        { "column": "postatus", "label": "Purchase Order Status" }
+      ],
+      "labels": {
+        "ponumber": "Purchase Order Number",
+        "poline": "Purchase Order Line",
+        "postatus": "Purchase Order Status"
+      }
+    },
+    "customers": {
+      "schema": "public",
+      "name": "dim_customers",
+      "label": "Customers",
+      "fields": [
+        { "column": "customer", "label": "Customer Number" },
+        { "column": "customername", "label": "Customer Name" },
+        { "column": "shippingcity", "label": "Shipping City" },
+        { "column": "shippingstate", "label": "Shipping State" },
+        { "column": "customercompany", "label": "Customer Company" },
+        { "column": "customerregiondescription", "label": "Customer Region" },
+        { "column": "shippingzip", "label": "Shipping ZIP" },
+        { "column": "salesparentcustomername", "label": "Sales Parent Customer" }
+      ],
+      "labels": {
+        "customer": "Customer Number",
+        "customername": "Customer Name",
+        "shippingcity": "Shipping City",
+        "shippingstate": "Shipping State",
+        "customercompany": "Customer Company",
+        "customerregiondescription": "Customer Region",
+        "shippingzip": "Shipping ZIP",
+        "salesparentcustomername": "Sales Parent Customer"
+      }
+    },
+    "products": {
+      "schema": "public",
+      "name": "dim_products",
+      "label": "Products",
+      "fields": [
+        { "column": "productnumber", "label": "Product Number" },
+        { "column": "productdesc", "label": "Product Description" },
+        { "column": "packaging", "label": "Packaging" },
+        { "column": "productcompany", "label": "Product Company" },
+        { "column": "departmentdescription", "label": "Department" },
+        { "column": "commoditydescription", "label": "Commodity" },
+        { "column": "classdescription", "label": "Class" }
+      ],
+      "labels": {
+        "productnumber": "Product Number",
+        "productdesc": "Product Description",
+        "packaging": "Packaging",
+        "productcompany": "Product Company",
+        "departmentdescription": "Department",
+        "commoditydescription": "Commodity",
+        "classdescription": "Class"
+      }
+    },
+    "customer_categories": {
+      "schema": "public",
+      "name": "dim_customer_produce_categories",
+      "label": "Customer Produce Categories",
+      "fields": [
+        { "column": "producecategory", "label": "Produce Category" },
+        { "column": "producecategorydescription", "label": "Produce Category Description" }
+      ],
+      "labels": {
+        "producecategory": "Produce Category",
+        "producecategorydescription": "Produce Category Description"
+      }
+    },
+    "transactions": {
+      "schema": "public",
+      "name": "dim_it",
+      "label": "Transactions",
+      "fields": [
+        { "column": "transactionreference", "label": "Transaction Reference" },
+        { "column": "transactionline", "label": "Transaction Line" },
+        { "column": "salesorder", "label": "Sales Order" }
+      ],
+      "labels": {
+        "transactionreference": "Transaction Reference",
+        "transactionline": "Transaction Line",
+        "salesorder": "Sales Order"
+      }
+    },
+    "warehouses": {
+      "schema": "public",
+      "name": "dim_warehouses",
+      "label": "Warehouses",
+      "fields": [
+        { "column": "warehouse", "label": "Warehouse Code" },
+        { "column": "warehousedesc", "label": "Warehouse Name" },
+        { "column": "warehousecompany", "label": "Warehouse Company" }
+      ],
+      "labels": {
+        "warehouse": "Warehouse Code",
+        "warehousedesc": "Warehouse Name",
+        "warehousecompany": "Warehouse Company"
+      }
+    },
+    "trips": {
+      "schema": "public",
+      "name": "dim_trips",
+      "label": "Trips",
+      "fields": [
+        {
+          "column": "tripnumber",
+          "label": "Trip Number",
+          "special": {
+            "key": "trip_key",
+            "values": [
+              { "key": 5, "raw": "~NONE", "label": "No trip assigned" },
+              { "key": 6, "raw": "~ERROR", "label": "Trip data missing" }
+            ]
+          }
+        },
+        {
+          "column": "tripdescription",
+          "label": "Trip Description",
+          "special": {
+            "key": "trip_key",
+            "values": [
+              { "key": 5, "raw": "~NONE", "label": "No trip assigned" },
+              { "key": 6, "raw": "ERROR - MISSING DATA", "label": "Trip data missing" }
+            ]
+          }
+        },
+        {
+          "column": "dispatchdatetime",
+          "label": "Dispatch Date",
+          "id": "dispatchdate",
+          "cast": "date",
+          "special": {
+            "key": "trip_key",
+            "excludeFromRanges": [
+              5,
+              6
+            ],
+            "values": []
+          }
+        },
+        {
+          "column": "dispatchdatetime",
+          "label": "Dispatch Date and Time",
+          "special": {
+            "key": "trip_key",
+            "excludeFromRanges": [
+              5,
+              6
+            ],
+            "values": []
+          }
+        }
+      ],
+      "labels": {
+        "tripnumber": "Trip Number",
+        "tripdescription": "Trip Description",
+        "dispatchdatetime": "Dispatch Date and Time"
+      }
+    },
+    "time": {
+      "schema": "public",
+      "name": "dim_time",
+      "label": "Calendar",
+      "fields": [
+        {
+          "column": "date",
+          "label": "Date",
+          "special": {
+            "key": "time_key",
+            "excludeFromRanges": [
+              -1
+            ],
+            "values": [
+              { "key": -1, "raw": "9999-12-31", "label": "Date unavailable" }
+            ]
+          }
+        },
+        {
+          "column": "year",
+          "label": "Year",
+          "special": {
+            "key": "time_key",
+            "blankKeys": [
+              -1
+            ],
+            "values": []
+          },
+          "aggregations": [
+            "count",
+            "unique"
+          ]
+        },
+        {
+          "column": "monthname",
+          "label": "Month",
+          "special": {
+            "key": "time_key",
+            "blankKeys": [
+              -1
+            ],
+            "values": []
+          }
+        },
+        {
+          "column": "fiscalweek",
+          "label": "Fiscal Week",
+          "special": {
+            "key": "time_key",
+            "blankKeys": [
+              -1
+            ],
+            "values": []
+          },
+          "aggregations": [
+            "count",
+            "unique"
+          ]
+        }
+      ],
+      "labels": {
+        "date": "Date",
+        "year": "Year",
+        "monthname": "Month",
+        "fiscalweek": "Fiscal Week"
+      }
+    },
+    "company_lookup": {
+      "schema": "public",
+      "name": "dim_companies",
+      "label": "Company Lookup",
+      "fields": [],
+      "internal": true
+    }
+  },
+  "models": [
+    {
+      "id": "sales",
+      "label": "Sales",
+      "root": "sales",
+      "grain": [
+        "time_key",
+        "company_key",
+        "it_key",
+        "lot_key"
+      ],
+      "legacySales": true,
+      "relationships": [
+        {
+          "id": "customer",
+          "from": "sales",
+          "table": "customers",
+          "label": "Customer",
+          "pairs": [
+            [
+              "customer_key",
+              "customer_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "ship_to_customer",
+          "from": "sales",
+          "table": "customers",
+          "label": "Ship-to Customer",
+          "pairs": [
+            [
+              "shiptocustomer_key",
+              "customer_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "product",
+          "from": "sales",
+          "table": "products",
+          "label": "Products",
+          "pairs": [
+            [
+              "product_key",
+              "product_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "transaction",
+          "from": "sales",
+          "table": "transactions",
+          "label": "Transactions",
+          "pairs": [
+            [
+              "it_key",
+              "it_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "warehouse",
+          "from": "sales",
+          "table": "warehouses",
+          "label": "Warehouses",
+          "pairs": [
+            [
+              "warehouse_key",
+              "warehouse_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "trip",
+          "from": "sales",
+          "table": "trips",
+          "label": "Trip",
+          "pairs": [
+            [
+              "trip_key",
+              "trip_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "second_trip",
+          "from": "sales",
+          "table": "trips",
+          "label": "Second Trip",
+          "pairs": [
+            [
+              "trip2_key",
+              "trip_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "reporting_date",
+          "from": "sales",
+          "table": "time",
+          "label": "Reporting Date",
+          "pairs": [
+            [
+              "time_key",
+              "time_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "ship_date",
+          "from": "sales",
+          "table": "time",
+          "label": "Ship Date",
+          "pairs": [
+            [
+              "shipdate_key",
+              "time_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "actual_ship_date",
+          "from": "sales",
+          "table": "time",
+          "label": "Actual Ship Date",
+          "pairs": [
+            [
+              "actualshipdate_key",
+              "time_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "delivery_date",
+          "from": "sales",
+          "table": "time",
+          "label": "Delivery Date",
+          "pairs": [
+            [
+              "deliverydate_key",
+              "time_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "header_create_date",
+          "from": "sales",
+          "table": "time",
+          "label": "Header Create Date",
+          "pairs": [
+            [
+              "headercreatedate_key",
+              "time_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "line_create_date",
+          "from": "sales",
+          "table": "time",
+          "label": "Line Create Date",
+          "pairs": [
+            [
+              "linecreatedate_key",
+              "time_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "customer_category",
+          "from": "customer",
+          "table": "customer_categories",
+          "label": "Customer Produce Categories",
+          "pairs": [
+            [
+              "customer_key",
+              "customer_key"
+            ]
+          ],
+          "kind": "membership"
+        },
+        {
+          "id": "ship_to_category",
+          "from": "ship_to_customer",
+          "table": "customer_categories",
+          "label": "Ship-to Produce Categories",
+          "pairs": [
+            [
+              "customer_key",
+              "customer_key"
+            ]
+          ],
+          "kind": "membership"
+        },
+        {
+          "id": "company_lookup",
+          "from": "sales",
+          "table": "company_lookup",
+          "label": "Company Lookup",
+          "pairs": [
+            [
+              "company_key",
+              "company_key"
+            ]
+          ],
+          "kind": "one",
+          "internal": true,
+          "declared": true
+        }
+      ],
+      "fields": [
+        {
+          "column": "company",
+          "label": "Sales Company",
+          "group": "sales",
+          "via": "company_lookup"
+        },
+        {
+          "column": "date",
+          "label": "Reporting Date",
+          "id": "reporting_date",
+          "group": "sales",
+          "via": "reporting_date",
+          "special": {
+            "key": "time_key",
+            "excludeFromRanges": [
+              -1
+            ],
+            "values": [
+              { "key": -1, "raw": "9999-12-31", "label": "Date unavailable" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "purchasing",
+      "label": "Purchasing",
+      "root": "purchasing",
+      "grain": [
+        "order_date_key",
+        "company_key",
+        "po_key"
+      ],
+      "relationships": [
+        {
+          "id": "purchase_order",
+          "from": "purchasing",
+          "table": "po",
+          "label": "Purchase Orders",
+          "pairs": [
+            [
+              "po_key",
+              "po_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "product",
+          "from": "purchasing",
+          "table": "products",
+          "label": "Products",
+          "pairs": [
+            [
+              "product_key",
+              "product_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "warehouse",
+          "from": "purchasing",
+          "table": "warehouses",
+          "label": "Warehouses",
+          "pairs": [
+            [
+              "warehouse_key",
+              "warehouse_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "order_date",
+          "from": "purchasing",
+          "table": "time",
+          "label": "Order Date",
+          "pairs": [
+            [
+              "order_date_key",
+              "time_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "receive_date",
+          "from": "purchasing",
+          "table": "time",
+          "label": "Receive Date",
+          "pairs": [
+            [
+              "receive_date_key",
+              "time_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "expected_date",
+          "from": "purchasing",
+          "table": "time",
+          "label": "Expected Date",
+          "pairs": [
+            [
+              "expected_date_key",
+              "time_key"
+            ]
+          ],
+          "kind": "one"
+        },
+        {
+          "id": "create_date",
+          "from": "purchasing",
+          "table": "time",
+          "label": "Create Date",
+          "pairs": [
+            [
+              "create_date_key",
+              "time_key"
+            ]
+          ],
+          "kind": "one"
+        }
+      ]
+    }
+  ]
+}

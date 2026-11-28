@@ -1,0 +1,275 @@
+"""Integration tests against an explicitly supplied disposable PostgreSQL database."""
+
+import copy
+import json
+import os
+from pathlib import Path
+from secrets import token_hex
+from tempfile import TemporaryDirectory
+import unittest
+from uuid import uuid4
+
+DSN = os.environ.get("REPORT_BUILDER_TEST_POSTGRES_DSN")
+if not DSN:
+    raise unittest.SkipTest("Set REPORT_BUILDER_TEST_POSTGRES_DSN for PostgreSQL integration tests.")
+
+import psycopg
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+from itsdangerous import URLSafeTimedSerializer
+
+from app import make_app
+from csv_source import CsvSnapshot
+from local_paths import BUNDLED_SNAPSHOT, ORIGIN
+from model import InvalidDefinition, ModelChanged
+from model_catalog import CatalogError, build_catalog, read_transaction
+from postgres_source import DEFAULT_CONFIG, PostgresSources
+from report_store import ReportStore
+
+
+REFERENCE = """
+CREATE TABLE dim_companies (company_key smallint PRIMARY KEY, company text);
+CREATE TABLE dim_time (time_key smallint PRIMARY KEY, date date NOT NULL, year smallint, monthname text, fiscalweek smallint);
+CREATE TABLE dim_customers (customer_key int PRIMARY KEY, customer text, customername text,
+    shippingcity text, shippingstate text, customercompany text, customerregiondescription text,
+    shippingzip text, salesparentcustomername text);
+CREATE TABLE dim_products (product_key int PRIMARY KEY, productnumber text, productdesc text, packaging text,
+    productcompany text, departmentdescription text, commoditydescription text, classdescription text);
+CREATE TABLE dim_customer_produce_categories (
+    customer_key int REFERENCES dim_customers, producecategory text, producecategorydescription text,
+    inactive char(1), PRIMARY KEY(customer_key, producecategory));
+CREATE TABLE dim_it (it_key int PRIMARY KEY, transactionreference text, transactionline text, salesorder text);
+CREATE TABLE dim_warehouses (warehouse_key smallint PRIMARY KEY, warehouse text, warehousedesc text, warehousecompany text);
+CREATE TABLE dim_trips (trip_key int PRIMARY KEY, tripnumber text, tripdescription text, dispatchdatetime timestamp);
+CREATE TABLE dim_po (po_key int PRIMARY KEY, ponumber text, poline text, postatus text);
+CREATE TABLE fact_sales (
+    time_key smallint REFERENCES dim_time, company_key smallint NOT NULL, it_key int REFERENCES dim_it, lot_key int,
+    customer_key int REFERENCES dim_customers, shiptocustomer_key int REFERENCES dim_customers,
+    product_key int REFERENCES dim_products, warehouse_key smallint REFERENCES dim_warehouses,
+    trip_key int NOT NULL REFERENCES dim_trips, trip2_key int NOT NULL REFERENCES dim_trips,
+    shipdate_key smallint REFERENCES dim_time, actualshipdate_key smallint REFERENCES dim_time,
+    deliverydate_key smallint REFERENCES dim_time, headercreatedate_key smallint REFERENCES dim_time,
+    linecreatedate_key smallint REFERENCES dim_time, sales double precision, creditsales double precision, shipquantitycseq double precision,
+    PRIMARY KEY (time_key, company_key, it_key, lot_key));
+CREATE TABLE fact_purchasing (
+    order_date_key smallint REFERENCES dim_time, company_key smallint, po_key int REFERENCES dim_po,
+    product_key int REFERENCES dim_products, warehouse_key smallint REFERENCES dim_warehouses,
+    receive_date_key smallint REFERENCES dim_time, expected_date_key smallint REFERENCES dim_time,
+    create_date_key smallint REFERENCES dim_time, orderquantity double precision, receivequantity double precision, productcost numeric,
+    PRIMARY KEY (order_date_key, company_key, po_key));
+"""
+
+SAMPLE = """
+INSERT INTO dim_companies VALUES (1,'0001'), (30,'0030');
+INSERT INTO dim_time VALUES
+  (-1,'9999-12-31',9999,'December',53), (1,'2026-11-09',2026,'November',45),
+  (2,'2026-11-10',2026,'November',46), (3,'2026-11-11',2026,'November',47), (4,'2026-12-01',2026,'December',50);
+INSERT INTO dim_customers (customer_key, customername, shippingstate, shippingzip)
+  VALUES (1,'Fruit & More','MN','00501'), (2,'Metro Market','WI','01001'), (3,'A% Store',NULL,'00001');
+INSERT INTO dim_products (product_key, productnumber, productdesc) VALUES (1,'00010','Apples');
+INSERT INTO dim_customer_produce_categories VALUES
+  (1,'A','Fruit','N'), (1,'B','Fresh','N'), (1,'C','Fresh','N'), (2,'A','Fruit','N');
+INSERT INTO dim_it VALUES (7,'000007','01','0312'), (8,'000008','02','0313'), (9,'000009','01','0314');
+INSERT INTO dim_warehouses VALUES (1,'01','Main','0001');
+INSERT INTO dim_trips VALUES
+  (1,'0007','Route 7','2026-11-10T01:00:00'), (5,'~NONE','~NONE',NULL), (6,'~ERROR','ERROR - MISSING DATA',NULL);
+INSERT INTO dim_po VALUES (1,'00012','01','Open'), (2,'00013','02','Closed');
+INSERT INTO fact_sales VALUES
+  (1,30,7,1,1,2,1,1,5,6,2,3,-1,1,1,100,-10,2),
+  (1,1,8,1,2,1,1,1,1,5,2,3,3,1,1,50,0,1),
+  (1,30,7,2,1,2,1,1,6,1,-1,2,3,1,1,25,-5,1),
+  (4,30,9,1,3,1,1,1,1,1,4,4,4,4,4,999,0,1);
+INSERT INTO fact_purchasing VALUES (1,1,1,1,1,3,2,1,10,8,12.30), (1,1,2,1,1,-1,3,1,7,0,8.00);
+"""
+
+
+def measure(field, aggregation="sum"):
+    return {"left": {"field": field, "aggregation": aggregation}, "format": "quantity", "name": "Total"}
+
+
+def filter_rule(field, op, value, **extra):
+    return {"field": field, "op": op, "value": value, "enabled": True, **extra}
+
+
+class ModelTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.profile = TemporaryDirectory()
+        cls.addClassCleanup(cls.profile.cleanup)
+        cls.profile_path = Path(cls.profile.name)
+        cls.schema = "builder_" + uuid4().hex
+        cls.reader = "reader_" + uuid4().hex
+        password = token_hex(24)
+        cls.reader_dsn = make_conninfo(DSN, user=cls.reader, password=password)
+        cls.config = json.loads(DEFAULT_CONFIG.read_text(encoding="utf-8"))
+        for table in cls.config["tables"].values():
+            table["schema"] = cls.schema
+        cls.config_path = cls.profile_path / "models.json"
+        cls.config_path.write_text(json.dumps(cls.config), encoding="utf-8")
+        with psycopg.connect(DSN) as connection:
+            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(cls.schema)))
+            connection.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(cls.schema)))
+            connection.execute(REFERENCE)
+            connection.execute(SAMPLE)
+            connection.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
+                sql.Identifier(cls.reader), sql.Literal(password)))
+            connection.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(
+                sql.Identifier(cls.schema), sql.Identifier(cls.reader)))
+            connection.execute(sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA {} TO {}").format(
+                sql.Identifier(cls.schema), sql.Identifier(cls.reader)))
+        cls.addClassCleanup(cls.drop)
+        cls.source = PostgresSources(cls.reader_dsn, cls.profile_path, CsvSnapshot(BUNDLED_SNAPSHOT))
+        cls.published = cls.source.sync(cls.config_path)
+
+    @classmethod
+    def drop(cls):
+        with psycopg.connect(DSN) as connection:
+            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(cls.schema)))
+            connection.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(cls.reader)))
+
+    def definition(self, model, fields, **extra):
+        return {**self.source.catalog(model)["starter"], "fields": fields, **extra}
+
+    def test_catalog_and_orders(self):
+        inventory = [table for table in self.published["tables"].values() if not table.get("internal")]
+        self.assertEqual(len(inventory), 10)
+        self.assertEqual(sum(len(t["foreignKeys"]) for t in inventory), 21)
+        sales = self.source.catalog("sales")
+        self.assertEqual([item["id"] for item in sales["models"]], ["sales", "purchasing"])
+        self.assertEqual(next(t for t in sales["tables"] if t["id"] == "sales")["columns"][0]["name"], "time_key")
+        self.assertTrue(any(f["id"] == "ship_to_customer.shippingzip" and f["kind"] == "text" for f in sales["fields"]))
+        self.assertNotIn("company_lookup", {t["id"] for t in sales["tables"]})
+        report = self.definition("purchasing", ["purchase_order.ponumber", "receive_date.date", "measure.qty"],
+                                 measures={"measure.qty": measure("purchasing.orderquantity")})
+        self.assertEqual(self.source.preview(report)["rows"], [["00012", "2026-11-11", "10"], ["00013", "9999-12-31", "7"]])
+        cost = {**report, "measures": {"measure.qty": measure("purchasing.productcost")}}
+        with self.assertRaisesRegex(InvalidDefinition, "aggregation"):
+            self.source.preview(cost)
+
+    def test_role_choices_and_special_values(self):
+        cols = ["customer.shippingzip", "ship_to_customer.shippingzip", "trip.tripnumber", "second_trip.tripnumber",
+                "ship_date.date", "actual_ship_date.date", "delivery_date.fiscalweek"]
+        definition = self.definition("sales", cols, mode="detail")
+        data = self.source.preview(definition)
+        self.assertEqual(data["rows"][1], ["00501", "01001", "~NONE", "~ERROR", "2026-11-10", "2026-11-11", None])
+        rows = self.source.preview({**definition, "filters": [filter_rule("ship_date.date", "gte", "2026-11-01")]})
+        self.assertEqual(rows["total"], 3)
+        rows = self.source.preview({**definition, "filters": [filter_rule("ship_date.date", "in", ["9999-12-31"])]})
+        self.assertEqual(rows["total"], 1)
+        choices = self.source.choices({"source": "sales", "field": "second_trip.tripnumber",
+                                       "query": "missing", "catalogRevision": definition["catalogRevision"]})
+        self.assertEqual(choices["values"], ["~ERROR"])
+
+    def test_membership_filters_and_totals(self):
+        definitions = {"measure.total": measure("sales.sales")}
+        category = "customer_category.producecategory"
+        rule = filter_rule(category, "in", ["A", "B"])
+        base = self.definition("sales", ["measure.total"], filters=[rule], measures=definitions)
+        self.assertEqual(self.source.preview(base)["rows"], [["175"]])
+        grouped = self.source.preview({**base, "fields": [category, "measure.total"]})
+        self.assertEqual(grouped["rows"], [["A", "175"], ["B", "125"], ["C", "125"]])
+        self.assertEqual(grouped["grandTotal"], {"measure.total": "175"})
+        desc = "customer_category.producecategorydescription"
+        grouped = self.source.preview({**base, "fields": [desc, "measure.total"]})
+        self.assertEqual(grouped["rows"], [["Fresh", "125"], ["Fruit", "175"]])
+        self.assertEqual(self.source.preview({**base, "filters": [filter_rule(category, "neq", ["B"])]})["rows"], [["50"]])
+        self.assertEqual(self.source.preview({**base, "filters": [filter_rule(category, "blank", "")]})["rows"], [["999"]])
+        with self.assertRaisesRegex(InvalidDefinition, "one produce-category"):
+            self.source.preview({**base, "fields": [category, "ship_to_category.producecategory", "measure.total"]})
+
+    def test_output_filters_median_text_and_paging(self):
+        formulas = {"measure.total": measure("sales.sales"), "measure.mid": measure("sales.sales", "median")}
+        base = self.definition("sales", ["customer.shippingstate", "measure.total", "measure.mid"], measures=formulas,
+                               filters=[filter_rule("sales.sales", "lt", "500"),
+                                        filter_rule("measure.total", "gte", "80", scope="output")])
+        self.assertEqual(self.source.preview(base)["rows"], [["MN", "125", "62.5000000000000000"]])
+        base = self.definition("sales", ["customer.customername"], mode="detail")
+        self.assertEqual(self.source.preview({**base, "filters": [
+            filter_rule("customer.customername", "contains", "%")]})["rows"], [["A% Store"]])
+        self.assertEqual(self.source.preview(base, offset=1, limit=1)["rows"], [["Fruit & More"]])
+        self.assertEqual(self.source.preview(base, offset=80, limit=1)["total"], 4)
+        empty = self.definition("sales", ["measure.total"], measures=formulas,
+                                filters=[filter_rule("sales.sales", "lt", "0")])
+        self.assertEqual(self.source.preview(empty)["rows"], [])
+
+    def test_legacy_and_compatible_catalog_refresh(self):
+        old = {"version": 1, "source": "sales", "mode": "summary", "fields": ["sales.sales"]}
+        edit = self.source.editable_definition(old)
+        self.assertEqual(edit["version"], 3)
+        self.assertEqual({rule["field"] for rule in edit["filters"]}, {"sales.company", "sales.reporting_date"})
+        self.assertEqual(self.source.preview(old)["rows"], [["125"]])
+        raw = self.definition("sales", ["sales.sales"])
+        saved = self.source.definition(raw)
+        original = self.source.path.read_bytes()
+        config = copy.deepcopy(self.config)
+        config["tables"]["sales"]["fields"][0]["label"] = "Net Sales"
+        path = self.profile_path / "refresh.json"
+        path.write_text(json.dumps(config), encoding="utf-8")
+        try:
+            self.source.sync(path)
+            self.assertEqual(self.source.preview(saved)["total"], 4)
+            config["tables"]["sales"]["fields"].pop(0)
+            path.write_text(json.dumps(config), encoding="utf-8")
+            self.source.sync(path)
+            with self.assertRaisesRegex(ModelChanged, "sales.sales"):
+                self.source.preview(saved)
+            self.assertEqual(self.source.preview(self.definition("purchasing", ["purchase_order.ponumber"]))["total"], 2)
+            good = self.source.path.read_bytes()
+            config["models"][0]["grain"].reverse()
+            path.write_text(json.dumps(config), encoding="utf-8")
+            with self.assertRaises(CatalogError):
+                self.source.sync(path)
+            self.assertEqual(self.source.path.read_bytes(), good)
+        finally:
+            self.source.path.write_bytes(original)
+
+    def test_http_save_reopen_and_run(self):
+        app = make_app(self.source, ReportStore(self.profile_path / "saved"), self.profile_path, "a" * 64)
+        client = app.test_client()
+        self.assertEqual(client.get("/api/catalog", base_url=ORIGIN).status_code, 401)
+        token = URLSafeTimedSerializer("a" * 64, salt="pilot-launch-v1").dumps("open")
+        headers = {"Origin": ORIGIN}
+        self.assertEqual(client.post("/api/session", json={"token": token}, base_url=ORIGIN, headers=headers).status_code, 200)
+        d = client.get("/api/catalog?model=purchasing", base_url=ORIGIN).json["starter"]
+        saved = client.post("/api/reports", json={"name": "Purchase orders", "definition": {
+            **d, "fields": ["purchase_order.ponumber"]}}, base_url=ORIGIN, headers=headers)
+        self.assertEqual(saved.status_code, 201, saved.json)
+        self.assertEqual(client.get(f"/api/reports/{saved.json['id']}", base_url=ORIGIN).json["definition"]["source"], "purchasing")
+        result = client.get(f"/api/reports/{saved.json['id']}/results?revision=1", base_url=ORIGIN)
+        self.assertEqual((result.json["modelId"], result.json["rows"]), ("purchasing", [["00012"], ["00013"]]))
+
+    def test_distinct_schema_with_composite_join(self):
+        schema = self.schema + "_other"
+        with psycopg.connect(DSN) as connection:
+            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+        self.addCleanup(self.drop_schema, schema)
+        with psycopg.connect(DSN) as connection:
+            connection.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
+            connection.execute("""
+              CREATE TABLE "Team Roster" ("Site Key" int, code text, description text, PRIMARY KEY ("Site Key", code));
+              CREATE TABLE "Work Log" (row_id int PRIMARY KEY, "Site Key" int, staff text, "Units %" numeric,
+                FOREIGN KEY ("Site Key", staff) REFERENCES "Team Roster" ("Site Key", code));
+              INSERT INTO "Team Roster" VALUES (1,'001','North'), (2,'001','South');
+              INSERT INTO "Work Log" VALUES (1,1,'001',10), (2,2,'001',30);
+            """)
+            connection.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(sql.Identifier(schema), sql.Identifier(self.reader)))
+            connection.execute(sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA {} TO {}").format(sql.Identifier(schema), sql.Identifier(self.reader)))
+        config = {"tables": {
+            "work": {"schema": schema, "name": "Work Log", "label": "Work Log", "fields": [{"id": "units", "column": "Units %", "label": "Units"}]},
+            "roster": {"schema": schema, "name": "Team Roster", "label": "Roster", "fields": [{"column": "description", "label": "Team"}]}},
+            "models": [{"id": "work", "root": "work", "label": "Work", "grain": ["row_id"], "relationships": [
+                {"id": "team", "from": "work", "table": "roster", "label": "Team", "kind": "one",
+                 "pairs": [["Site Key", "Site Key"], ["staff", "code"]]}]}]}
+        with read_transaction(self.reader_dsn) as connection:
+            inventory = build_catalog(connection, config)
+        self.assertEqual(len(inventory["models"]["work"]["relationships"][0]["pairs"]), 2)
+        with TemporaryDirectory() as profile:
+            source = PostgresSources(self.reader_dsn, Path(profile), self.source.snapshot)
+            source.path.write_text(json.dumps(inventory), encoding="utf-8")
+            definition = {**source.catalog("work")["starter"], "mode": "summary",
+                          "fields": ["team.description", "measure.sum"], "measures": {"measure.sum": measure("work.units")}}
+            self.assertEqual(source.preview(definition)["rows"], [["North", "10"], ["South", "30"]])
+
+    def drop_schema(self, schema):
+        with psycopg.connect(DSN) as connection:
+            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))

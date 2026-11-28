@@ -1,0 +1,385 @@
+"""Compile validated dataset definitions into bounded, read-only PostgreSQL queries."""
+
+from datetime import date, datetime
+from decimal import Decimal
+
+from psycopg import sql
+
+from model import InvalidDefinition, ModelChanged, dataset_fields, filter_operand, relative_range, summary_fields
+from model_catalog import CatalogError, database_scope, key_check, read_inventory
+
+
+def ident(*names):
+    # Psycopg's placeholder parser treats percent signs in quoted identifiers literally only when escaped.
+    return sql.Identifier(*(name.replace("%", "%%") for name in names))
+
+
+def relation(table):
+    return ident(table["schema"], table["name"])
+
+
+def display_value(value):
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.isoformat(sep=" ")
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    return str(value)
+
+
+def and_all(expressions):
+    return sql.SQL(" AND ").join(expressions) if expressions else sql.SQL("TRUE")
+
+
+class Query:
+    def __init__(self, catalog, model, now=None):
+        self.catalog, self.model = catalog, model
+        self.tables, self.groups, self.fields = catalog["tables"], model["groups"], model["fields"]
+        self.root = model["root"]
+        self.aliases = {role: f"t{index}" for index, role in enumerate(self.groups)}
+        self.params = {}
+        self.roles = {self.root}
+        self.required = {self.root: set(model["grain"])}
+        self.now = now or datetime.now()
+
+    def param(self, value):
+        key = f"p{len(self.params)}"
+        self.params[key] = value
+        return sql.Placeholder(key)
+
+    def require(self, role, *keys):
+        self.roles.add(role)
+        self.required.setdefault(role, set()).update(keys)
+        if role != self.root:
+            group = self.groups[role]
+            pairs = group["pairs"]
+            self.required[role].update(right for _, right in pairs)
+            self.require(group["from"], *(left for left, _ in pairs))
+
+    def table(self, role):
+        return self.tables[self.groups[role]["table"]]
+
+    def column(self, role, name):
+        return ident(self.aliases[role], name)
+
+    def reference(self, field_id):
+        field = self.fields[field_id]
+        role = field["via"]
+        special = field.get("special")
+        self.require(role, field["column"], *([special["key"]] if special else []))
+        return field, self.column(role, field["column"])
+
+    def value(self, field_id):
+        field, raw = self.reference(field_id)
+        special, kind = field.get("special", {}), field["kind"]
+        if kind == "text":
+            value = sql.SQL("{}::text COLLATE pg_catalog.\"C\"").format(raw)
+        elif kind in ("currency", "quantity", "percent"):
+            # Preserve the pilot's per-row decimal conversion before aggregation.
+            value = sql.SQL("NULLIF(NULLIF(NULLIF({}::numeric, 'NaN'::numeric), 'Infinity'::numeric), '-Infinity'::numeric)").format(raw)
+        elif field.get("cast") == "date":
+            value = sql.SQL("{}::date").format(raw)
+        else:
+            value = raw
+        # Calendar values such as fiscal week should be blank for a missing date.
+        if blank := special.get("blankKeys"):
+            key = self.column(field["via"], special["key"])
+            value = sql.SQL("CASE WHEN {} = ANY({}) THEN NULL ELSE {} END").format(key, self.param(blank), value)
+        return value
+
+    def grain(self):
+        return [self.column(self.root, key) for key in self.model["grain"]]
+
+    def on(self, role, target_alias):
+        group = self.groups[role]
+        return and_all([
+            sql.SQL("{} = {}").format(self.column(group["from"], left), ident(target_alias, right))
+            for left, right in group["pairs"]
+        ])
+
+    def from_tables(self, expanded=None):
+        root = sql.SQL("{} AS {}").format(relation(self.table(self.root)), ident(self.aliases[self.root]))
+        parts = [root]
+        for role, group in self.groups.items():
+            if role == self.root or role not in self.roles:
+                continue
+            table, alias = relation(self.table(role)), self.aliases[role]
+            if group["kind"] == "membership":
+                if not expanded or role != expanded[0]:
+                    continue
+                columns = sql.SQL(", ").join(ident(alias, key) for key in dict.fromkeys(
+                    self.fields[field]["column"] for field in expanded[1]))
+                # A fact contributes once to each distinct displayed membership. Several
+                # codes can have the same description.
+                parts.append(sql.SQL("LEFT JOIN LATERAL (SELECT DISTINCT {} FROM {} AS {} WHERE {}) AS {} ON TRUE")
+                             .format(columns, table, ident(alias), self.on(role, alias), ident(alias)))
+            else:
+                parts.append(sql.SQL("LEFT JOIN {} AS {} ON {}").format(table, ident(alias), self.on(role, alias)))
+        return sql.SQL(" ").join(parts)
+
+    def check(self, connection):
+        """Check the bindings used by this query in the same PostgreSQL snapshot."""
+        if database_scope(connection) != self.catalog["database"]:
+            raise ModelChanged("The PostgreSQL connection changed. Synchronize the data models again.")
+        required = {}
+        for role, names in self.required.items():
+            required.setdefault(self.groups[role]["table"], set()).update(names)
+        live = read_inventory(connection, {key: self.tables[key] for key in required})
+        checked = set()
+        for key, names in required.items():
+            saved, current = self.tables[key], live.get(key)
+            if (not current or current["kind"] != saved["kind"]
+                    or any(name not in current["columns"] or
+                           any(current["columns"][name][attr] != saved["columns"][name][attr]
+                               for attr in ("type", "base", "required")) for name in names)):
+                raise ModelChanged(f"{saved['label']} changed in PostgreSQL. Synchronize the data models.")
+            if declared := saved.get("declaredKey"):
+                try:
+                    key_check(connection, saved, declared)
+                except CatalogError as error:
+                    raise ModelChanged(str(error)) from None
+                checked.add((key, tuple(declared)))
+        root = self.table(self.root)
+        if self.model["grain"] != live[root["id"]].get("primaryKey") and (root["id"], tuple(self.model["grain"])) not in checked:
+            raise ModelChanged(f"{root['label']} has a changed primary key. Synchronize the data models.")
+        for role in self.roles - {self.root}:
+            group = self.groups[role]
+            parent, target = self.table(group["from"]), self.table(role)
+            reverse = group["kind"] == "membership"
+            owner, referenced = (target, parent) if reverse else (parent, target)
+            pairs = [pair[::-1] for pair in group["pairs"]] if reverse else group["pairs"]
+            columns = [right for _, right in pairs]
+            if (columns not in live[referenced["id"]]["keys"]
+                    and (referenced["id"], tuple(columns)) not in checked):
+                raise ModelChanged(f"{group['label']} has a changed join key. Synchronize the data models.")
+            if group["evidence"] == "constraint" and {"table": referenced["id"], "pairs": pairs} not in live[owner["id"]]["foreignKeys"]:
+                raise ModelChanged(f"{group['label']} has a changed relationship. Synchronize the data models.")
+
+    def operand(self, field, value):
+        # Let PostgreSQL lowercase text on both sides using its database locale.
+        if field.kind == "text":
+            return value
+        parsed = filter_operand(field, value)
+        return date.fromisoformat(parsed) if field.kind == "date" else parsed
+
+    def predicate(self, expr, field, rule):
+        op, value = rule["op"], rule["value"]
+        blank = sql.SQL("({} IS NULL OR {} = '')").format(expr, expr) if field.kind == "text" else sql.SQL("{} IS NULL").format(expr)
+        if op == "blank":
+            return blank
+        if op == "relative":
+            start, end = relative_range(field, value, self.now)
+            if field.kind == "date":
+                start, end = date.fromisoformat(start), date.fromisoformat(end)
+            return sql.SQL("({} >= {} AND {} < {})").format(expr, self.param(start), expr, self.param(end))
+        insensitive = field.kind == "text" and not rule.get("caseSensitive")
+        # Apply the database default locale for case conversion, then use deterministic equality.
+        lower = sql.SQL("lower({} COLLATE pg_catalog.\"default\") COLLATE pg_catalog.\"C\"")
+        search = lower.format(expr) if insensitive else expr
+
+        def parameter(item):
+            bound = self.param(self.operand(field, item))
+            if field.kind != "text":
+                return bound
+            text = sql.SQL("{}::text").format(bound)
+            return lower.format(text) if insensitive else text
+
+        if op in ("in", "neq"):
+            terms = value if isinstance(value, list) else [value]
+            choices = sql.SQL(", ").join(parameter(item) for item in terms)
+            match = sql.SQL("{} IN ({})").format(search, choices)
+            if op == "neq":
+                return sql.SQL("(NOT ({}) AND NOT ({}))").format(match, blank)
+            return match
+        term = parameter(value)
+        if op in ("contains", "not_contains", "starts_with", "ends_with"):
+            if op == "starts_with":
+                return sql.SQL("starts_with({}, {})").format(search, term)
+            if op == "ends_with":
+                return sql.SQL("right({}, length({})) = {}").format(search, term, term)
+            contains = sql.SQL("strpos({}, {}) > 0").format(search, term)
+            return contains if op == "contains" else sql.SQL("(NOT ({}) AND NOT ({}))").format(contains, blank)
+        comparison = {"eq": "=", "gt": ">", "gte": ">=", "lt": "<", "lte": "<="}[op]
+        return sql.SQL("{} {} {}").format(search, sql.SQL(comparison), term)
+
+    def input_predicate(self, definition_fields, rule):
+        key = rule["field"]
+        field = definition_fields[key]
+        spec = self.fields[key]
+        role = spec["via"]
+        expr = self.value(key)
+        if self.groups[role].get("kind") != "membership":
+            match = self.predicate(expr, field, rule)
+            special = spec.get("special", {})
+            if special.get("excludeFromRanges") and rule["op"] in ("gt", "gte", "lt", "lte", "relative"):
+                allowed = sql.SQL("NOT ({} = ANY({}))").format(
+                    self.column(role, special["key"]), self.param(special["excludeFromRanges"]))
+                return sql.SQL("({} AND {})").format(allowed, match)
+            return match
+        # Negative membership excludes the whole customer if a forbidden category is present.
+        def exists(test):
+            return sql.SQL("EXISTS (SELECT 1 FROM {} AS {} WHERE {} AND ({}))").format(
+                relation(self.table(role)), ident(self.aliases[role]), self.on(role, self.aliases[role]), test)
+
+        op = rule["op"]
+        if op in ("blank", "neq", "not_contains"):
+            nonblank = exists(sql.SQL("NOT ({})").format(self.predicate(expr, field, {**rule, "op": "blank"})))
+            if op == "blank":
+                return sql.SQL("NOT {}").format(nonblank)
+            unwanted = self.predicate(expr, field, {**rule, "op": "in" if op == "neq" else "contains",
+                                                    "value": [rule["value"]] if op == "neq" and isinstance(rule["value"], str) else rule["value"]})
+            return sql.SQL("({} AND NOT {})").format(nonblank, exists(unwanted))
+        return exists(self.predicate(expr, field, rule))
+
+    def aggregate(self, field_id, method):
+        value = self.value(field_id)
+        if self.fields[field_id]["kind"] == "text":
+            value = sql.SQL("NULLIF({}, '')").format(value)
+        if method == "unique":
+            return sql.SQL("count(DISTINCT {})").format(value)
+        if method in ("first", "last"):
+            direction = sql.SQL("ASC" if method == "first" else "DESC")
+            order = sql.SQL(", ").join(sql.SQL("{} {}").format(key, direction) for key in self.grain())
+            return sql.SQL("(array_agg({} ORDER BY {}) FILTER (WHERE {} IS NOT NULL))[1]").format(value, order, value)
+        if method == "median":
+            # percentile_cont uses double precision. Average the two middle numeric values directly.
+            ordered = sql.SQL("array_agg({} ORDER BY {}) FILTER (WHERE {} IS NOT NULL)").format(value, value, value)
+            size = sql.SQL("count({})").format(value)
+            return sql.SQL("((({})[({} + 1) / 2] + ({})[({} + 2) / 2]) / 2)").format(ordered, size, ordered, size)
+        function = {"sum": "sum", "avg": "avg", "min": "min", "max": "max", "count": "count"}[method]
+        return sql.SQL("{}({})").format(sql.SQL(function), value)
+
+    def measure(self, definition):
+        def term(part):
+            if "constant" in part:
+                return sql.SQL("{}::numeric").format(self.param(Decimal(part["constant"])))
+            return sql.SQL("({})::numeric").format(self.aggregate(part["field"], part["aggregation"]))
+
+        left = term(definition["left"])
+        if "operator" not in definition:
+            return left
+        right = term(definition["right"])
+        operator = definition["operator"]
+        if operator == "/":
+            right = sql.SQL("NULLIF({}, 0)").format(right)
+        return sql.SQL("({} {} {})").format(left, sql.SQL(operator), right)
+
+    def select(self, definition, source_fields, *, totals=False):
+        detail = definition["mode"] == "detail"
+        all_measures = definition.get("measures", {})
+        fields = dataset_fields(all_measures, source_fields)
+        aggregations = definition.get("aggregations", {}) if not detail else {}
+        groups = set(definition.get("groupBy", ()))
+        output_ids = definition["fields"] if detail else summary_fields(definition, source_fields)
+        ids = ([key for key in output_ids if key in all_measures or aggregations.get(key) not in (None, "none")]
+               if totals else output_ids)
+        expressions, grouped = {}, {}
+        for key in ids:
+            if key in all_measures:
+                expressions[key] = self.measure(all_measures[key])
+            elif method := aggregations.get(key):
+                expressions[key] = self.aggregate(key, method)
+            elif not detail and source_fields[key].measure and key not in groups:
+                expressions[key] = self.aggregate(key, "sum")
+            else:
+                expressions[key] = self.value(key)
+                grouped[key] = expressions[key]
+        membership = {}
+        for key in grouped:
+            role = self.fields[key]["via"]
+            if self.groups[role].get("kind") == "membership":
+                membership.setdefault(role, []).append(key)
+        if len(membership) > 1:
+            raise InvalidDefinition("Use one produce-category relationship at a time in the output.")
+        input_filters, output_filters = [], []
+        aliases = {key: ident(f"c{index}") for index, key in enumerate(ids)}
+        for rule in definition.get("filters", []):
+            if not rule["enabled"]:
+                continue
+            key = rule["field"]
+            if rule.get("scope") == "output" and not detail:
+                if not totals:
+                    output_filters.append(self.predicate(aliases[key], fields[key], rule))
+            else:
+                input_filters.append(self.input_predicate(fields, rule))
+
+        cols = [sql.SQL("{} AS {}").format(expressions[key], aliases[key]) for key in ids]
+        expansion = next(iter(membership.items()), None)
+        order = []
+        if detail:
+            for number, key in enumerate(self.grain()):
+                name = ident(f"key{number}")
+                cols.append(sql.SQL("{} AS {}").format(key, name))
+                order.append(sql.SQL("{} ASC NULLS LAST").format(name))
+        statement = sql.SQL("SELECT {} FROM {} WHERE {}").format(sql.SQL(", ").join(cols),
+                    self.from_tables(expansion), and_all(input_filters))
+        if not detail:
+            if grouped:
+                # Positions avoid repeating bound expressions in GROUP BY.
+                positions = [sql.Literal(index + 1) for index, key in enumerate(ids) if key in grouped]
+                statement += sql.SQL(" GROUP BY {}").format(sql.SQL(", ").join(positions))
+            statement += sql.SQL(" HAVING count(*) > 0")
+        if totals:
+            return statement, ids, membership, []
+        for key in sorted(membership[expansion[0]] if detail and expansion else grouped if not detail else {}):
+            order.append(sql.SQL("{} ASC NULLS LAST").format(aliases[key]))
+        primary_order = [
+            sql.SQL("{} {} NULLS LAST").format(aliases[spec["field"]], sql.SQL(spec["direction"].upper()))
+            for spec in definition.get("order", []) if spec.get("enabled", True) and spec["field"] in aliases
+        ]
+        return statement, ids, membership, (output_filters, primary_order + order, aliases)
+
+    def preview(self, connection, definition, fields, offset, limit):
+        select, ids, membership, (filters, order, aliases) = self.select(definition, fields)
+        prefix = sql.SQL("WITH results AS ({}) ").format(select)
+        where = sql.SQL(" FROM results WHERE {}").format(and_all(filters))
+        query = prefix + sql.SQL("SELECT {}, count(*) OVER ()").format(sql.SQL(", ").join(aliases.values())) + where
+        if order:
+            query += sql.SQL(" ORDER BY {}").format(sql.SQL(", ").join(order))
+        query += sql.SQL(" LIMIT {} OFFSET {}").format(self.param(limit), self.param(offset))
+        self.check(connection)
+        rows = connection.execute(query, self.params).fetchall()
+        if rows:
+            total = rows[0][-1]
+        elif not offset:
+            total = 0
+        else:
+            total = connection.execute(prefix + sql.SQL("SELECT count(*)") + where, self.params).fetchone()[0]
+        result = {"fields": ids, "rows": [[display_value(cell) for cell in row[:-1]] for row in rows],
+                  "total": total, "limit": limit, "modelId": self.model["id"], "catalogRevision": self.model["revision"]}
+        for key in ("columnNames", "measures"):
+            selected = {field: value for field, value in definition.get(key, {}).items() if field in ids}
+            if selected:
+                result[key] = selected
+        if definition["mode"] == "summary":
+            result_methods = {key: value for key, value in definition.get("aggregations", {}).items() if key in ids and value != "none"}
+            if result_methods:
+                result["aggregations"] = result_methods
+        if membership and definition["mode"] == "summary" and (result.get("measures") or result.get("aggregations")):
+            # Reuse the input rules without expanding membership or applying an output threshold.
+            totals = Query(self.catalog, self.model, self.now)
+            statement, keys, _, _ = totals.select(definition, fields, totals=True)
+            values = connection.execute(statement, totals.params).fetchone()
+            if values:
+                result["grandTotal"] = {key: display_value(value) for key, value in zip(keys, values, strict=True)}
+        return result
+
+    def choices(self, connection, field_id, query, offset):
+        expr = self.value(field_id)
+        role = self.fields[field_id]["via"]
+        expanded = (role, [field_id]) if self.groups[role].get("kind") == "membership" else None
+        search = self.param(query.strip())
+        display = sql.SQL("value::text")
+        conditions = [sql.SQL("strpos(lower({}), lower({}::text)) > 0").format(display, search)]
+        for special in self.fields[field_id].get("special", {}).get("values", []):
+            conditions.append(sql.SQL("(value::text = {} AND strpos(lower({}::text), lower({}::text)) > 0)")
+                              .format(self.param(special["raw"]), self.param(special["label"]), search))
+        source = sql.SQL("WITH choices AS (SELECT DISTINCT {} AS value FROM {}) ").format(expr, self.from_tables(expanded))
+        matched = sql.SQL(" FROM choices WHERE value IS NOT NULL AND value::text <> '' AND ({})").format(sql.SQL(" OR ").join(conditions))
+        listing = sql.SQL("SELECT value, count(*) OVER ()") + matched + sql.SQL(" ORDER BY value LIMIT 50 OFFSET {}").format(self.param(offset))
+        self.check(connection)
+        rows = connection.execute(source + listing, self.params).fetchall()
+        total = rows[0][1] if rows else (connection.execute(
+            source + sql.SQL("SELECT count(*)") + matched, self.params).fetchone()[0] if offset else 0)
+        return {"values": [display_value(row[0]) for row in rows], "total": total}

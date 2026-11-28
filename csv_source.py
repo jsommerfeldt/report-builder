@@ -9,9 +9,9 @@ from decimal import Decimal
 from pathlib import Path
 from statistics import median
 
-from model import (BY_ID, COMPANIES, CSV_COLUMNS, CSV_COLUMNS_WITH_DATETIME, CSV_COLUMNS_WITH_WAREHOUSES, FIELDS,
+from model import (BY_ID, COMPANIES, CSV_COLUMNS, CSV_COLUMNS_WITH_DATETIME, CSV_COLUMNS_WITH_WAREHOUSES, ENTITIES, FIELDS,
                    LEGACY_COLUMNS, LEGACY_COMPANY, MEASURES, PREVIEW_LIMIT, RELATIONSHIPS, SALES_GRAIN, InvalidDefinition,
-                   dataset_fields, describe_table, filter_operand, relative_range, summary_fields, validate_definition)
+                   STARTER, dataset_fields, describe_table, filter_operand, relative_range, summary_fields, validate_definition)
 
 
 def matches_filter(actual, field, op, expected, case_sensitive):
@@ -225,6 +225,19 @@ class CsvSnapshot:
         if type(version) is not int or not 1 <= version <= self.version:
             raise InvalidDefinition("This dataset requires the expanded sales snapshot.")
         return self.legacy_facts if version == 1 and self.legacy_facts is not None else self.facts
+
+    def catalog(self, model_id=None):
+        if model_id not in (None, "sales"):
+            raise InvalidDefinition("That data model is unavailable.")
+        relationships = [
+            {"id": key, "from": "sales", "to": key, "label": ENTITIES[key],
+             "pairs": [[fk, pk]], "kind": "one", "optional": key == "trip", "evidence": "snapshot"}
+            for key, (_, fk, pk) in RELATIONSHIPS.items() if key in self.dimensions
+        ]
+        return {"id": "sales", "label": "Sales", "root": "sales", "entities": ENTITIES, "tables": self.tables,
+                "fields": [{"id": f.id, "entity": f.entity, "label": f.label, "kind": f.kind, "measure": f.measure}
+                           for f in self.fields], "relationships": relationships, "counts": self.counts,
+                "scope": self.scope, "starter": {**STARTER, "version": self.version}}
 
     def definition(self, raw):
         definition = validate_definition(raw)

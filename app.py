@@ -1,9 +1,10 @@
-"""Single-user loopback host. The report model and CSV executor are framework independent."""
+"""Single-user loopback host for the dataset builder."""
 
 import argparse
 import hmac
 import http.client
 import json
+import os
 import re
 import secrets
 import webbrowser
@@ -16,7 +17,7 @@ from werkzeug.exceptions import HTTPException
 
 from csv_source import CsvSnapshot
 from local_paths import HERE, ORIGIN, PORT, active_snapshot, private_home
-from model import ENTITIES, STARTER, InvalidDefinition
+from model import InvalidDefinition, ModelChanged, ModelUnavailable
 from report_store import LibraryConflict, NameConflict, ReportStore, RevisionConflict, check_revision
 
 
@@ -88,6 +89,14 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
     def invalid(exc):
         return jsonify(error=str(exc)), 400
 
+    @app.errorhandler(ModelChanged)
+    def model_changed(exc):
+        return jsonify(error=str(exc), code="model_changed"), 409
+
+    @app.errorhandler(ModelUnavailable)
+    def model_unavailable(exc):
+        return jsonify(error=str(exc), code="model_unavailable"), 503
+
     @app.errorhandler(RevisionConflict)
     def conflict(_exc):
         return jsonify(error="This item changed in another window. Reopen it to use the latest version."), 409
@@ -120,9 +129,7 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
 
     @api.get("/catalog")
     def catalog():
-        return jsonify(entities=ENTITIES, tables=snapshot.tables, fields=[{"id": f.id, "entity": f.entity, "label": f.label,
-                       "kind": f.kind, "measure": f.measure} for f in snapshot.fields],
-                       counts=snapshot.counts, scope=snapshot.scope, starter={**STARTER, "version": snapshot.version})
+        return jsonify(snapshot.catalog(request.args.get("model")))
 
     @api.post("/preview")
     def preview():
@@ -219,9 +226,23 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["serve", "open"])
+    parser.add_argument("action", choices=["serve", "open", "sync-models"])
     args = parser.parse_args()
     home = private_home()
+    if args.action == "sync-models":
+        from model_catalog import CatalogError
+        from postgres_source import DEFAULT_CONFIG, DSN_VARIABLE, MODEL_VARIABLE, PostgresSources
+
+        dsn = os.environ.get(DSN_VARIABLE, "").strip()
+        if not dsn:
+            parser.error(f"Set {DSN_VARIABLE} to the read-only PostgreSQL connection.")
+        home.mkdir(parents=True, exist_ok=True)
+        source = PostgresSources(dsn, home, CsvSnapshot(active_snapshot(home)))
+        try:
+            source.sync(os.environ.get(MODEL_VARIABLE) or DEFAULT_CONFIG, ReportStore(home / "reports"))
+        except (CatalogError, InvalidDefinition, ModelUnavailable, OSError, json.JSONDecodeError) as error:
+            parser.exit(1, f"Catalog synchronization failed. {error}\n")
+        return
     key = private_key(home)
     if args.action == "open":
         challenge = secrets.token_hex(16)
@@ -240,7 +261,12 @@ def main():
     assets = home / "ui" / "dist"
     if not all((assets / name).is_file() for name in ("builder.js", "builder.css")):
         raise RuntimeError("Build the local frontend first.")
-    app = make_app(CsvSnapshot(active_snapshot(home)), ReportStore(home / "reports"), assets, key)
+    source = CsvSnapshot(active_snapshot(home))
+    if dsn := os.environ.get("REPORT_BUILDER_POSTGRES_DSN", "").strip():
+        from postgres_source import PostgresSources
+
+        source = PostgresSources(dsn, home, source)
+    app = make_app(source, ReportStore(home / "reports"), assets, key)
     serve(app, host="127.0.0.1", port=PORT, threads=4, max_request_body_size=MAX_DATASET_BYTES,
           connection_limit=32, channel_timeout=30, expose_tracebacks=False, ident="report-builder")
 

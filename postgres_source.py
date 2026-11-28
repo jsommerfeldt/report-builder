@@ -1,0 +1,221 @@
+"""Serve dataset definitions from published PostgreSQL models."""
+
+import json
+from contextlib import contextmanager
+from pathlib import Path
+
+import psycopg
+
+from local_paths import HERE
+from model import InvalidDefinition, LEGACY_COMPANY, ModelChanged, ModelUnavailable, PREVIEW_LIMIT, summary_fields, validate_definition
+from model_catalog import (CATALOG_FILE, DEFINITION_VERSION, CatalogError, build_catalog, client_catalog, field_signature,
+                           publish_catalog, read_transaction, source_fields)
+from postgres_query import Query
+
+
+DEFAULT_CONFIG = HERE / "models" / "cognos.json"
+DSN_VARIABLE = "REPORT_BUILDER_POSTGRES_DSN"
+MODEL_VARIABLE = "REPORT_BUILDER_MODEL_CONFIG"
+
+
+def loaded_catalog(path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data["format"] == 1 and data["models"]:
+            return data
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    raise ModelUnavailable("Synchronize the PostgreSQL data models for this profile first.")
+
+
+def referenced_fields(raw):
+    """Extract references for drift reporting before validating the full request."""
+    fields = raw.get("fields")
+    keys = {field for field in fields if isinstance(field, str)} if isinstance(fields, list) else set()
+    rules = raw.get("filters")
+    if isinstance(rules, list):
+        keys.update(rule["field"] for rule in rules if isinstance(rule, dict) and isinstance(rule.get("field"), str))
+    measures = raw.get("measures")
+    if isinstance(measures, dict):
+        for measure in measures.values():
+            if isinstance(measure, dict):
+                for term in ("left", "right"):
+                    part = measure.get(term)
+                    if isinstance(part, dict) and isinstance(part.get("field"), str):
+                        keys.add(part["field"])
+    return {key for key in keys if not key.startswith("measure.")}
+
+
+def editor_filters(definition):
+    if "filters" not in definition:
+        return definition
+    return {**definition, "filters": [
+        {**rule, "op": "in" if rule["op"] == "eq" else "neq", "value": [rule["value"]]}
+        if rule["op"] in ("eq", "neq") and isinstance(rule["value"], str) else rule
+        for rule in definition["filters"]
+    ]}
+
+
+class PostgresSources:
+    def __init__(self, dsn, profile, snapshot):
+        self.dsn = dsn
+        self.snapshot = snapshot
+        self.path = profile / CATALOG_FILE
+
+    @contextmanager
+    def connection(self, *, timeout="15s"):
+        try:
+            with read_transaction(self.dsn, timeout=timeout) as connection:
+                yield connection
+        except (psycopg.errors.QueryCanceled, psycopg.errors.LockNotAvailable):
+            raise ModelUnavailable("PostgreSQL did not respond in time. Narrow the dataset filters or try again.") from None
+        except (psycopg.errors.UndefinedColumn, psycopg.errors.UndefinedTable, psycopg.errors.InsufficientPrivilege):
+            raise ModelChanged("The PostgreSQL schema or its permissions changed. Synchronize the data models.") from None
+        except (psycopg.Error, psycopg.Warning):
+            raise ModelUnavailable("PostgreSQL could not complete the request. Check the reporting connection and model.") from None
+
+    def sync(self, config_path, reports=None):
+        config = json.loads(Path(config_path).read_text(encoding="utf-8-sig"))
+        try:
+            with self.connection(timeout="60s") as connection:
+                catalog = build_catalog(connection, config)
+        except (KeyError, TypeError) as error:
+            raise CatalogError(f"Invalid model configuration near {error}.") from None
+        changed = publish_catalog(self.path, catalog)
+        print("Published PostgreSQL models." if changed else "The PostgreSQL model catalog is current.")
+        inventory = {key: table for key, table in catalog["tables"].items() if not table.get("internal")}
+        visible_tables = inventory.values()
+        print(f"Discovered {len(inventory)} reporting relations, {sum(len(t['columns']) for t in visible_tables)} visible columns, "
+              f"{sum('primaryKey' in t for t in visible_tables)} primary keys, and "
+              f"{sum(r['table'] in inventory for t in visible_tables for r in t['foreignKeys'])} validated foreign keys between them.")
+        for message in catalog["issues"]:
+            print(message)
+        if reports:
+            for item in reports.list():
+                try:
+                    self._resolve(catalog, reports.get(item["id"])["definition"])
+                except InvalidDefinition as error:
+                    print(f"Dataset {item['name']} ({item['id']}): {error}")
+                except FileNotFoundError:
+                    continue
+        return catalog
+
+    def catalog(self, model_id=None):
+        catalog = loaded_catalog(self.path)
+        models = catalog["models"]
+        summaries = [{"id": model["id"], "label": model["label"]} for model in models.values()]
+        if "sales" not in models:
+            summaries.append({"id": "sales", "label": "Sales snapshot"})
+        model_id = model_id or next(iter(models))
+        if model_id == "sales" and model_id not in models:
+            return {**self.snapshot.catalog(), "label": "Sales snapshot", "models": summaries}
+        if model_id not in models:
+            raise ModelChanged("That data model is unavailable. Choose another data model.")
+        return {**client_catalog(catalog, models[model_id]), "models": summaries}
+
+    def _upgrade_sales(self, raw, model):
+        if not model["legacySales"]:
+            raise ModelChanged("Choose a Sales connection with the original field mappings for this dataset.")
+        legacy = self.snapshot.editable_definition(raw)
+        scope = self.snapshot.scope
+        companies = [LEGACY_COMPANY] if raw["version"] == 1 else scope.get("companies") or [scope["company"]]
+
+        def rule(field, op, value):
+            return {"field": field, "op": op, "value": value, "enabled": True}
+
+        # Preserve the original snapshot's row scope explicitly on the migrated draft.
+        filters = [rule("sales.reporting_date", "gte", scope["from"]), rule("sales.reporting_date", "lte", scope["through"])]
+        existing = legacy.get("filters", [])
+        company_rule = rule("sales.company", "in", companies)
+        if company_rule not in existing:
+            filters.insert(0, company_rule)
+        aggregations = dict(legacy.get("aggregations", {}))
+        fields = source_fields(model)
+        group_by = legacy.get("groupBy")
+        if legacy["mode"] == "summary":
+            # Old summaries treated unmapped numeric outputs as Sum.
+            for key in legacy["fields"]:
+                if key in fields and fields[key].measure and key not in (group_by or ()) and key not in aggregations:
+                    aggregations[key] = "sum"
+        return {**legacy, "version": DEFINITION_VERSION, "catalogRevision": model["revision"],
+                "filters": [*filters, *existing], "aggregations": aggregations}
+
+    def _resolve(self, catalog, raw):
+        if not isinstance(raw, dict) or not isinstance(raw.get("source"), str):
+            raise InvalidDefinition("The dataset definition has an unsupported format.")
+        models = catalog["models"]
+        if raw["source"] == "sales" and raw.get("version") in (1, 2):
+            if "sales" not in models:
+                return None, self.snapshot.definition(raw)
+            raw = self._upgrade_sales(raw, models["sales"])
+        model = models.get(raw["source"])
+        if not model:
+            raise ModelChanged("The source model for this dataset is unavailable.")
+        old = raw.get("fieldBindings", {})
+        if not isinstance(old, dict):
+            raise InvalidDefinition("Invalid dataset field bindings.")
+        refs = referenced_fields(raw)
+        current = {key: field_signature(catalog, model, key) for key in sorted(refs & model["fields"].keys())}
+        changes = [key for key in sorted(refs) if key not in current or
+                   (key in old and old[key] != current[key])]
+        if changes:
+            names = ", ".join(changes[:6]) + (", …" if len(changes) > 6 else "")
+            raise ModelChanged(f"Review the data model for these unavailable or changed fields: {names}.")
+        if raw.get("catalogRevision") != model["revision"] and not refs <= old.keys():
+            raise ModelChanged("The data model was refreshed. Reopen the dataset before using newly selected fields.")
+        for key, limit in (("fields", 100), ("filters", 64), ("measures", 100)):
+            if isinstance(raw.get(key), (dict, list)) and len(raw[key]) > limit:
+                raise InvalidDefinition(f"Use no more than {limit} {key} in a dataset.")
+        fields = source_fields(model)
+        value = {k: v for k, v in raw.items() if k not in ("catalogRevision", "fieldBindings")}
+        if value.get("mode") == "summary" and isinstance(value.get("fields"), list):
+            aggs = value.get("aggregations", {})
+            groups = value.get("groupBy", [])
+            if isinstance(aggs, dict) and isinstance(groups, list) and all(isinstance(key, str) for key in groups):
+                default_groups = [key for key in value["fields"] if isinstance(key, str) and key in fields
+                                  and key not in aggs and key not in groups
+                                  and (fields[key].measure or "groupBy" not in value)]
+                value["groupBy"] = [*groups, *default_groups]
+        definition = validate_definition(value, fields, source=model["id"], versions=(DEFINITION_VERSION,))
+        output = definition["fields"] if definition["mode"] == "detail" else summary_fields(definition, fields)
+        paths = {model["fields"][key]["via"] for key in output if key in fields}
+        if sum(model["groups"][path].get("kind") == "membership" for path in paths) > 1:
+            raise InvalidDefinition("Use one produce-category relationship at a time in the output.")
+        return model, {**definition, "catalogRevision": model["revision"], "fieldBindings": current}
+
+    def definition(self, raw):
+        return self._resolve(loaded_catalog(self.path), raw)[1]
+
+    def editable_definition(self, raw):
+        model, definition = self._resolve(loaded_catalog(self.path), raw)
+        return editor_filters(definition) if model else self.snapshot.editable_definition(raw)
+
+    def preview(self, raw, *, offset=0, limit=PREVIEW_LIMIT, now=None):
+        catalog = loaded_catalog(self.path)
+        model, definition = self._resolve(catalog, raw)
+        if not model:
+            return {**self.snapshot.preview(definition, offset=offset, limit=limit, now=now), "modelId": "sales"}
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= PREVIEW_LIMIT:
+            raise InvalidDefinition("Invalid dataset page.")
+        with self.connection() as connection:
+            return Query(catalog, model, now).preview(connection, definition, source_fields(model), offset, limit)
+
+    def choices(self, payload):
+        if not isinstance(payload, dict):
+            raise InvalidDefinition("Invalid value search.")
+        catalog = loaded_catalog(self.path)
+        models = catalog["models"]
+        model_id = payload.get("source", next(iter(models)))
+        if not isinstance(model_id, str):
+            raise InvalidDefinition("Invalid data model.")
+        if model_id == "sales" and model_id not in models:
+            return self.snapshot.choices(payload)
+        model = models.get(model_id)
+        if not model or payload.get("catalogRevision") != model["revision"]:
+            raise ModelChanged("The data model changed. Reopen the dataset to load filter values.")
+        key, query, offset = payload.get("field"), payload.get("query", ""), payload.get("offset", 0)
+        if (not isinstance(key, str) or key not in model["fields"] or not isinstance(query, str)
+                or len(query) > 160 or "\x00" in query or type(offset) is not int or not 0 <= offset <= 1_000_000):
+            raise InvalidDefinition("Invalid value search.")
+        with self.connection() as connection:
+            return Query(catalog, model).choices(connection, key, query, offset)
