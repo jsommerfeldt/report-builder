@@ -126,15 +126,22 @@ class PilotTest(unittest.TestCase):
                 self.snapshot.preview({**query, "aggregations": invalid})
 
     def test_numeric_grouping_has_separate_slots_for_source_and_measure(self):
-        sales, total = "sales.sales", "measure.total"
-        self.snapshot.facts.append(dict(self.snapshot.facts[0]))
-        formula = {"name": "Total", "format": "currency", "left": {"field": sales, "aggregation": "sum"}}
-        query = {**self.d, "fields": [sales, total], "groupBy": [sales], "measures": {total: formula}}
-        self.assertEqual(self.snapshot.preview(query)["rows"], [["14.20", "28.40"], ["-2.10", "-2.10"], [None, None]])
-        self.assertEqual(self.snapshot.preview({**query, "fields": [total], "groupBy": []})["rows"], [["26.30"]])
-        self.assertEqual(self.snapshot.preview({**self.d, "fields": [sales]})["rows"], [["26.30"]])
+        credit, total = "sales.creditsales", "measure.total"
+        for fact in self.snapshot.facts[:2]:
+            fact["creditsales"] = Decimal("10")
+        self.snapshot.facts.append({**self.snapshot.facts[-1], "lot_key": "2", "creditsales": None})
+        formula = {"name": "Total credit", "format": "currency", "left": {"field": credit, "aggregation": "sum"}}
+        query = {**self.d, "fields": [total, credit], "groupBy": [credit], "measures": {total: formula}}
+        result = self.snapshot.preview(query)
+        self.assertEqual(result["rows"], [["20", "10"], ["0", "0"], [None, None]])
+        self.assertEqual(result["total"], 3)
+        output_rule = {"field": total, "op": "gt", "value": "10", "enabled": True, "scope": "output"}
+        self.assertEqual(self.snapshot.preview({**query, "filters": [output_rule]})["rows"], [["20", "10"]])
+        self.assertEqual(self.snapshot.preview({**query, "fields": [total], "groupBy": []})["rows"], [["20"]])
+        self.assertEqual(self.snapshot.preview({**query, "fields": [credit]})["rows"], [["10"], ["0"], [None]])
+        self.assertEqual(self.snapshot.preview({**self.d, "fields": [credit]})["rows"], [["20"]])
         with self.assertRaises(InvalidDefinition):
-            self.snapshot.preview({**query, "aggregations": {sales: "sum"}})
+            self.snapshot.preview({**query, "aggregations": {credit: "sum"}})
 
     def test_typed_measures_ignore_blanks_and_evaluate_per_group(self):
         sales, state = "sales.sales", "customer.shippingstate"

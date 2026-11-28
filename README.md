@@ -51,7 +51,7 @@ In **Trash**, choose **Delete permanently** and confirm to remove a saved report
 3. In **Fields**, turn off **Simple** to set **Sort**, **Direction**, and **Priority** for grouping fields and measures. **Run preview** above **Save dataset** in the sidebar displays the first 50 matching rows after sorting and sizes columns to those rows. Hover over a field name to see its original table and column. To rename it, use the pencil beside its name in Fields or click its heading in Preview.
 4. Choose **Save dataset** and give the definition a name. Choose **Datasets** to return to the library. Saving an existing dataset updates its revision. If another tab saved first, reopen that revision before editing again.
 
-A measure with no grouping columns calculates one result across all matching sales. When an older summary opens in the editor, its numeric column aggregations appear as equivalent measures with their display names, positions, sorts, and output filters.
+A measure with no grouping columns calculates one result across all matching sales. Add its source field alongside it to group by each distinct value. For example, two sales with $10 in **Credit Sales** produce one row with **Credit Sales** of $10 and **Sum of Credit Sales** of $20. When an older summary opens in the editor, its numeric column aggregations appear as equivalent measures with their display names, positions, sorts, and output filters.
 
 Choose **Add Measure** in **Fields**, type a name, and pick a field. Click **Sum**, **Average**, or another method under **Summarize by**. The formula below shows what each result represents. Choose **Add measure** to use it in Preview.
 
@@ -71,7 +71,7 @@ Drop a column or measure onto **Preview** to see its header and open **Fields**.
 
 Drag a row in **Fields** to reorder the output column, or focus the row and press the up/down arrows. Use **Priority** to order the enabled sorts independently. Priority **1** sorts first and **2** breaks its ties. Choosing a priority shifts the other ranks automatically. New or re-enabled sorts take the last priority. Disabling a sort remembers its direction and releases its rank. With all sorts off, rows and summary groups follow their first occurrence in the filtered source. Older saved definitions start with the precedence they had under column-based sorting.
 
-Drag a preview header by its label to move the column and its values immediately. The numbered **Position** list in **Fields** follows that move. A focused header label also supports left and right arrow keys. Use **Sort**, **Direction**, and **Priority** to order the rows. After adding or removing fields, run the preview to enable header dragging for the new selection.
+Drag a preview header by its label to move the column and its values immediately. The numbered **Position** list in **Fields** follows that move. A focused header label also supports left and right arrow keys. Use **Sort**, **Direction**, and **Priority** to order the rows. When you change the query, Preview shows its column headers. Choose **Run preview** to load the new rows.
 
 Drag the right edge of any preview column header to widen or narrow it. A focused divider also responds to left and right arrow keys. Widths follow their columns and carry over when rerunning a preview in the same editor session. **Auto-fit columns** restores automatic sizing.
 

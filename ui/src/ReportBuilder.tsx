@@ -47,9 +47,10 @@ function definitionKey(d:Definition,preview=false) {
     Object.entries(d.columnNames??{}).sort(),measures]);
 }
 const message = (e: unknown) => e instanceof Error ? e.message : 'The operation failed.';
-// Display names and output column order do not change the calculated rows.
+// A presentation change or an inactive rule can reuse the last calculated rows.
 function previewKey(d:Definition,outputIds:string[]) {
   return definitionKey({...d,fields:[...outputIds].sort(),groupBy:d.mode==='summary'?d.groupBy?.filter(id=>outputIds.includes(id)):undefined,columnNames:undefined,
+    filters:d.filters?.filter(rule=>rule.enabled),order:d.order?.filter(item=>item.enabled!==false),
     aggregations:d.mode==='summary'?d.aggregations:undefined},true);
 }
 function includesDimension(d:Definition,id:string) {
@@ -108,8 +109,8 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const [saved, setSaved] = useState<SavedInfo | null>(initialReport??null);
   const [baseline, setBaseline] = useState(definitionKey(initial));
   const [result, setResult] = useState<{data:Preview; key:string} | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [pendingPreview,setPendingPreview]=useState<string|null>(null);
+  const [previewFailure,setPreviewFailure]=useState<{key:string;message:string}|null>(null);
   const [dialog, setDialog] = useState<'save' | 'open' | null>(null);
   const [name, setName] = useState('');
   const [listing,setListing] = useState<SavedInfo[]>([]);
@@ -155,8 +156,11 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const key = definitionKey(definition);
   const dirty = key !== baseline || title!==baseTitle;
   const saveStatus=dirty?'Unsaved changes':saved?'Saved':'Draft';
-  const shown = hasOutput ? result : null;
-  const previewCurrent=Boolean(shown && !error && shown.key===previewKey(definition,outputIds));
+  const queryKey=previewKey(definition,outputIds);
+  const busy=pendingPreview===queryKey;
+  const error=previewFailure?.key===queryKey?previewFailure.message:'';
+  const shown = hasOutput && result?.key===queryKey ? result : null;
+  const previewCurrent=Boolean(shown && !error);
   const previewStatus=busy?'Running preview…':previewCurrent?'Up to date':'Needs refresh';
   const displayData=useMemo(()=>{
     if(!shown)return null;
@@ -167,11 +171,12 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
 
   async function run(d:Definition) {
     const ticket = ++generation.current;
-    setBusy(true); setError('');
+    const requestedKey=previewKey(d,d.mode==='summary'?summaryFields(d,byId):d.fields);
+    setPendingPreview(requestedKey);setPreviewFailure(null);
     try { const data = await client.preview(d);
       if (ticket === generation.current) setResult({data, key:previewKey(d,data.fields)});
-    } catch (e) { if (ticket === generation.current) setError(message(e)); }
-    finally { if (ticket === generation.current) setBusy(false); }
+    } catch (e) { if (ticket === generation.current) setPreviewFailure({key:requestedKey,message:message(e)}); }
+    finally { if (ticket === generation.current) setPendingPreview(null); }
   }
   useEffect(() => { if(initial.fields.length)void run(initial); return () => { generation.current++; }; }, [initial,client]);
   useEffect(() => {
@@ -202,7 +207,6 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     });
     setFilterEditor(null);
     setFieldsHint('');
-    setError('');
     setNotice('');
   }
   function keepOutputColumn(id:string) {
@@ -219,12 +223,12 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     const summarize=!!groupingNotice && fields.some(id=>definition.measures?.[id]);
     if(summarize && !window.confirm(groupingNotice+' Add the measure?'))return;
     changeDefinition(prev=>updateFieldSelection(prev,fields,prev.filters,byId));
-    setNotice('');setError('');
+    setNotice('');
   }
   function changeFilters(filters:ReportFilter[]) {
     changeDefinition(prev=>withFilters(prev,filters,byId,pendingMove));
     setFieldsHint('');
-    setNotice('');setError('');
+    setNotice('');
   }
   function renameColumn(field:Field,value:string) {
     changeDefinition(prev=>{
@@ -253,7 +257,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     if(replacing && filterEditor?.rule.field===replacing && filterEditor.rule.scope==='output'){
       setFilterEditor({...filterEditor,moveField:undefined,rule:{...filterEditor.rule,field:id}});
     }
-    setFieldsHint('');setNotice('');setError('');
+    setFieldsHint('');setNotice('');
     closeMeasureEditor(id);
   }
   function openMeasureEditor(id?:string) {
@@ -294,7 +298,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
       }
       return {...prev,order:numberSorts([...active,...inactive])};
     });
-    setError('');setNotice('');
+    setNotice('');
   }
   function setSummary(summary:boolean) {
     if(!summary && hasSelectedMeasure)return;
@@ -304,7 +308,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
       return;
     }
     changeDefinition(prev=>({...prev,mode:summary?'summary':'detail'}));
-    setNotice('');setError('');
+    setNotice('');
   }
   function activatePanel(panel:Destination) {
     setOpenPanels(prev=>prev[prev.length-1]===panel?prev:[...prev.filter(item=>item!==panel),panel]);
@@ -318,7 +322,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     else activatePanel(panel);
   }
   function closePanel(panel:Destination) {
-    if(panel==='filters' && pendingMove)setFilterEditor(null);
+    if(panel==='filters')setFilterEditor(null);
     if(panel==='fields'){setMeasureEditor(null);setFieldsHint('');}
     setOpenPanels(prev=>prev.filter(item=>item!==panel));
     requestAnimationFrame(()=>panelButtons.current[panel]?.focus({preventScroll:true}));
@@ -349,7 +353,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
         const filters=copy?prev.filters:(prev.filters??[]).filter((_,i)=>i!==filterIndex);
         return updateFieldSelection(prev,fields,filters,byId);
       });
-      setNotice('');setError('');
+      setNotice('');
       focusFieldsPane(id);
     }else if(zone==='fields' && source==='fields' && anchor){
       changeFields(reorderFields(definition.fields,selectedFields,id,anchor,after));
