@@ -3,6 +3,7 @@ import {Icon} from './Icon';
 
 interface Props {
   name:string;
+  itemType?:'Column'|'Measure';
   source:string;
   onRename(name:string):void;
   dragged?:React.RefObject<boolean>;
@@ -10,7 +11,7 @@ interface Props {
   onKeyDown?:React.KeyboardEventHandler<HTMLButtonElement>;
 }
 
-export function EditableColumnName({name,source,onRename,dragged,onPointerDown,onKeyDown}:Props) {
+export function EditableColumnName({name,itemType='Column',source,onRename,dragged,onPointerDown,onKeyDown}:Props) {
   const [draft,setDraft]=useState<string|null>(null);
   const restoreFocus=useRef(false);
   function finish(commit:boolean,focus:boolean) {
@@ -20,7 +21,7 @@ export function EditableColumnName({name,source,onRename,dragged,onPointerDown,o
     setDraft(null);
   }
   return draft===null ? <button type="button" className="column-name-button" title={source}
-    aria-label={'Rename column '+name} aria-keyshortcuts={onKeyDown?'ArrowLeft ArrowRight':undefined}
+    aria-label={'Rename '+itemType.toLowerCase()+' '+name} aria-keyshortcuts={onKeyDown?'ArrowLeft ArrowRight':undefined}
     ref={button=>{
       if(button && restoreFocus.current){
         restoreFocus.current=false;
@@ -31,7 +32,7 @@ export function EditableColumnName({name,source,onRename,dragged,onPointerDown,o
       if(!e.detail || !dragged?.current)setDraft(name);
     }}>
     <span>{name}</span><Icon name="edit" size={12}/>
-  </button> : <input className="column-name-input" type="text" aria-label={'Column name for '+name} title={source}
+  </button> : <input className="column-name-input" type="text" aria-label={itemType+' name for '+name} title={source}
     autoFocus maxLength={80} value={draft} onFocus={e=>e.currentTarget.select()}
     onPointerDown={e=>e.stopPropagation()} onChange={e=>setDraft(e.target.value)}
     onBlur={()=>finish(true,false)} onKeyDown={e=>{
