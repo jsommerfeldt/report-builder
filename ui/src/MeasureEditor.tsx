@@ -11,7 +11,7 @@ interface Props {
 }
 
 export function MeasureEditor({fields,initial,groupingNotice,onApply,onCancel}:Props) {
-  const [name,setName]=useState(initial?.name??'');
+  const [name,setName]=useState(initial?.name??'New measure');
   const [left,setLeft]=useState<AggregateTerm>(initial?.left??{field:fields[0].id,aggregation:'sum'});
   const [chosenFormat,setFormat]=useState<MeasureFormat|undefined>(initial?.format);
   const firstField=fields.find(f=>f.id===left.field);
@@ -32,8 +32,10 @@ export function MeasureEditor({fields,initial,groupingNotice,onApply,onCancel}:P
   }
   return <form className="measure-editor" aria-label="Measure formula" onSubmit={apply}
     onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();onCancel();}}}>
-    <h4>{initial?'Edit measure':'New measure'}</h4>
-    <label>Name<input aria-label="Measure name" autoFocus required maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>
+    <h4 className="measure-heading" aria-label={name.trim() || 'Measure name'}>
+      <input aria-label="Measure name" placeholder="Measure name" autoFocus required maxLength={80} value={name}
+        onFocus={e=>e.currentTarget.select()} onChange={e=>setName(e.target.value)}/>
+    </h4>
     <fieldset><legend>Calculation</legend>
       <div className="measure-term">
         <select aria-label="First aggregation" value={left.aggregation}
