@@ -25,7 +25,7 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
     {fields.length===0 ? <p className="hint">Drag a field here or select one in Objects.</p> :
     <div className="configuration-scroll" tabIndex={0} role="group" aria-label="Column order, grouping and sorting">
     <div className="field-control-grid field-headings" aria-hidden="true">
-      <span>Column Order</span><span/><span className="field-sort-control">Sort</span>
+      <span>Order</span><span/><span className="field-sort-control">Sort</span>
       <span className="field-sort-control">Priority</span><span className="field-sort-control">Direction</span><span/>
     </div>
     <div className="field-stack" id="ordered-fields">{fields.map((f,i)=>{
