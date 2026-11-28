@@ -1,85 +1,145 @@
-import React,{useState} from 'react';
-import {AggregateTerm,aggregationLabels,Field,Measure,MeasureFormat,MeasureOperator,numericAggregations,NumericAggregation} from './client';
+import React, {useState} from 'react';
+import {AggregateTerm, aggregationLabels, Catalog, Field, Measure, MeasureFormat, MeasureOperator, numericAggregations, NumericAggregation} from './client';
+import {Icon} from './Icon';
+import {defaultAggregation, defaultMeasureFormat, measureAggregations} from './measureConversion';
 import {isNumericFilterValue} from './ValuePicker';
-import {defaultAggregation,defaultMeasureFormat,measureAggregations} from './measureConversion';
 
 interface Props {
-  fields:Field[];
+  catalog:Catalog;
   source?:Field;
   initial?:Measure;
   replaceLabel?:string;
-  groupingNotice?:string;
+  groupingFields:string[];
   onApply(measure:Measure):void;
   onCancel():void;
 }
 
-export function MeasureEditor({fields,source,initial,replaceLabel,groupingNotice,onApply,onCancel}:Props) {
+const operations:Record<MeasureOperator, {label:string; symbol:string; spoken:string}>={
+  '+':{label:'Add',symbol:'+',spoken:'plus'},
+  '-':{label:'Subtract',symbol:'−',spoken:'minus'},
+  '*':{label:'Multiply by',symbol:'×',spoken:'times'},
+  '/':{label:'Divide by',symbol:'÷',spoken:'divided by'},
+};
+
+function termLabel(field:Field, method:NumericAggregation) {
+  if(method==='unique')return 'Count of different '+field.label+' values';
+  if(method==='count')return 'Count of nonblank '+field.label+' values';
+  return aggregationLabels[method]+' of '+field.label;
+}
+
+export function MeasureEditor({catalog,source,initial,replaceLabel,groupingFields,onApply,onCancel}:Props) {
+  const fields=catalog.fields;
   const numericFields=fields.filter(field=>field.measure);
   const startingField=source??numericFields[0]??fields[0];
   const [name,setName]=useState(initial?.name??source?.label??'New measure');
   const [left,setLeft]=useState<AggregateTerm>(initial?.left??{field:startingField.id,aggregation:defaultAggregation(startingField)});
   const [chosenFormat,setFormat]=useState<MeasureFormat|undefined>(initial?.format);
-  const firstField=fields.find(f=>f.id===left.field)!;
+  const firstField=fields.find(field=>field.id===left.field)!;
   const format=chosenFormat??defaultMeasureFormat(firstField,left.aggregation);
-  const [operator,setOperator]=useState<MeasureOperator|''>(initial?.operator??'');
+  const [combine,setCombine]=useState(!!initial?.operator);
+  const selectableFields=combine?numericFields:fields;
+  const tables=[...new Set(selectableFields.map(field=>field.entity))];
+  const [operator,setOperator]=useState<MeasureOperator>(initial?.operator??'+');
   const second=initial?.right;
-  const defaultRight:AggregateTerm=firstField.measure?left:{field:numericFields[0]?.id??'',aggregation:'sum'};
-  const [right,setRight]=useState<AggregateTerm>(second && 'field' in second?second:defaultRight);
-  const [useConstant,setUseConstant]=useState(!!second && 'constant' in second);
-  const [constant,setConstant]=useState(second && 'constant' in second?second.constant:'');
-  const valid=name.trim().length>0 && (!operator || !useConstant || isNumericFilterValue(constant));
+  const [right,setRight]=useState<AggregateTerm>(second && 'field' in second?second:{field:'',aggregation:'sum'});
+  const [useNumber,setUseNumber]=useState(!!second && 'constant' in second);
+  const [number,setNumber]=useState(second && 'constant' in second?second.constant:'');
+  const rightField=numericFields.find(field=>field.id===right.field);
+  const validNumber=isNumericFilterValue(number);
+  const validOperand=useNumber?validNumber:!!rightField;
+  const valid=!!name.trim() && (!combine || validOperand);
   const submitLabel=replaceLabel?'Replace '+replaceLabel:initial?'Apply changes':'Add measure';
-  const option=(value:NumericAggregation)=><option key={value} value={value}>{aggregationLabels[value]}</option>;
-  function chooseFirst(id:string) {
-    const field=fields.find(f=>f.id===id)!;
-    const aggregation=field.measure===firstField.measure?left.aggregation:defaultAggregation(field);
-    setLeft({field:id,aggregation});
-    if(!field.measure)setOperator('');
+
+  function chooseField(id:string) {
+    const field=fields.find(item=>item.id===id)!;
+    setLeft({field:id,aggregation:field.measure===firstField.measure?left.aggregation:defaultAggregation(field)});
   }
-  function apply(e:React.FormEvent) {
-    e.preventDefault();
+
+  function apply(event:React.FormEvent) {
+    event.preventDefault();
     if(!valid)return;
     const base={name:name.trim(),format,left};
-    onApply(operator?{...base,operator,right:useConstant?{constant:constant.trim()}:right}:base);
+    onApply(combine?{...base,operator,right:useNumber?{constant:number.trim()}:right}:base);
   }
+
   return <form className="measure-editor" aria-label="Measure formula" onSubmit={apply}
-    onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();onCancel();}}}>
-    <div className="measure-form-body">
-      <h4 className="measure-heading" aria-label={name.trim() || 'Measure name'}>
-        <input aria-label="Measure name" placeholder="Measure name" autoFocus required maxLength={80} value={name}
-          onFocus={e=>e.currentTarget.select()} onChange={e=>setName(e.target.value)}/>
-      </h4>
-      <fieldset><legend>Calculation</legend>
-        <div className="measure-term">
-          <select aria-label="First aggregation" value={left.aggregation}
-            onChange={e=>setLeft({...left,aggregation:e.target.value as NumericAggregation})}>
-            {measureAggregations(firstField).map(option)}
-          </select>
-          <select aria-label="First field" title={firstField.label} value={left.field} onChange={e=>chooseFirst(e.target.value)}>
-            {fields.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}
-          </select>
+    onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();onCancel();}}}>
+    <div className="measure-workspace">
+      <div className="measure-form-body">
+        <h4 className="measure-heading" aria-label={name.trim() || 'Measure name'}>
+          <label>
+            <span className="measure-mark"><Icon name="measure" size={16}/></span>
+            <input aria-label="Measure name" placeholder="Measure name" autoFocus required maxLength={80} value={name}
+              onFocus={event=>event.currentTarget.select()} onChange={event=>setName(event.target.value)}/>
+            <Icon name="edit" size={13}/>
+          </label>
+        </h4>
+        <div className="measure-input-pair">
+          <label>Field<select value={left.field} title={firstField.label} onChange={event=>chooseField(event.target.value)}>
+            {tables.map(table=><optgroup key={table} label={catalog.entities[table]}>
+              {selectableFields.filter(field=>field.entity===table).map(field=><option key={field.id} value={field.id}>{field.label}</option>)}
+            </optgroup>)}
+          </select></label>
+          <label>Display as<select value={format} onChange={event=>setFormat(event.target.value as MeasureFormat)}>
+            <option value="quantity">Number</option><option value="currency">Currency ($)</option><option value="percent">Percent (%)</option>
+          </select></label>
         </div>
-        {firstField.measure && <select aria-label="Operation" value={operator} onChange={e=>setOperator(e.target.value as MeasureOperator|'')}>
-          <option value="">Single aggregate</option><option value="+">+ Add</option><option value="-">− Subtract</option>
-          <option value="*">× Multiply</option><option value="/">÷ Divide</option>
-        </select>}
-        {operator && <div className="measure-term">
-          <select aria-label="Second aggregation or constant" value={useConstant?'constant':right.aggregation} onChange={e=>{
-            setUseConstant(e.target.value==='constant');
-            if(e.target.value!=='constant')setRight({...right,aggregation:e.target.value as NumericAggregation});
-          }}>{numericAggregations.map(option)}<option value="constant">Constant</option></select>
-          {useConstant?<input aria-label="Constant value" placeholder="Enter a number" inputMode="decimal" maxLength={160}
-            value={constant} onChange={e=>setConstant(e.target.value)}/>:
-            <select aria-label="Second numeric field" title={numericFields.find(f=>f.id===right.field)?.label}
-              value={right.field} onChange={e=>setRight({...right,field:e.target.value})}>
-              {numericFields.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}
-            </select>}
+        <fieldset className="measure-methods">
+          <legend>Summarize by</legend>
+          <div>{measureAggregations(firstField).map(method=><label key={method}>
+            <input className="sr-only" type="radio" name="measure-summary" value={method} checked={left.aggregation===method}
+              onChange={()=>setLeft({...left,aggregation:method})}/>
+            {aggregationLabels[method]}
+          </label>)}</div>
+        </fieldset>
+        {firstField.measure && <div className="measure-combination">
+          <label className="measure-combine-heading">
+            Combine with another value
+            <button type="button" role="switch" className="switch" aria-label="Combine with another value"
+              aria-checked={combine} onClick={()=>setCombine(!combine)}><span/></button>
+          </label>
+          {combine && <>
+            <div className="measure-operation-row">
+              <label>Operation<select value={operator} onChange={event=>setOperator(event.target.value as MeasureOperator)}>
+                {Object.entries(operations).map(([op,{label,symbol}])=>
+                  <option key={op} value={op}>{symbol} {label}</option>)}
+              </select></label>
+              <fieldset><legend>Value type</legend>
+                <div className="filter-scope-options">{(['Field','Number'] as const).map(kind=><label key={kind}>
+                  <input className="sr-only" type="radio" name="measure-operand" checked={useNumber===(kind==='Number')}
+                    onChange={()=>setUseNumber(kind==='Number')}/>{kind}
+                </label>)}</div>
+              </fieldset>
+            </div>
+            {useNumber?<label>Number<input inputMode="decimal" placeholder="Enter a number" maxLength={160} value={number}
+              aria-invalid={!!number && !validNumber} aria-describedby={number && !validNumber?'measure-number-hint':undefined}
+              onChange={event=>setNumber(event.target.value)}/>
+              {number && !validNumber && <small id="measure-number-hint">Enter a number such as 2.5.</small>}
+            </label>:<div className="measure-input-pair">
+              <label>Second field<select value={right.field} title={rightField?.label} onChange={event=>setRight({...right,field:event.target.value})}>
+                <option value="" disabled>Choose a field</option>
+                {numericFields.map(field=><option key={field.id} value={field.id}>{field.label}</option>)}
+              </select></label>
+              <label>Summarize by<select value={right.aggregation} onChange={event=>setRight({...right,aggregation:event.target.value as NumericAggregation})}>
+                {numericAggregations.map(method=><option key={method} value={method}>{aggregationLabels[method]}</option>)}
+              </select></label>
+            </div>}
+          </>}
         </div>}
-      </fieldset>
-      <label>Display format<select value={format} onChange={e=>setFormat(e.target.value as MeasureFormat)}>
-        <option value="quantity">Number</option><option value="currency">Currency ($)</option><option value="percent">Percentage (%)</option>
-      </select></label>
-      {groupingNotice && <p className="hint">{groupingNotice}</p>}
+      </div>
+      <div className="measure-readout">
+        <span className="measure-readout-label" id="measure-formula-label">Formula</span>
+        <output aria-labelledby="measure-formula-label" aria-live="polite" aria-atomic="true">
+          {termLabel(firstField,left.aggregation)}
+          {combine && <> <span aria-hidden="true" className="measure-math-symbol">{operations[operator].symbol}</span>
+            <span className="sr-only">{' '+operations[operator].spoken+' '}</span>{' '}
+            {validOperand?(useNumber?number.trim():termLabel(rightField!,right.aggregation)):
+              <em>{useNumber?'Enter a number':'Choose a field'}</em>}
+          </>}
+        </output>
+        <p title={groupingFields.join(', ')}>{!groupingFields.length?'Across all matching sales':
+          'Grouped by '+(groupingFields.length>2?groupingFields.length+' fields':groupingFields.join(', '))}</p>
+      </div>
     </div>
     <div className="field-pane-actions measure-editor-actions">
       <button type="button" className="secondary-btn" onClick={onCancel}>Cancel</button>

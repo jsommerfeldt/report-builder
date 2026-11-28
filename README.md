@@ -53,7 +53,9 @@ In **Trash**, choose **Delete permanently** and confirm to remove a saved report
 
 A measure with no grouping columns calculates one result across all matching sales. When an older summary opens in the editor, its numeric column aggregations appear as equivalent measures with their display names, positions, sorts, and output filters.
 
-Choose **Add Measure** in **Fields** to open the formula editor in that pane. For **Sales per Case Equivalent**, select **Sum** of **Sales**, **÷ Divide**, and **Sum** of **Shipped Case Equivalents**. Choose **Currency**, add the measure, and run Preview. The source columns can stay in Objects. Adding **Sales Company** groups the result by company. Without a grouping column the formula uses all matching sales. Division by zero displays a blank.
+Choose **Add Measure** in **Fields**, type a name, and pick a field. Click **Sum**, **Average**, or another method under **Summarize by**. The formula below shows what each result represents. Choose **Add measure** to use it in Preview.
+
+For **Sales per Case Equivalent**, start with **Sales** and **Sum**. Turn on **Combine with another value**, choose **÷ Divide by**, then pick **Shipped Case Equivalents** as the second field and leave it on **Sum**. Use **Currency ($)** for the display. To use a fixed amount in a formula, choose **Number** in place of the second field. Adding **Sales Company** to Fields gives each company its own result. Division by zero displays a blank.
 
 You can also drop a numeric source field from **Objects** onto **Add Measure**. The editor starts with that field and **Sum**. If the field is already in Fields, applying the formula converts it. Text, date, and date/time columns start with **Count distinct**. Numeric measures also support **Average**, **Median**, **Minimum**, **Maximum**, **Count**, and **Count distinct**. Median ignores blanks and averages the middle pair for an even count. Count distinct counts each nonblank value once per group.
 

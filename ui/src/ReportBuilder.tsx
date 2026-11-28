@@ -147,10 +147,6 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const groupingNotice=grouped?undefined:describeGrouping(groupBy);
   const sourceField=measureEditor?.source?byId[measureEditor.source]:undefined;
   const replaceField=measureEditor?.replace && sourceField && definition.fields.includes(sourceField.id)?sourceField:undefined;
-  const measureNotice=replaceField?
-    'Applying replaces '+(definition.columnNames?.[replaceField.id]??replaceField.label)+' in Fields. '+
-      describeGrouping(groupBy.filter(id=>id!==replaceField.id)):
-    groupingNotice;
   const summaryIds=useMemo(()=>summaryFields(definition,byId),[definition,byId]);
   const outputIds=grouped?summaryIds:definition.fields;
   const hasOutput=outputIds.length>0;
@@ -470,11 +466,11 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           fields:{visible:fieldsOpen && !previewDropActive,highlight:fieldsTarget,acceptsDrop:!measureEditor,content:<>
             {fieldsHint && <p className="query-drag-hint" role="status">{fieldsHint}</p>}
             {measureEditor?
-              <MeasureEditor fields={sourceCatalog.fields}
+              <MeasureEditor catalog={sourceCatalog}
                 source={sourceField && {...sourceField,label:definition.columnNames?.[sourceField.id]??sourceField.label}}
                 initial={measureEditor.id?definition.measures?.[measureEditor.id]:undefined}
                 replaceLabel={replaceField && (definition.columnNames?.[replaceField.id]??replaceField.label)}
-                groupingNotice={measureEditor.id?undefined:measureNotice}
+                groupingFields={groupBy.filter(id=>id!==replaceField?.id).map(id=>definition.columnNames?.[id]??byId[id].label)}
                 onApply={applyMeasure} onCancel={()=>closeMeasureEditor()}/>:
               <FieldsPanel fields={columns} outputIds={outputIds}
                 entities={catalog.entities} columnNames={definition.columnNames} rename={renameColumn}
