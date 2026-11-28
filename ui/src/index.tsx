@@ -20,7 +20,7 @@ async function start() {
       document.title='Schema viewer · Sales workspace';
       ReactDOM.render(<div className="schema-page">
         <WorkspaceBar/>
-        <main><SchemaViewer title="Schema viewer"/></main>
+        <main><SchemaViewer title="Schema viewer" tables={catalog.tables}/></main>
       </div>,root);
     }else{
       ReactDOM.render(<ReportWorkspace catalog={catalog} client={pilotClient} library={pilotLibrary} schedules={browserScheduleDrafts}/>,root);

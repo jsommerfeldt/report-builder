@@ -1,4 +1,9 @@
 export type Entity = 'sales' | 'customer' | 'product' | 'trip' | 'warehouse' | 'measure';
+export type TableId = Exclude<Entity,'measure'>;
+export interface SchemaTable {
+  id:TableId; label:string; relation:string;
+  columns:{name:string;type:string;primaryKey?:boolean;references?:TableId}[];
+}
 export type Mode = 'summary' | 'detail';
 export const numericAggregations = ['sum','avg','median','min','max','count','unique'] as const;
 export type NumericAggregation = typeof numericAggregations[number];
@@ -36,7 +41,7 @@ export function datasetFields(fields:Field[],measures?:Measures):Field[] {
   return fields.concat(Object.entries(measures).map(([id,m])=>({id,entity:'measure',label:m.name,kind:m.format,measure:true})));
 }
 export interface Catalog {
-  entities: Record<Entity, string>; fields: Field[]; counts: Partial<Record<Entity, number>>;
+  entities: Record<Entity, string>; tables: SchemaTable[]; fields: Field[]; counts: Partial<Record<Entity, number>>;
   scope: {company?: string; companies?: string[]; from: string; through: string}; starter: Definition;
 }
 export function sourceColumn(field:Field,entities:Catalog['entities']) {

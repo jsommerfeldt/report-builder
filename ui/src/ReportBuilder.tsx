@@ -498,7 +498,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
         }}/>
       <PreviewPane key={editorSession} paneRef={canvasRef} view={view} onViewChange={setView}
         data={displayData} outputIds={outputIds} byId={byId} error={error}
-        entities={catalog.entities} columnNames={definition.columnNames} move={moveOutputColumn}
+        catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
         rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}/>
       <p className="sr-only" role="status">{notice}</p>
     </main>

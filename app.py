@@ -120,7 +120,7 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
 
     @api.get("/catalog")
     def catalog():
-        return jsonify(entities=ENTITIES, fields=[{"id": f.id, "entity": f.entity, "label": f.label,
+        return jsonify(entities=ENTITIES, tables=snapshot.tables, fields=[{"id": f.id, "entity": f.entity, "label": f.label,
                        "kind": f.kind, "measure": f.measure} for f in snapshot.fields],
                        counts=snapshot.counts, scope=snapshot.scope, starter={**STARTER, "version": snapshot.version})
 

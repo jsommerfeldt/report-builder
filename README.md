@@ -65,7 +65,7 @@ With the expanded snapshot active, a new report includes sales for `0001` and `0
 
 Use the **Fields** and **Filters** sidebar buttons to open their windows in the builder. Both work with **Objects** open or collapsed and start in **Simple** view. Turn off **Simple** to resize a window, manage sorting in Fields, or see filter summaries in Filters. Drag a title bar to move its window. You can also focus the title bar or a resize handle and use the arrow keys. Your adjustments last until you leave the dataset editor.
 
-Choose **Data Model** beside **Preview Dataset** to explore the illustrative sales schema in 3D. Rotate or zoom the model and select a table to see its row keys, column types, and joins. Switch back to **Preview Dataset** to see your results, or choose **Run preview** to refresh them.
+Choose **Data Model** beside **Preview Dataset** to explore the active snapshot in 3D. Select a table to see all its columns and types in CSV order. **PK** marks a primary key column. Click **FK** to open the related table. Switch back to **Preview Dataset** to see your results, or choose **Run preview** to refresh them.
 
 Drop a column or measure onto **Preview Dataset** to see its header and open **Fields**. Choose **Run preview** to load values. To move a source field between **Fields** and **Filters**, drag its row onto the other window or its sidebar button. Hold **Ctrl** while dropping to copy it. For a new filter, **Apply filter** completes the move and **Cancel** restores the column. Moving a filter row into **Fields** removes just the rule you dragged. With a Fields row focused, **Shift+Down** moves the field into Filters. Focus a filter's row number and press **Shift+Up** to move it back.
 

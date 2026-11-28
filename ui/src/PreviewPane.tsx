@@ -27,12 +27,12 @@ export function resultCell(value: string | null, field: Field, aggregation?:Aggr
   return value;
 }
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:string;
-  entities:Catalog['entities']; columnNames?:ColumnNames; paneRef:React.Ref<HTMLElement>;
+  catalog:Catalog; columnNames?:ColumnNames; paneRef:React.Ref<HTMLElement>;
   view:BuilderView; onViewChange(view:BuilderView):void;
   rename(field:Field,name:string):void;
   move(id:string,anchor:string,after:boolean):void;
   hasFields: boolean; }
-export function PreviewPane({data,outputIds:ids,byId,entities,columnNames,paneRef,view,onViewChange,busy,error,hasFields,move,rename}:Props) {
+export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef,view,onViewChange,busy,error,hasFields,move,rename}:Props) {
   const table=useRef<HTMLTableElement>(null);
   const [widths,setWidths]=useState<Record<string,number>>({});
   const drag=useRef<{pointer:number; x:number; id:string; width:number}|null>(null);
@@ -112,7 +112,7 @@ export function PreviewPane({data,outputIds:ids,byId,entities,columnNames,paneRe
       className={manual?'manual-widths':undefined} style={manual?{width:ids.reduce((sum,id)=>sum+widths[id],0)}:undefined}>
       {manual && <colgroup>{ids.map(id=><col key={id} style={{width:widths[id]}}/>)}</colgroup>}<thead><tr>{ids.map(id => {
       const field=byId[id];
-      const source=sourceColumn(field,entities);
+      const source=sourceColumn(field,catalog.entities);
       return <th scope="col" key={id} data-preview-field={id} title={source} className={numericResult(field,data?.aggregations?.[id])?'numeric':''}
         onPointerDown={e=>{
           if(!e.isPrimary || e.button!==0)return;
@@ -178,7 +178,7 @@ export function PreviewPane({data,outputIds:ids,byId,entities,columnNames,paneRe
     </div>
     <div id="report-data-model" className="builder-model" role="tabpanel" aria-labelledby="view-tab-data-model"
       hidden={previewActive} tabIndex={0}>
-      <SchemaViewer/>
+      <SchemaViewer tables={catalog.tables}/>
     </div>
   </section>;
 }

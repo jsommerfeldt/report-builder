@@ -56,6 +56,30 @@ class PilotTest(unittest.TestCase):
         token = URLSafeTimedSerializer(self.key, salt="pilot-launch-v1").dumps("open")
         return client.post("/api/session", json={"token": token}, base_url=ORIGIN, headers={"Origin": ORIGIN})
 
+    def test_model_inspector_columns_match_the_snapshot_headers(self):
+        expanded = self.expanded_fixture(with_warehouses=True)
+        for snapshot, folder in ((self.snapshot, self.path), (expanded, self.path / "expanded")):
+            with self.subTest(snapshot=folder.name):
+                self.snapshot = snapshot
+                client = self.client()
+                self.sign_in(client)
+                tables = client.get("/api/catalog", base_url=ORIGIN).json["tables"]
+                expected = {}
+                for path in folder.glob("*.csv"):
+                    with path.open(encoding="utf-8", newline="") as stream:
+                        expected[path.stem] = next(csv.reader(stream))
+                self.assertEqual({t["relation"]: [c["name"] for c in t["columns"]] for t in tables}, expected)
+                sales = next(t for t in tables if t["id"] == "sales")
+                columns = {c["name"]: c for c in sales["columns"]}
+                self.assertEqual([c["name"] for c in sales["columns"] if c.get("primaryKey")],
+                                 ["time_key", "company_key", "it_key", "lot_key"])
+                self.assertEqual(columns["creditsales"]["type"], "decimal")
+                self.assertEqual(columns["reporting_date"]["type"], "date")
+                for table in tables:
+                    if table["id"] != "sales":
+                        [key] = [c["name"] for c in table["columns"] if c.get("primaryKey")]
+                        self.assertEqual(columns[key]["references"], table["id"])
+
     def test_report_semantics(self):
         data = self.snapshot.preview(self.d)
         self.assertEqual(data["rows"], [["MN", "00003", "12.10", "1.2501"], ["~NO", "00005", None, None]])

@@ -28,6 +28,7 @@ COMPANIES = ("0001", "0030")
 LEGACY_COMPANY = "0030"
 ENTITIES = {"sales": "Sales", "customer": "Customers", "product": "Products", "trip": "Trips", "warehouse": "Warehouses",
             "measure": "Measures"}
+SALES_GRAIN = ("time_key", "company_key", "it_key", "lot_key")
 # entity -> (CSV relation, fact foreign key, dimension primary key)
 RELATIONSHIPS = {
     "customer": ("dim_customers", "customer_key", "customer_key"),
@@ -141,6 +142,22 @@ def validate_measures(measures):
 def dataset_fields(measures):
     return {**BY_ID, **{key: Field("measure", key.split(".", 1)[1], m["name"], m["format"])
                        for key, m in measures.items()}}
+
+
+def describe_table(entity, relation, column_names, primary_key, references):
+    """Describe the snapshot columns in their export order, including non-reportable keys."""
+    type_names = {"currency": "decimal", "quantity": "decimal", "percent": "decimal", "datetime": "timestamp"}
+    columns = []
+    for name in column_names:
+        field = BY_ID.get(f"{entity}.{name}")
+        kind = field.kind if field else "text"
+        column = {"name": name, "type": type_names.get(kind, kind)}
+        if name in primary_key:
+            column.update(type="integer", primaryKey=True)
+        if name in references:
+            column.update(type="integer", references=references[name])
+        columns.append(column)
+    return {"id": entity, "label": ENTITIES[entity], "relation": relation, "columns": columns}
 
 
 def filter_operand(field, value, *, case_sensitive=False):

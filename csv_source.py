@@ -10,8 +10,8 @@ from pathlib import Path
 from statistics import median
 
 from model import (BY_ID, COMPANIES, CSV_COLUMNS, CSV_COLUMNS_WITH_DATETIME, CSV_COLUMNS_WITH_WAREHOUSES, FIELDS,
-                   LEGACY_COLUMNS, LEGACY_COMPANY, MEASURES, PREVIEW_LIMIT, RELATIONSHIPS, InvalidDefinition,
-                   dataset_fields, filter_operand, relative_range, summary_fields, validate_definition)
+                   LEGACY_COLUMNS, LEGACY_COMPANY, MEASURES, PREVIEW_LIMIT, RELATIONSHIPS, SALES_GRAIN, InvalidDefinition,
+                   dataset_fields, describe_table, filter_operand, relative_range, summary_fields, validate_definition)
 
 
 def matches_filter(actual, field, op, expected, case_sensitive):
@@ -134,6 +134,10 @@ class CsvSnapshot:
             columns = CSV_COLUMNS_WITH_WAREHOUSES if self.has_warehouses else CSV_COLUMNS_WITH_DATETIME
         self.blank_trip = dict.fromkeys(columns.get("dim_trips", ()))
         relationships = {entity: spec for entity, spec in RELATIONSHIPS.items() if spec[0] in columns}
+        references = {fk: entity for entity, (_, fk, _) in relationships.items()}
+        self.tables = [describe_table("sales", "fact_sales", columns["fact_sales"], SALES_GRAIN, references)]
+        self.tables.extend(describe_table(entity, table, columns[table], (pk,), {})
+                           for entity, (table, _, pk) in relationships.items())
         fields_by_entity = {"sales": columns["fact_sales"],
                             **{entity: columns[spec[0]] for entity, spec in relationships.items()}}
         self.fields = [field for field in FIELDS if field.column in fields_by_entity.get(field.entity, ())]
@@ -167,14 +171,13 @@ class CsvSnapshot:
                 rows[key] = row
             self.dimensions[entity] = rows
         facts = list(records(folder, "fact_sales", columns["fact_sales"]))
-        grain = ("time_key", "company_key", "it_key", "lot_key")
-        facts.sort(key=lambda row: tuple(int(row[key]) for key in grain))
+        facts.sort(key=lambda row: tuple(int(row[key]) for key in SALES_GRAIN))
         previous = None
         totals = {col: None for col in MEASURES}
         referenced = {entity: set() for entity in relationships}
         company_checks = {company: {"rows": 0, **dict.fromkeys(MEASURES)} for company in COMPANIES}
         for row in facts:
-            key = tuple(row[column] for column in grain)
+            key = tuple(row[column] for column in SALES_GRAIN)
             if key == previous:
                 raise ValueError("Duplicate sales row key.")
             previous = key
