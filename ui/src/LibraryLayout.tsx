@@ -138,6 +138,10 @@ export function LibraryLayout({library,newReport,editorSession,panels,openPanels
             if(!openPanels.includes(panel))requestAnimationFrame(()=>closeButtons.current[panel]?.focus({preventScroll:true}));
           }}><Icon name={icon} size={16}/></button>;
       })}
+      <a className="secondary-btn schema-link" href="/?view=schema" target="_blank" rel="noopener noreferrer"
+        aria-label="Schema viewer (opens in a new tab)" title="Schema viewer (opens in a new tab)">
+        <Icon name="schema" size={16}/>
+      </a>
       <div className="builder-rail-actions">{sidebarActions}</div>
     </div>
     <aside ref={objects} id="objects-pane" className="builder-pane library-wrap" hidden={objectsCollapsed}
