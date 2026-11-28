@@ -9,7 +9,6 @@ import re
 
 import psycopg
 from psycopg import sql
-from psycopg.rows import dict_row
 
 from model import Field, MEASURE_AGGREGATIONS
 from report_store import write_json
@@ -42,67 +41,76 @@ def read_transaction(dsn, *, timeout="15s"):
 
 
 def read_inventory(connection, configured_tables):
-    """Read column privileges, physical types and ordered constraints as the runtime role."""
+    """Read visible columns and ordered constraints in one PostgreSQL snapshot."""
     names = {(table["schema"], table["name"]): key for key, table in configured_tables.items()}
-    with connection.cursor(row_factory=dict_row) as cur:
-        cur.execute("""
-            SELECT n.nspname AS schema, c.relname AS name, c.relkind AS kind, a.attname AS column,
+    schemas, relations = map(list, zip(*names))
+    packet = connection.execute("""
+        WITH relations AS (
+            SELECT n.nspname AS schema, c.relname AS name, c.relkind AS kind, c.oid
+            FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            JOIN unnest(%s::text[], %s::text[]) AS approved(schema, name)
+              ON n.nspname::text = approved.schema AND c.relname::text = approved.name
+            WHERE c.relkind IN ('r', 'p', 'v', 'm') AND has_schema_privilege(n.oid, 'USAGE')
+        ), visible_columns AS (
+            SELECT r.schema, r.name, r.kind, a.attname AS column,
                    format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull OR t.typnotnull AS required,
                    bt.typname AS base, bt.typcategory AS category, a.attnum AS position
-            FROM pg_class c
-            JOIN pg_namespace n ON n.oid = c.relnamespace
-            JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
-            JOIN pg_type t ON t.oid = a.atttypid
-            JOIN pg_type bt ON bt.oid = COALESCE(NULLIF(t.typbasetype, 0), t.oid)
-            WHERE c.relkind IN ('r', 'p', 'v', 'm') AND n.nspname = ANY(%s)
-              AND c.relname = ANY(%s) AND has_schema_privilege(n.oid, 'USAGE')
-              AND has_column_privilege(c.oid, a.attnum, 'SELECT')
-            ORDER BY n.nspname, c.relname, a.attnum
-            """, (list({key[0] for key in names}), list({key[1] for key in names})))
-        tables = {}
-        for row in cur:
-            key = names.get((row["schema"], row["name"]))
-            if key is None:
-                continue
-            spec = configured_tables[key]
-            entry = tables.setdefault(key, {
-                "id": key, "label": spec["label"], "schema": row["schema"], "name": row["name"],
-                "kind": row["kind"], "columns": {}, "keys": [], "foreignKeys": [],
-            })
-            column = row["column"]
-            entry["columns"][column] = {**{prop: row[prop] for prop in ("type", "required", "base", "category", "position")},
-                                        "label": spec.get("labels", {}).get(column, title(column))}
-        cur.execute("""
-            SELECT n.nspname AS schema, c.relname AS name, p.contype AS kind,
+            FROM relations r
+            JOIN pg_catalog.pg_attribute a ON a.attrelid = r.oid
+              AND a.attnum > 0 AND NOT a.attisdropped AND has_column_privilege(r.oid, a.attnum, 'SELECT')
+            JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
+            JOIN pg_catalog.pg_type bt ON bt.oid = COALESCE(NULLIF(t.typbasetype, 0), t.oid)
+        ), valid_keys AS (
+            SELECT r.schema, r.name, p.contype AS kind, p.conname AS constraint_name,
                    rn.nspname AS target_schema, rc.relname AS target_name,
                    ARRAY(SELECT a.attname::text FROM unnest(p.conkey) WITH ORDINALITY k(attnum, pos)
-                         JOIN pg_attribute a ON a.attrelid = p.conrelid AND a.attnum = k.attnum
+                         JOIN pg_catalog.pg_attribute a ON a.attrelid = p.conrelid AND a.attnum = k.attnum
                          ORDER BY k.pos) AS columns,
                    ARRAY(SELECT a.attname::text FROM unnest(p.confkey) WITH ORDINALITY k(attnum, pos)
-                         JOIN pg_attribute a ON a.attrelid = p.confrelid AND a.attnum = k.attnum
+                         JOIN pg_catalog.pg_attribute a ON a.attrelid = p.confrelid AND a.attnum = k.attnum
                          ORDER BY k.pos) AS target_columns
-            FROM pg_constraint p
-            JOIN pg_class c ON c.oid = p.conrelid
-            JOIN pg_namespace n ON n.oid = c.relnamespace
-            LEFT JOIN pg_class rc ON rc.oid = p.confrelid
-            LEFT JOIN pg_namespace rn ON rn.oid = rc.relnamespace
+            FROM pg_catalog.pg_constraint p
+            JOIN relations r ON r.oid = p.conrelid
+            LEFT JOIN pg_catalog.pg_class rc ON rc.oid = p.confrelid
+            LEFT JOIN pg_catalog.pg_namespace rn ON rn.oid = rc.relnamespace
             WHERE p.contype IN ('p','u','f') AND p.convalidated AND p.conparentid = 0
-              AND n.nspname = ANY(%s) AND c.relname = ANY(%s)
-            ORDER BY p.contype, n.nspname, c.relname, p.conname
-            """, (list({key[0] for key in names}), list({key[1] for key in names})))
-        for row in cur:
-            table = tables.get(names.get((row["schema"], row["name"])))
-            if not table or not set(row["columns"]) <= table["columns"].keys():
-                continue
-            if row["kind"] in ("p", "u"):
-                table["keys"].append(row["columns"])
-                if row["kind"] == "p":
-                    table["primaryKey"] = row["columns"]
-                continue
-            target_id = names.get((row["target_schema"], row["target_name"]))
-            if target_id in tables and set(row["target_columns"]) <= tables[target_id]["columns"].keys():
-                table["foreignKeys"].append({"table": target_id,
-                                             "pairs": list(map(list, zip(row["columns"], row["target_columns"], strict=True)))})
+        ), inventory AS (
+            SELECT 0 AS part, row_number() OVER (ORDER BY schema, name, position) AS seq, row_to_json(c) AS details
+            FROM visible_columns c
+            UNION ALL
+            SELECT 1, row_number() OVER (ORDER BY kind, schema, name, constraint_name), row_to_json(k)
+            FROM valid_keys k
+        )
+        SELECT part, details FROM inventory ORDER BY part, seq
+        """, (schemas, relations)).fetchall()
+    tables = {}
+    for part, row in packet:
+        if part:
+            break
+        key = names[(row["schema"], row["name"])]
+        spec = configured_tables[key]
+        entry = tables.setdefault(key, {
+            "id": key, "label": spec["label"], "schema": row["schema"], "name": row["name"],
+            "kind": row["kind"], "columns": {}, "keys": [], "foreignKeys": [],
+        })
+        column = row["column"]
+        entry["columns"][column] = {**{prop: row[prop] for prop in ("type", "required", "base", "category", "position")},
+                                    "label": spec.get("labels", {}).get(column, title(column))}
+    for part, row in packet:
+        if not part:
+            continue
+        table = tables.get(names.get((row["schema"], row["name"])))
+        if not table or not set(row["columns"]) <= table["columns"].keys():
+            continue
+        if row["kind"] in ("p", "u"):
+            table["keys"].append(row["columns"])
+            if row["kind"] == "p":
+                table["primaryKey"] = row["columns"]
+            continue
+        target_id = names.get((row["target_schema"], row["target_name"]))
+        if target_id in tables and set(row["target_columns"]) <= tables[target_id]["columns"].keys():
+            table["foreignKeys"].append({"table": target_id,
+                                         "pairs": list(map(list, zip(row["columns"], row["target_columns"], strict=True)))})
     return tables
 
 
@@ -115,6 +123,8 @@ def physical_name(table):
 
 
 def database_scope(connection):
+    if scope := getattr(connection, "scope", None):
+        return scope
     return list(connection.execute(
         "SELECT current_database(), current_user, host(inet_server_addr()), inet_server_port()").fetchone())
 
@@ -288,34 +298,36 @@ def build_catalog(connection, config):
         models[model_id] = {**model, "revision": fingerprint([database, model["revision"]])}
     if not models:
         raise CatalogError("Configure at least one report model.")
-    for model in models.values():
-        validate_special_values(connection, tables, model)
+    validate_special_values(connection, tables, models)
     return {"format": 1, "database": database, "tables": tables, "models": models, "issues": issues}
 
 
-def validate_special_values(connection, tables, model):
-    checked = set()
-    for field in model["fields"].values():
-        spec = field.get("special")
-        if not spec or not spec["values"]:
-            continue
-        table_id = model["groups"][field["via"]]["table"]
-        column = field["column"]
-        entry = table_id, column, fingerprint(spec)
-        if entry in checked:
-            continue
-        checked.add(entry)
-        for value in spec["values"]:
-            key, raw = value["key"], value["raw"]
-            # Validate the source label at its actual key. Other keys may have the same raw text.
-            raw_column, key_column = (sql.Identifier(name.replace("%", "%%")) for name in (column, spec["key"]))
-            condition = sql.SQL("({} = %s AND {}::text IS DISTINCT FROM %s) OR {}::text = %s").format(
-                key_column, raw_column, raw_column)
-            exists = connection.execute(sql.SQL("SELECT 1 FROM {} WHERE {} LIMIT 1").format(
-                sql.Identifier(*(tables[table_id][part].replace("%", "%%") for part in ("schema", "name"))),
-                condition), (key, raw, special_token(key))).fetchone()
-            if exists:
-                raise CatalogError(f"Special value {raw} does not identify its configured {tables[table_id]['label']} key.")
+def validate_special_values(connection, tables, models):
+    expected = {}
+    for model in models.values():
+        for field in model["fields"].values():
+            spec = field.get("special")
+            if not spec or not spec["values"]:
+                continue
+            table_id = model["groups"][field["via"]]["table"]
+            checks = expected.setdefault((table_id, spec["key"]), {})
+            for value in spec["values"]:
+                checks[field["column"], value["key"]] = value["raw"]
+    for (table_id, key_column), checks in expected.items():
+        table = tables[table_id]
+        columns = list(dict.fromkeys(column for column, _ in checks))
+        keys = sorted({key for _, key in checks})
+        key_name = sql.Identifier(key_column.replace("%", "%%"))
+        column_names = [sql.Identifier(column.replace("%", "%%")) for column in columns]
+        values = sql.SQL(", ").join(sql.SQL("{0}::text AS {0}").format(name) for name in column_names)
+        relation = sql.Identifier(*(table[part].replace("%", "%%") for part in ("schema", "name")))
+        # Only the configured keys need inspection. Other rows can have the same raw text.
+        rows = connection.execute(sql.SQL("SELECT {}, {} FROM {} WHERE {} = ANY(%s)").format(
+            key_name, values, relation, key_name), (keys,)).fetchall()
+        for key, *observed in rows:
+            for column, raw in zip(columns, observed, strict=True):
+                if (column, key) in checks and raw != checks[column, key]:
+                    raise CatalogError(f"Special value {checks[column, key]} does not identify its configured {table['label']} key.")
 
 
 def publish_catalog(path, catalog):

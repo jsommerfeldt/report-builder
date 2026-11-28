@@ -2,7 +2,9 @@ import os
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PORT = 8784
+PORT = int(os.environ.get("REPORT_BUILDER_PORT", "8784"))
+if not 1 <= PORT <= 65535:
+    raise ValueError("REPORT_BUILDER_PORT must be between 1 and 65535.")
 ORIGIN = f"http://127.0.0.1:{PORT}"
 LEGACY_SNAPSHOT = "csv"
 EXPANDED_SNAPSHOT = "csv-expanded-v2"

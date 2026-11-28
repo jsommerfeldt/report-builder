@@ -341,22 +341,7 @@ class Query:
 
     def preview(self, connection, definition, fields, offset, limit):
         select, ids, membership, (filters, order, aliases) = self.select(definition, fields)
-        prefix = sql.SQL("WITH results AS ({}) ").format(select)
-        where = sql.SQL(" FROM results WHERE {}").format(and_all(filters))
-        query = prefix + sql.SQL("SELECT {}, count(*) OVER ()").format(sql.SQL(", ").join(aliases.values())) + where
-        if order:
-            query += sql.SQL(" ORDER BY {}").format(sql.SQL(", ").join(order))
-        query += sql.SQL(" LIMIT {} OFFSET {}").format(self.param(limit), self.param(offset))
-        self.check(connection)
-        rows = connection.execute(query, self.params).fetchall()
-        if rows:
-            total = rows[0][-1]
-        elif not offset:
-            total = 0
-        else:
-            total = connection.execute(prefix + sql.SQL("SELECT count(*)") + where, self.params).fetchone()[0]
-        result = {"fields": ids, "rows": [[display_value(cell) for cell in row[:-1]] for row in rows],
-                  "total": total, "limit": limit, "modelId": self.model["id"], "catalogRevision": self.model["revision"]}
+        result = {"fields": ids, "limit": limit, "modelId": self.model["id"], "catalogRevision": self.model["revision"]}
         for key in ("columnNames", "measures"):
             selected = {field: value for field, value in definition.get(key, {}).items() if field in ids}
             if selected:
@@ -365,13 +350,35 @@ class Query:
             result_methods = {key: value for key, value in definition.get("aggregations", {}).items() if key in ids and value != "none"}
             if result_methods:
                 result["aggregations"] = result_methods
+        columns = sql.SQL(", ").join(aliases.values())
+        sort = sql.SQL("ORDER BY {}").format(sql.SQL(", ").join(order)) if order else sql.SQL("")
+        query = sql.SQL(
+            "WITH results AS ({}), matched AS NOT MATERIALIZED (SELECT * FROM results WHERE {}), "
+            "page AS (SELECT {}, count(*) OVER () AS matched_count, row_number() OVER ({}) AS position "
+            "FROM matched {} LIMIT {} OFFSET {})"
+        ).format(select, and_all(filters), columns, sort, sort, self.param(limit), self.param(offset))
+        # OPENQUERY gives each statement its own snapshot. Keep all totals and the
+        # displayed page in one statement so they see the same PostgreSQL rows.
+        total_keys = []
+        grand = sql.SQL("NULL::text[]")
         if membership and definition["mode"] == "summary" and (result.get("measures") or result.get("aggregations")):
-            # Reuse the input rules without expanding membership or applying an output threshold.
             totals = Query(self.catalog, self.model, self.now)
-            statement, keys, _, _ = totals.select(definition, fields, totals=True)
-            values = connection.execute(statement, totals.params).fetchone()
-            if values:
-                result["grandTotal"] = {key: display_value(value) for key, value in zip(keys, values, strict=True)}
+            totals.params = self.params
+            statement, total_keys, _, _ = totals.select(definition, fields, totals=True)
+            query += sql.SQL(", totals AS ({})").format(statement)
+            values = sql.SQL(", ").join(sql.SQL("{}::text").format(ident(f"c{index}")) for index in range(len(total_keys)))
+            grand = sql.SQL("(SELECT ARRAY[{}] FROM totals)").format(values)
+        query += sql.SQL(
+            " SELECT {}, coalesce(page.matched_count, (SELECT count(*) FROM matched)) AS total, "
+            "page.position IS NOT NULL AS present, {} AS grand "
+            "FROM (SELECT 1) anchor LEFT JOIN page ON TRUE ORDER BY page.position"
+        ).format(columns, grand)
+        self.check(connection)
+        rows = connection.execute(query, self.params).fetchall()
+        result["rows"] = [[display_value(cell) for cell in row[:-3]] for row in rows if row[-2]]
+        result["total"] = rows[0][-3]
+        if rows[0][-1] is not None:
+            result["grandTotal"] = dict(zip(total_keys, rows[0][-1], strict=True))
         return result
 
     def choices(self, connection, field_id, query, offset):

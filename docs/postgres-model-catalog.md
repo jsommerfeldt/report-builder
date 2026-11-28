@@ -4,7 +4,7 @@ Choose **New dataset** and select **Sales** or **Purchasing**. **Objects** lists
 
 ## Start a PostgreSQL profile
 
-Use a PostgreSQL login with SELECT access to the approved reporting tables or views. Configure the connection in your private PostgreSQL service file or environment. The connection must reach the PostgreSQL database that serves the configured tables. The SQL Server linked server used to inspect Cognos is a separate access path.
+Use a PostgreSQL login with SELECT access to the approved reporting tables or views. Configure a direct PostgreSQL connection in your private service file or environment. The LFSQLPPRO linked-server profile below uses the existing `PPRODW` login mapping.
 
 On Windows, stop the existing pilot first if it occupies port 8784. Then, from this checkout, set the profile and connection. In this example, a private PostgreSQL service named `report_builder` supplies the connection settings.
 
@@ -20,11 +20,26 @@ For macOS or Linux, use the [manual setup](../README.md#manual-setup-on-macos-or
 
 `models/cognos.json` targets `pprodw_cognos.public`. Set `REPORT_BUILDER_MODEL_CONFIG` to the path of an approved JSON mapping for another schema or curated reporting views. Use a separate local profile when evaluating another connection. With the connection variable unset, the standard setup uses the bundled CSVs.
 
+### Live PPRODW through LFSQLPPRO
+
+Use the existing trusted LFSQLPPRO OpenSSH entry and a Windows identity that can read through its SQL Server `PPRODW` link. The relay reuses that integrated login. Each PostgreSQL statement checks the linked reporting role and enables transaction read-only mode before reading rows.
+
+```powershell
+$env:REPORT_BUILDER_HOME = Join-Path $env:LOCALAPPDATA 'RDWDW/ReportBuilderPPRODW'
+$env:REPORT_BUILDER_PORT = '8785'
+$env:REPORT_BUILDER_POSTGRES_DSN = 'ssh-openquery://LFSQLPPRO/PPRODW'
+.\pilot.ps1 -Action Build -NoBrowser
+.\pilot.ps1 -Action SyncModels
+.\pilot.ps1 -Action Start
+```
+
+Reuse the same profile and port for **Open**, **Status**, and **Stop**. For a first preview, filter by a reporting or order date range. Queries through the linked server have an 8 KB query limit. [Microsoft OPENQUERY reference](https://learn.microsoft.com/en-us/sql/t-sql/functions/openquery-transact-sql)
+
 ## Publish and review a model
 
 1. List the reporting relations and exact column names in the mapping. Give each model one starting relation and a stable reporting grain. Give each selectable relationship a stable ID, a business label, and ordered join column pairs. Use a validated foreign key for tables. For a reporting view, declare the key and relationship explicitly so the builder can check uniqueness before querying it.
 2. Run **SyncModels** after a schema release or mapping change. Synchronization reads the schema with the same account used for queries. It publishes a complete catalog to the local profile and prints unavailable fields, unavailable joins, and affected saved datasets. Reload the workspace to see the new catalog. The first Cognos synchronization should discover ten scoped source tables, 510 columns, ten primary keys and 21 validated foreign keys between them, subject to the reader's grants. The company lookup is internal and outside those counts.
-3. Review the discovered **Purchase Orders** fields, the company lookup, and the trip and date display labels against the approved connection. The initial Purchase Order field mappings are `ponumber`, `poline`, and `postatus`. Use the exact identifiers in the selected source if they differ. **Product Cost** supports counts pending confirmation of its meaning and additivity.
+3. Review the discovered **Purchase Orders** fields, the company lookup, and the trip and date display labels against the approved connection. Cognos uses `purchaseorder`, `purchaseorderline`, and `purchaseorderstatus`. **Product Cost** supports counts pending confirmation of its meaning and additivity.
 4. Run Preview with the same filters in the builder and a reference PostgreSQL query. Include both source and output filters, a missing dimension member, sorted pages, and a saved dataset reopen. Keep a previous copy of the model mapping for rollback. A renamed or retyped field or a changed relationship can require repair before an affected dataset can run.
 
 New rows are read on Preview and in filter choices. Schema changes arrive through the published catalog. Older Sales definitions migrate in PostgreSQL mode with their original company and reporting-date scope expressed as editable filters. Their stored definitions are updated when saved.

@@ -20,6 +20,7 @@ from itsdangerous import URLSafeTimedSerializer
 
 from app import make_app
 from csv_source import CsvSnapshot
+from linked_server import render_select
 from local_paths import BUNDLED_SNAPSHOT, ORIGIN
 from model import InvalidDefinition, ModelChanged
 from model_catalog import CatalogError, build_catalog, read_transaction, special_token
@@ -41,7 +42,7 @@ CREATE TABLE dim_customer_produce_categories (
 CREATE TABLE dim_it (it_key int PRIMARY KEY, transactionreference text, transactionline text, salesorder text);
 CREATE TABLE dim_warehouses (warehouse_key smallint PRIMARY KEY, warehouse text, warehousedesc text, warehousecompany text);
 CREATE TABLE dim_trips (trip_key int PRIMARY KEY, tripnumber text, tripdescription text, dispatchdatetime timestamp);
-CREATE TABLE dim_po (po_key int PRIMARY KEY, ponumber text, poline text, postatus text);
+CREATE TABLE dim_po (po_key int PRIMARY KEY, purchaseorder text, purchaseorderline text, purchaseorderstatus text);
 CREATE TABLE fact_sales (
     time_key smallint REFERENCES dim_time, company_key smallint NOT NULL, it_key int REFERENCES dim_it, lot_key int,
     customer_key int REFERENCES dim_customers, shiptocustomer_key int REFERENCES dim_customers,
@@ -148,6 +149,24 @@ class ModelTests(unittest.TestCase):
         cost = {**report, "measures": {"measure.qty": measure("purchasing.productcost")}}
         with self.assertRaisesRegex(InvalidDefinition, "aggregation"):
             self.source.preview(cost)
+
+    def test_linked_read_guard_and_chunked_unicode_result(self):
+        value = "Café d'O'Brien"
+        with psycopg.connect(self.reader_dsn, autocommit=True) as connection:
+            database = connection.info.dbname
+            # The deployed transport restricts live requests to the exact
+            # Cognos database and linked reporting role. Use the fixture equivalents.
+            query = render_select(
+                "SELECT current_setting('transaction_read_only') AS read_only, repeat(%s::text, 250) AS label",
+                (value,)
+            ).replace("'pprodw_cognos'", sql.Literal(database).as_string()).replace(
+                "'readuser'", sql.Literal(self.reader).as_string())
+            rows = connection.execute(query + " ORDER BY rn, part").fetchall()
+            self.assertEqual(rows[0], (0, 0, "on"))
+            self.assertGreater(len(rows), 2)
+            payload = bytes.fromhex("".join(row[2] for row in rows[1:])).decode("utf-8")
+            self.assertEqual(json.loads(payload), {"read_only": "on", "label": value * 250})
+            self.assertEqual(connection.execute("SHOW transaction_read_only").fetchone(), ("off",))
 
     def test_role_choices_and_special_values(self):
         cols = ["customer.shippingzip", "ship_to_customer.shippingzip", "trip.tripnumber", "second_trip.tripnumber",

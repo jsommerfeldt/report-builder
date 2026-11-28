@@ -48,6 +48,8 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
     app.config.update(MAX_CONTENT_LENGTH=16384, TRUSTED_HOSTS=["127.0.0.1"])
     launches = URLSafeTimedSerializer(key, salt="pilot-launch-v1")
     sessions = URLSafeTimedSerializer(key, salt="pilot-session-v1")
+    port = origin.rsplit(":", 1)[-1]
+    session_cookie = "rb_session" if port == "8784" else f"rb_session_{port}"
     api = Blueprint("report_builder", __name__, url_prefix="/api")
 
     @app.before_request
@@ -64,7 +66,7 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
         if request.endpoint == "report_builder.unlock":
             return
         try:
-            if sessions.loads(request.cookies.get("rb_session", ""), max_age=43200) != "local":
+            if sessions.loads(request.cookies.get(session_cookie, ""), max_age=43200) != "local":
                 abort(401)
         except BadSignature:
             abort(401)
@@ -123,7 +125,7 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
         except BadSignature:
             abort(403)
         response = jsonify(ok=True)
-        response.set_cookie("rb_session", sessions.dumps("local"), httponly=True, secure=True,
+        response.set_cookie(session_cookie, sessions.dumps("local"), httponly=True, secure=True,
                             samesite="Strict", path="/api", max_age=43200)
         return response
 

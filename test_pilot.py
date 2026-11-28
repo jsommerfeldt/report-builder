@@ -737,6 +737,11 @@ class PilotTest(unittest.TestCase):
         for path in ("/assets/fact_sales.csv", "/csv/fact_sales.csv", "/access.key", "/reports/"):
             self.assertEqual(client.get(path, base_url=ORIGIN).status_code, 404)
         self.assertNotEqual(client.get("/api/catalog", base_url="http://example.invalid").status_code, 200)
+        alternate = "http://127.0.0.1:8785" if not ORIGIN.endswith(":8785") else "http://127.0.0.1:8786"
+        separate = make_app(self.snapshot, ReportStore(self.reports), self.path, self.key, alternate).test_client()
+        cookie_name, cookie_value = login.headers["Set-Cookie"].split(";", 1)[0].split("=", 1)
+        separate.set_cookie(cookie_name, cookie_value, domain="127.0.0.1", path="/api")
+        self.assertEqual(separate.get("/api/catalog", base_url=alternate).status_code, 401)
 
     def test_save_reopen_update_and_stale_revision(self):
         client = self.client()

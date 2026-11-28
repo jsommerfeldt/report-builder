@@ -44,14 +44,14 @@
       "name": "dim_po",
       "label": "Purchase Orders",
       "fields": [
-        { "column": "ponumber", "label": "Purchase Order Number" },
-        { "column": "poline", "label": "Purchase Order Line" },
-        { "column": "postatus", "label": "Purchase Order Status" }
+        { "id": "ponumber", "column": "purchaseorder", "label": "Purchase Order Number" },
+        { "id": "poline", "column": "purchaseorderline", "label": "Purchase Order Line" },
+        { "id": "postatus", "column": "purchaseorderstatus", "label": "Purchase Order Status" }
       ],
       "labels": {
-        "ponumber": "Purchase Order Number",
-        "poline": "Purchase Order Line",
-        "postatus": "Purchase Order Status"
+        "purchaseorder": "Purchase Order Number",
+        "purchaseorderline": "Purchase Order Line",
+        "purchaseorderstatus": "Purchase Order Status"
       }
     },
     "customers": {

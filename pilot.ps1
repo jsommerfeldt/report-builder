@@ -12,7 +12,11 @@ if ($env:REPORT_BUILDER_HOME) {
 }
 $python = Join-Path $pilotHome 'venv/Scripts/python.exe'
 $server = Join-Path $PSScriptRoot 'app.py'
-$origin = 'http://127.0.0.1:8784'
+$port = 8784
+if ($env:REPORT_BUILDER_PORT -and (-not [int]::TryParse($env:REPORT_BUILDER_PORT, [ref]$port) -or $port -lt 1 -or $port -gt 65535)) {
+    throw 'REPORT_BUILDER_PORT must be between 1 and 65535.'
+}
+$origin = "http://127.0.0.1:$port"
 
 function Get-PilotState {
     $challenge = [guid]::NewGuid().ToString('N')
@@ -85,7 +89,7 @@ $state = Get-PilotState
 if ($state -eq 'Occupied') { throw "Another profile or application is using $origin. Check its profile before starting or stopping the pilot." }
 if ($Action -eq 'Stop') {
     if ($state -eq 'Stopped') { return }
-    $listener = Get-NetTCPConnection -State Listen -LocalAddress '127.0.0.1' -LocalPort 8784
+    $listener = Get-NetTCPConnection -State Listen -LocalAddress '127.0.0.1' -LocalPort $port
     $owner = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $listener.OwningProcess)
     if ($owner.Name -ne 'python.exe' -or -not $owner.CommandLine.Contains($server) -or $owner.CommandLine -notmatch '\bserve\s*$') {
         throw 'The listener could not be identified as this pilot.'

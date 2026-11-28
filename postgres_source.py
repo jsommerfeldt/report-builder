@@ -8,6 +8,7 @@ from pathlib import Path
 import psycopg
 
 from csv_source import CsvSnapshot
+from linked_server import LINKED_DSN, read_linked_transaction
 from local_paths import HERE, active_snapshot
 from model import InvalidDefinition, LEGACY_COMPANY, ModelChanged, ModelUnavailable, PREVIEW_LIMIT, summary_fields, validate_definition
 from model_catalog import (CATALOG_FILE, DEFINITION_VERSION, CatalogError, build_catalog, client_catalog, database_scope,
@@ -70,6 +71,10 @@ class PostgresSources:
 
     @contextmanager
     def connection(self, *, timeout="15s"):
+        if self.dsn == LINKED_DSN:
+            with read_linked_transaction(timeout=int(timeout.removesuffix("s")) + 8) as connection:
+                yield connection
+            return
         try:
             with read_transaction(self.dsn, timeout=timeout) as connection:
                 yield connection
