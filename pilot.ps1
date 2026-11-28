@@ -14,11 +14,26 @@ $python = Join-Path $pilotHome 'venv/Scripts/python.exe'
 $server = Join-Path $PSScriptRoot 'app.py'
 $origin = 'http://127.0.0.1:8784'
 
-function Test-Pilot {
+function Get-PilotState {
+    $challenge = [guid]::NewGuid().ToString('N')
     try {
-        $health = Invoke-RestMethod -Uri "$origin/health" -TimeoutSec 2
-        return $health.service -eq 'rdwdw-csv-report-builder'
-    } catch { return $false }
+        $health = Invoke-RestMethod -Uri "$origin/health?challenge=$challenge" -TimeoutSec 2
+    } catch {
+        if ($_.Exception.Response) { return 'Occupied' }
+        return 'Stopped'
+    }
+    $keyFile = Join-Path $pilotHome 'access.key'
+    if ($health.service -ne 'rdwdw-csv-report-builder' -or -not (Test-Path -LiteralPath $keyFile -PathType Leaf)) {
+        return 'Occupied'
+    }
+    $encoding = [Text.Encoding]::ASCII
+    $signer = [Security.Cryptography.HMACSHA256]::new($encoding.GetBytes([IO.File]::ReadAllText($keyFile)))
+    try {
+        $hash = $signer.ComputeHash($encoding.GetBytes("host:$challenge"))
+        $expected = [BitConverter]::ToString($hash).Replace('-', '').ToLowerInvariant()
+        if ($health.proof -ceq $expected) { return 'Running' }
+        return 'Occupied'
+    } finally { $signer.Dispose() }
 }
 
 if ($Action -eq 'Build') {
@@ -43,7 +58,11 @@ if ($Action -eq 'Build') {
     return
 }
 if ($Action -eq 'Status') {
-    if (Test-Pilot) { Write-Output "Running at $origin" } else { Write-Output 'Stopped' }
+    switch (Get-PilotState) {
+        'Running' { Write-Output "Running at $origin" }
+        'Occupied' { Write-Output "This profile is stopped. Another profile or application is using $origin." }
+        'Stopped' { Write-Output 'Stopped' }
+    }
     return
 }
 if (-not (Test-Path -LiteralPath $python)) { throw 'Run pilot.ps1 -Action Build first.' }
@@ -53,8 +72,10 @@ if ($Action -in 'Export','Activate','Rollback') {
     if ($LASTEXITCODE) { throw "The snapshot action $snapshotAction failed." }
     return
 }
+$state = Get-PilotState
+if ($state -eq 'Occupied') { throw "Another profile or application is using $origin. Check its profile before starting or stopping the pilot." }
 if ($Action -eq 'Stop') {
-    if (-not (Test-Pilot)) { return }
+    if ($state -eq 'Stopped') { return }
     $listener = Get-NetTCPConnection -State Listen -LocalAddress '127.0.0.1' -LocalPort 8784
     $owner = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $listener.OwningProcess)
     if ($owner.Name -ne 'python.exe' -or -not $owner.CommandLine.Contains($server) -or $owner.CommandLine -notmatch '\bserve\s*$') {
@@ -63,16 +84,18 @@ if ($Action -eq 'Stop') {
     Stop-Process -Id $owner.ProcessId -ErrorAction Stop
     return
 }
-if ($Action -eq 'Start' -and -not (Test-Pilot)) {
+if ($Action -eq 'Start' -and $state -eq 'Stopped') {
     $arguments = '-B "' + $server + '" serve'
     $started = Start-Process -FilePath $python -ArgumentList $arguments -WorkingDirectory $pilotHome -WindowStyle Hidden -PassThru
     for ($attempt=0; $attempt -lt 35; $attempt++) {
-        if (Test-Pilot) { break }
+        $state = Get-PilotState
+        if ($state -eq 'Running') { break }
+        if ($state -eq 'Occupied') { throw "Another profile or application is using $origin." }
         if ($started.HasExited) { throw 'The pilot did not start. Check Build and Export.' }
         Start-Sleep -Milliseconds 200
     }
 }
-if (-not (Test-Pilot)) { throw 'The pilot is stopped. Run pilot.ps1 -Action Start.' }
+if ($state -ne 'Running') { throw 'The pilot is stopped. Run pilot.ps1 -Action Start.' }
 if (-not $NoBrowser) {
     & $python -B $server open
     if ($LASTEXITCODE) { throw 'The private browser tab could not be opened.' }
