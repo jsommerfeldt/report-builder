@@ -1,11 +1,9 @@
 import React from 'react';
-import {Catalog,ColumnNames,Field,Measures,NumericAggregation,Order,sourceColumn} from './client';
+import {Catalog,ColumnNames,Field,Order,sourceColumn} from './client';
 import {Icon} from './Icon';
 import {DropField,useFieldDrag} from './useFieldDrag';
 import {EditableColumnName} from './EditableColumnName';
 import {FieldSortControls} from './FieldSortControls';
-import {FieldCalculationMenu} from './FieldCalculationMenu';
-import {MeasureSide} from './measureConversion';
 
 interface Props {
   fields:Field[]; outputIds:string[]; order:Order[]; drop:DropField;
@@ -15,12 +13,11 @@ interface Props {
   remove(id:string):void; sort(setting:Order):void;
   groupBy:string[]; summary:boolean; canSummarize:boolean;
   onSummaryChange(value:boolean):void;
-  byId:Record<string,Field>; measures?:Measures; editingMeasure:boolean;
-  onMeasure(id:string):void; onAggregate(id:string,side:MeasureSide,aggregation:NumericAggregation):void;
+  canOpenMeasure(id:string):boolean; onMeasure(id:string):void;
 }
 
 export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreviewHover,remove,sort,columnNames,entities,rename,
-  groupBy,summary,canSummarize,onSummaryChange,byId,measures,onMeasure,onAggregate,editingMeasure}:Props) {
+  groupBy,summary,canSummarize,onSummaryChange,canOpenMeasure,onMeasure}:Props) {
   const {begin,beginRow,moved}=useFieldDrag(drop,'fields',onInteraction,onPreviewHover);
   const settings=new Map(order.map(item=>[item.field,item]));
   const priorities=order.filter(item=>item.enabled!==false).map((_,i)=>i+1);
@@ -35,28 +32,33 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
       const included=outputIds.includes(f.id);
       const label=columnNames?.[f.id]??f.label;
       const source=sourceColumn(f,entities);
-      const measure=measures?.[f.id];
+      const isMeasure=f.entity==='measure';
+      const type=isMeasure?'Measure':'Column';
+      const available=canOpenMeasure(f.id);
       return <div className={'field-control-grid field-line '+f.entity} key={f.id} data-column={f.id}
         onPointerDown={e=>beginRow(e,f.id)}>
         <div className="column-order">
-          <button type="button" className="move-field" aria-label={'Move '+label+', position '+(i+1)}
-            title={source} aria-keyshortcuts="ArrowUp ArrowDown Shift+ArrowDown"
-            onPointerDown={e=>begin(e,f.id)} onKeyDown={e=>{
-              if(e.shiftKey && e.key==='ArrowDown'){e.preventDefault();drop(f.id,'filters','fields',{copy:e.ctrlKey});return;}
-              const up=e.key==='ArrowUp'||(e.altKey && e.key==='ArrowLeft');
-              const down=e.key==='ArrowDown'||(e.altKey && e.key==='ArrowRight');
-              if(!up && !down)return;
-              e.preventDefault();const next=i+(down?1:-1);
-              if(!fields[next])return;
-              drop(f.id,'fields','fields',{anchor:fields[next].id,after:down});
-            }}>
-            <span className="column-ordinal" aria-hidden="true">{i+1}</span>
-          </button>
+          <span className="column-ordinal" id={'position-'+f.id}><span className="sr-only">Position </span>{i+1}</span>
           <div className="field-name">
-            <EditableColumnName name={label} itemType={measure?'Measure':'Column'} source={source} onRename={name=>rename(f,name)}
-              dragged={moved} onPointerDown={e=>begin(e,f.id)}/>
-            <FieldCalculationMenu field={f} label={label} byId={byId} measure={measure} disabled={editingMeasure}
-              onAggregate={(side,method)=>onAggregate(f.id,side,method)} onFormula={()=>onMeasure(f.id)}/>
+            <div className="field-title">
+              <button type="button" className="field-open" title={source} aria-haspopup="dialog"
+                aria-label={isMeasure?'Edit formula for '+label:'Convert '+label+' to a measure'}
+                aria-describedby={'position-'+f.id} aria-disabled={!available || undefined} aria-keyshortcuts="ArrowUp ArrowDown Shift+ArrowDown"
+                onPointerDown={e=>begin(e,f.id)}
+                onClick={e=>{if(available && (!e.detail || !moved.current))onMeasure(f.id);}}
+                onKeyDown={e=>{
+                  if(e.shiftKey && e.key==='ArrowDown'){e.preventDefault();drop(f.id,'filters','fields',{copy:e.ctrlKey});return;}
+                  const up=e.key==='ArrowUp'||(e.altKey && e.key==='ArrowLeft');
+                  const down=e.key==='ArrowDown'||(e.altKey && e.key==='ArrowRight');
+                  if(!up && !down)return;
+                  e.preventDefault();const next=i+(down?1:-1);
+                  if(fields[next])drop(f.id,'fields','fields',{anchor:fields[next].id,after:down});
+                }}>
+                <span>{label}</span>
+              </button>
+              <EditableColumnName iconOnly name={label} itemType={type} source={source} onRename={name=>rename(f,name)}/>
+            </div>
+            <span className="field-role"><Icon name={isMeasure?'measure':'columns'} size={13}/>{type}</span>
             {!included && <small className="hint field-hidden">Hidden by grouping</small>}
           </div>
         </div>

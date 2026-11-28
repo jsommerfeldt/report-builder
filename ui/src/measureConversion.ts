@@ -1,7 +1,5 @@
 import {Definition,Field,Measure,MeasureFormat,numericAggregations,NumericAggregation,resultLabel} from './client';
 
-export type MeasureSide = 'left' | 'right';
-
 export function measureAggregations(field:Field):readonly NumericAggregation[] {
   return field.measure?numericAggregations:['unique'];
 }

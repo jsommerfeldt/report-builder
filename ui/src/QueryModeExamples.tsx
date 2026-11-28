@@ -34,7 +34,7 @@ export function QueryModeExamples() {
       description={<>Add <strong>Shipping State</strong> and <strong>Sales</strong> to Fields, then clear <strong>Group identical rows</strong>.</>}
       rows={detailRows}/>
     <ModeExample title="Grouped totals"
-      description={<>Open the <strong>Column</strong> menu on <strong>Sales</strong> and choose <strong>Sum</strong>. Each state now has one total.</>}
+      description={<>Click the <strong>Sales</strong> row in Fields, choose <strong>Sum</strong>, and click <strong>Replace Sales</strong>. Each state now has one total.</>}
       rows={[...totalsByState]}/>
   </div>;
 }

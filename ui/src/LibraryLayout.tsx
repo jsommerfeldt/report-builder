@@ -99,7 +99,7 @@ function PaneDivider({max,value,onResize}:{max:number;value:number;onResize(valu
 interface LayoutProps {
   library:React.ReactNode; newReport:boolean; editorSession:number;
   sidebarActions:React.ReactNode;
-  panels:Record<Destination,{content:React.ReactNode;visible:boolean;highlight:boolean;acceptsDrop:boolean}>;
+  panels:Record<Destination,{content:React.ReactNode;footer?:React.ReactNode;visible:boolean;highlight:boolean;acceptsDrop:boolean}>;
   openPanels:Destination[]; togglePanel(panel:Destination):void; closePanel(panel:Destination):void; activatePanel(panel:Destination):void;
   objectsCollapsed:boolean; toggleObjects():void;
   panelButtons:React.MutableRefObject<Partial<Record<Destination,HTMLButtonElement|null>>>;
@@ -173,11 +173,11 @@ export function LibraryLayout({library,newReport,editorSession,panels,openPanels
     </aside>
     {destinations.map(panel=>{
       const {id,title,icon,minWidth,help}=popups[panel];
-      const {content,visible,acceptsDrop,highlight}=panels[panel];
+      const {content,footer,visible,acceptsDrop,highlight}=panels[panel];
       return <QueryPopup key={panel+'-'+editorSession} panel={panel} id={id} title={title} icon={icon}
         visible={visible} active={active===panel} initial={initial[panel]} bounds={bounds} minimumWidth={minWidth}
         simpleHeightLimit={panel==='measures'?initial.measures.height:simpleHeightLimit}
-        acceptsDrop={acceptsDrop} highlight={acceptsDrop && highlight} help={help}
+        acceptsDrop={acceptsDrop} highlight={acceptsDrop && highlight} help={help} footer={footer}
         closeRef={button=>{closeButtons.current[panel]=button;}}
         onClose={()=>closePanel(panel)} onActivate={()=>activatePanel(panel)}>{content}</QueryPopup>;
     })}

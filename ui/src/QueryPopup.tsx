@@ -18,12 +18,12 @@ const directions:Record<string,[number,number]>={ArrowLeft:[-16,0],ArrowRight:[1
 interface Props {
   panel:Destination; id:string; title:string; icon:IconName; visible:boolean; active:boolean;
   initial:PopupRect; bounds:{left:number;right:number;bottom:number}; minimumWidth:number; simpleHeightLimit:number;
-  highlight:boolean; acceptsDrop:boolean; children:React.ReactNode;
+  highlight:boolean; acceptsDrop:boolean; children:React.ReactNode; footer?:React.ReactNode;
   help:{title:string;body:React.ReactNode};
   closeRef:React.Ref<HTMLButtonElement>; onClose():void; onActivate():void;
 }
 
-export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,minimumWidth,highlight,acceptsDrop,children,
+export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,minimumWidth,highlight,acceptsDrop,children,footer,
   simpleHeightLimit,help,closeRef,onClose,onActivate}:Props) {
   const [custom,setCustom]=useState<PopupRect|null>(null);
   const [helpOpen,setHelpOpen]=useState(false);
@@ -107,6 +107,7 @@ export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,mi
         title={'Close '+title} onClick={onClose}><Icon name="close" size={16}/></button>
     </div>
     <div className="query-scroll">{children}</div>
+    {footer}
     {!simple && (Object.keys(resizeEdges) as Array<keyof typeof resizeEdges>).map(edge=><button key={edge}
       type="button" className="query-resize-handle" data-edge={edge}
       aria-label={'Resize '+title+' from '+edge.replace('-',' ')} title={'Resize '+title+' using drag or arrow keys'}
