@@ -89,8 +89,16 @@ export function SalesModel3D({selected,select}:{selected:TableId;select(id:Table
       const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?scene.clientHeight:1);
       zoomBy(Math.exp(-clamp(delta,-220,220)*0.0018));
     }
+    function orbitTouch(event:TouchEvent) {
+      // A native fling after orbiting can consume the next tap on a camera control.
+      if(event.touches.length===1 && event.cancelable)event.preventDefault();
+    }
     scene.addEventListener('wheel',wheel,{passive:false});
-    return ()=>scene.removeEventListener('wheel',wheel);
+    scene.addEventListener('touchmove',orbitTouch,{passive:false});
+    return ()=>{
+      scene.removeEventListener('wheel',wheel);
+      scene.removeEventListener('touchmove',orbitTouch);
+    };
   },[zoomBy]);
   const project=perspective(camera,size.width,size.height);
   const ordered=[...tableIds].sort((a,b)=>project(locations[a]).depth-project(locations[b]).depth);
