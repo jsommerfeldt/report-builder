@@ -121,10 +121,11 @@ class ReportStore:
                     if child["name"].casefold() in siblings:
                         raise LibraryConflict(f'Rename the subfolder "{child["name"]}" first. A folder with that name exists at the destination.')
                     child.update(parentId=parent, revision=child["revision"] + 1)
+                moved_at = datetime.now(timezone.utc).isoformat()
                 for entry in self._entries():
                     if entry.get("folderId") == folder_id:
                         record = self._read(entry["id"])
-                        record.update(folderId=parent, revision=record["revision"] + 1)
+                        record.update(folderId=parent, revision=record["revision"] + 1, updated=moved_at)
                         write_json(self.directory / (entry["id"] + ".json"), record)
                 del folders[folder_id]
                 result = {"ok": True}

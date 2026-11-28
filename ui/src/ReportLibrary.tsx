@@ -27,6 +27,7 @@ export function ReportLibrary({library,client,schedules,location,navigate,onNew,
   const [deleteError,setDeleteError]=useState('');
   const [working,setWorking]=useState(false);
   const requestId=useRef(0);
+  const pendingEdit=useRef<Promise<SavedReport>|null>(null);
   const refresh=useCallback(async()=>{
     const id=++requestId.current;
     try {const result=await library.load();if(id===requestId.current){setData(result);setError('');}}
@@ -34,7 +35,7 @@ export function ReportLibrary({library,client,schedules,location,navigate,onNew,
   },[library]);
   useEffect(()=>{
     void refresh();window.addEventListener('focus',refresh);
-    return ()=>{requestId.current++;window.removeEventListener('focus',refresh);};
+    return ()=>{requestId.current++;pendingEdit.current=null;window.removeEventListener('focus',refresh);};
   },[refresh]);
   const paths=useMemo(()=>folderPaths(data?.folders??[]),[data]);
   const current=paths.find(p=>p.folder.id===location);
@@ -81,7 +82,10 @@ export function ReportLibrary({library,client,schedules,location,navigate,onNew,
   useEffect(()=>{
     if(data && location!=='all' && !directory && !trash && !current)navigate('all');
   },[data,location,trash,directory,current,navigate]);
-  const choose=(id:string)=>{navigate(id);setSearch('');setNotice('');};
+  function cancelPendingEdit() {
+    if(pendingEdit.current){pendingEdit.current=null;setWorking(false);}
+  }
+  const choose=(id:string)=>{cancelPendingEdit();navigate(id);setSearch('');setNotice('');};
   const reports=data?.reports??[];
   const scoped=reports.filter(r=>trash?!!r.deletedAt:!r.deletedAt && (!current || r.folderId===current.folder.id));
   const searchTerm=search.trim().toLocaleLowerCase();
@@ -106,8 +110,14 @@ export function ReportLibrary({library,client,schedules,location,navigate,onNew,
   }
   async function edit(report:SavedInfo){
     setWorking(true);setError('');
-    try {const record=await client.open(report.id);setWorking(false);onEdit(record);}
-    catch(e){setWorking(false);setError(reason(e));}
+    const request=client.open(report.id);
+    pendingEdit.current=request;
+    let record:SavedReport|undefined;
+    try {record=await request;}
+    catch(e){if(pendingEdit.current===request)setError(reason(e));}
+    if(pendingEdit.current!==request)return;
+    pendingEdit.current=null;setWorking(false);
+    if(record)onEdit(record);
   }
   async function restore(report:SavedInfo){
     setWorking(true);
@@ -143,7 +153,7 @@ export function ReportLibrary({library,client,schedules,location,navigate,onNew,
             onClick={()=>setFoldersOpen(open=>!open)}><Icon name="folder" size={16}/>Folders</button>
           {current && <button className="secondary-btn" onClick={()=>setManage({kind:'folder',folder:current.folder})}>Manage folder</button>}
           {directory && <button className="secondary-btn" onClick={newFolder} disabled={!data}>New folder</button>}
-          {!trash && <button className="primary-btn" disabled={!data} onClick={onNew}><Icon name="plus" size={16}/>New dataset</button>}
+          {!trash && <button className="primary-btn" disabled={!data} onClick={()=>{cancelPendingEdit();onNew();}}><Icon name="plus" size={16}/>New dataset</button>}
         </div>
       </div>
       <div className={'reports-layout'+(foldersOpen?' folders-open':'')}>

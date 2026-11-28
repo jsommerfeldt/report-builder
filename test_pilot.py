@@ -7,6 +7,7 @@ import unittest
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 from itsdangerous import URLSafeTimedSerializer
 
@@ -889,11 +890,16 @@ class PilotTest(unittest.TestCase):
         parent = store.change_folder("create", {"name":"Sales","parentId":None})
         child = store.change_folder("create", {"name":"West","parentId":parent["id"]})
         report = store.save({"name":"Weekly","definition":self.d,"folderId":parent["id"]})
-        store.change_folder("delete", {"revision":1}, parent["id"])
+        moved_at = datetime.fromisoformat(report["updated"]) + timedelta(days=1)
+        with patch("report_store.datetime") as clock:
+            clock.now.return_value = moved_at
+            store.change_folder("delete", {"revision":1}, parent["id"])
         self.assertEqual(store.library()["folders"], [{**child,"parentId":None,"revision":2}])
         saved = store.get(report["id"])
         self.assertIsNone(saved["folderId"])
         self.assertEqual(saved["definition"], self.d)
+        self.assertEqual(saved["revision"], report["revision"] + 1)
+        self.assertEqual(saved["updated"], moved_at.isoformat())
 
     def test_overwrite_retains_target_folder(self):
         store = ReportStore(self.reports)
