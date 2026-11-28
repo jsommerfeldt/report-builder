@@ -1,9 +1,11 @@
 import React from 'react';
-import {Catalog,ColumnNames,Field,Order,sourceColumn} from './client';
+import {Catalog,ColumnNames,Field,Measures,NumericAggregation,Order,sourceColumn} from './client';
 import {Icon} from './Icon';
 import {DropField,useFieldDrag} from './useFieldDrag';
 import {EditableColumnName} from './EditableColumnName';
 import {FieldSortControls} from './FieldSortControls';
+import {FieldCalculationMenu} from './FieldCalculationMenu';
+import {MeasureSide} from './measureConversion';
 
 interface Props {
   fields:Field[]; outputIds:string[]; order:Order[]; drop:DropField;
@@ -13,11 +15,12 @@ interface Props {
   remove(id:string):void; sort(setting:Order):void;
   groupBy:string[]; summary:boolean; canSummarize:boolean;
   onSummaryChange(value:boolean):void;
-  onMeasure(id:string):void; editingMeasure:boolean;
+  byId:Record<string,Field>; measures?:Measures; editingMeasure:boolean;
+  onMeasure(id:string):void; onAggregate(id:string,side:MeasureSide,aggregation:NumericAggregation):void;
 }
 
 export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreviewHover,remove,sort,columnNames,entities,rename,
-  groupBy,summary,canSummarize,onSummaryChange,onMeasure,editingMeasure}:Props) {
+  groupBy,summary,canSummarize,onSummaryChange,byId,measures,onMeasure,onAggregate,editingMeasure}:Props) {
   const {begin,beginRow,moved}=useFieldDrag(drop,'fields',onInteraction,onPreviewHover);
   const settings=new Map(order.map(item=>[item.field,item]));
   const priorities=order.filter(item=>item.enabled!==false).map((_,i)=>i+1);
@@ -32,9 +35,7 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
       const included=outputIds.includes(f.id);
       const label=columnNames?.[f.id]??f.label;
       const source=sourceColumn(f,entities);
-      const isMeasure=f.entity==='measure';
-      const fieldType=isMeasure?'Measure':'Column';
-      const action=isMeasure?'Edit formula':'Convert to measure';
+      const measure=measures?.[f.id];
       return <div className={'field-control-grid field-line '+f.entity} key={f.id} data-column={f.id}
         onPointerDown={e=>beginRow(e,f.id)}>
         <div className="column-order">
@@ -52,13 +53,10 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
             <span className="column-ordinal" aria-hidden="true">{i+1}</span>
           </button>
           <div className="field-name">
-            <EditableColumnName name={label} itemType={fieldType} source={source} onRename={name=>rename(f,name)}
+            <EditableColumnName name={label} itemType={measure?'Measure':'Column'} source={source} onRename={name=>rename(f,name)}
               dragged={moved} onPointerDown={e=>begin(e,f.id)}/>
-            <button type="button" className="field-kind" title={action}
-              aria-label={fieldType+' '+label+'. '+action} aria-haspopup="dialog"
-              disabled={editingMeasure} onClick={()=>onMeasure(f.id)}>
-              <Icon name={isMeasure?'measure':'columns'} size={13}/>{fieldType}
-            </button>
+            <FieldCalculationMenu field={f} label={label} byId={byId} measure={measure} disabled={editingMeasure}
+              onAggregate={(side,method)=>onAggregate(f.id,side,method)} onFormula={()=>onMeasure(f.id)}/>
             {!included && <small className="hint field-hidden">Hidden by grouping</small>}
           </div>
         </div>

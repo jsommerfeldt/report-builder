@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Catalog, Collision, ColumnNames, datasetFields, Definition, Field, Measure, Order, Preview, ReportClient, ReportFilter,
+import {Catalog, Collision, ColumnNames, datasetFields, Definition, Field, Measure, NumericAggregation, Order, Preview, ReportClient, ReportFilter,
   RequestError, SavedInfo, SavedReport} from './client';
 import {Modal} from './Modal';
 import {FieldLibrary} from './FieldLibrary';
@@ -9,7 +9,7 @@ import {FilterEditor,FiltersPanel,newFilterRule} from './FiltersPanel';
 import {LibraryLayout} from './LibraryLayout';
 import {FieldsPanel} from './FieldsPanel';
 import {MeasureEditor} from './MeasureEditor';
-import {convertColumn,editorDefinition} from './measureConversion';
+import {convertColumn,defaultMeasureFormat,editorDefinition,MeasureSide} from './measureConversion';
 import {MeasuresPanel} from './MeasuresPanel';
 import {Destination,DragSource,DropField} from './useFieldDrag';
 import {WorkspaceBar} from './WorkspaceBar';
@@ -244,23 +244,47 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
       return {...prev,columnNames};
     });
   }
-  function applyMeasure(measure:Measure) {
-    if(!measureEditor)return;
-    const editing=measureEditor.id;
+  function storeMeasure(measure:Measure,{editing,replacing}:{editing?:string;replacing?:string}) {
     const id=editing??'measure.'+crypto.randomUUID();
     changeDefinition(prev=>{
-      if(replaceField && prev.fields.includes(replaceField.id)){
-        const converted=convertColumn(prev,replaceField.id,id,measure);
+      if(replacing){
+        if(!prev.fields.includes(replacing))return prev;
+        const converted=convertColumn(prev,replacing,id,measure);
         return updateFieldSelection(converted,converted.fields,converted.filters,byId);
       }
       const next={...prev,measures:{...prev.measures,[id]:measure}};
       return editing?next:updateFieldSelection(next,[...prev.fields,id],prev.filters,byId);
     });
-    if(replaceField && filterEditor?.rule.field===replaceField.id && filterEditor.rule.scope==='output'){
+    if(replacing && filterEditor?.rule.field===replacing && filterEditor.rule.scope==='output'){
       setFilterEditor({...filterEditor,moveField:undefined,rule:{...filterEditor.rule,field:id}});
     }
-    closeMeasureEditor(id);
     setPopupHint(null);setNotice('');setError('');
+    return id;
+  }
+  function applyMeasure(measure:Measure) {
+    if(!measureEditor)return;
+    const id=storeMeasure(measure,{editing:measureEditor.id,replacing:replaceField?.id});
+    closeMeasureEditor(id);
+  }
+  function chooseAggregation(id:string,side:MeasureSide,aggregation:NumericAggregation) {
+    if(measureEditor || pendingMove===id)return;
+    const current=definition.measures?.[id];
+    let resultId=id;
+    if(!current){
+      const field=byId[id];
+      const measure:Measure={name:definition.columnNames?.[id]??field.label,format:defaultMeasureFormat(field,aggregation),
+        left:{field:id,aggregation}};
+      resultId=storeMeasure(measure,{replacing:id});
+    }else if(side==='right'){
+      if(!current.right || !('field' in current.right))return;
+      storeMeasure({...current,right:{...current.right,aggregation}},{editing:id});
+    }else{
+      const source=byId[current.left.field];
+      const usesDefault=!current.operator && current.format===defaultMeasureFormat(source,current.left.aggregation);
+      const format=usesDefault?defaultMeasureFormat(source,aggregation):current.format;
+      storeMeasure({...current,format,left:{...current.left,aggregation}},{editing:id});
+    }
+    requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('[data-column="'+resultId+'"] .field-kind')?.focus({preventScroll:true}));
   }
   function openMeasureForField(id:string) {
     if(measureEditor || pendingMove===id)return;
@@ -471,6 +495,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
               order={definition.order??[]} drop={dropField} onInteraction={id=>trackField('fields',id)} onPreviewHover={setPreviewDropActive}
               remove={toggle} sort={changeSort}
               groupBy={groupBy} summary={grouped} canSummarize={summaryIds.length>0 && !hasSelectedMeasure} onSummaryChange={setSummary}
+              byId={byId} measures={definition.measures} onAggregate={chooseAggregation}
               onMeasure={openMeasureForField} editingMeasure={!!measureEditor}/>
           </>},
           filters:{visible:filtersOpen && !previewDropActive,highlight:filtersTarget,acceptsDrop:filtersAcceptDrop,content:<>
@@ -485,6 +510,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
             {measureEditor?<MeasureEditor key={measureEditor.id??measureEditor.source??'new'} fields={sourceCatalog.fields}
               source={sourceField && {...sourceField,label:definition.columnNames?.[sourceField.id]??sourceField.label}}
               initial={measureEditor.id?definition.measures?.[measureEditor.id]:undefined}
+              replaceLabel={replaceField && (definition.columnNames?.[replaceField.id]??replaceField.label)}
               groupingNotice={measureEditor.id?undefined:measureNotice}
               onApply={applyMeasure} onCancel={()=>closeMeasureEditor(measureEditor.id)}/>:
               <MeasuresPanel fields={measures} outputIds={outputIds} columnNames={definition.columnNames}

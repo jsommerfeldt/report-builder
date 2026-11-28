@@ -247,21 +247,50 @@ button.field-row { width: 100%; text-align: left; }
 .field-kind {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-width: 74px;
+  gap: 3px;
+  width: 8.1em;
   min-height: 24px;
   padding: 2px 5px;
   border: 1px solid var(--line-control);
   border-radius: var(--radius);
-  background: var(--line);
+  background: var(--surface);
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
-.field-line.measure .field-kind { background: var(--build-line); color: var(--accent-hover); }
+.field-kind svg { flex: none; }
+.field-kind svg:last-child { margin-inline-start: auto; }
+.field-line.measure .field-kind { background: var(--accent-subtle); color: var(--accent-hover); }
+.field-kind[aria-expanded=true] { border-color: var(--accent); }
 .field-kind:is(:hover,:focus-visible):enabled { border-color: var(--accent); background: var(--accent-subtle); color: var(--accent-hover); }
 .field-kind:disabled { opacity: 1; border-color: transparent; }
+.field-calculation-menu {
+  position: fixed;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  width: min(204px, calc(100vw - 10px));
+  max-height: min(330px, calc(100vh - 10px));
+  padding: 4px;
+  border: 1px solid var(--line-control);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px #20283026;
+  cursor: default;
+  font-size: 12px;
+  font-weight: 400;
+}
+.calculation-options { min-height: 0; overflow: auto; scrollbar-width: thin; }
+.calculation-heading { padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; font-weight: 600; }
+.calculation-options [role=group] + [role=group] { margin-top: 4px; border-top: 1px solid var(--line); }
+.field-calculation-menu button { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 27px; padding: 4px 8px; border-radius: var(--radius); text-align: start; }
+.calculation-options button { justify-content: space-between; }
+.calculation-options button[aria-checked=true] { color: var(--accent-hover); background: var(--accent-subtle); font-weight: 600; }
+.field-calculation-menu button:is(:hover,:focus-visible) { background: var(--accent-subtle); color: var(--accent-hover); }
+.field-calculation-menu button:focus-visible { outline-offset: -2px; }
+.field-calculation-menu .calculation-formula { flex: none; margin-top: 4px; border-top: 1px solid var(--line); color: var(--accent-hover); font-weight: 600; }
+.measure-editor .filter-buttons .primary-btn { max-width: 100%; overflow-wrap: anywhere; }
 .field-hidden, .column-name-button > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .field-hidden { grid-column: 1 / -1; padding-inline-start: 3px; font-weight: 400; }
 .column-name-button { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; padding: 2px 3px; border-radius: var(--radius); text-align: start; vertical-align: middle; }

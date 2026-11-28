@@ -1,7 +1,13 @@
-import {Definition,Field,Measure,MeasureFormat,NumericAggregation,resultLabel} from './client';
+import {Definition,Field,Measure,MeasureFormat,numericAggregations,NumericAggregation,resultLabel} from './client';
+
+export type MeasureSide = 'left' | 'right';
+
+export function measureAggregations(field:Field):readonly NumericAggregation[] {
+  return field.measure?numericAggregations:['unique'];
+}
 
 export function defaultAggregation(field:Field):NumericAggregation {
-  return field.measure?'sum':'unique';
+  return measureAggregations(field)[0];
 }
 
 export function defaultMeasureFormat(field:Field,aggregation:NumericAggregation):MeasureFormat {

@@ -1,18 +1,19 @@
 import React,{useState} from 'react';
 import {AggregateTerm,aggregationLabels,Field,Measure,MeasureFormat,MeasureOperator,numericAggregations,NumericAggregation} from './client';
 import {isNumericFilterValue} from './ValuePicker';
-import {defaultAggregation,defaultMeasureFormat} from './measureConversion';
+import {defaultAggregation,defaultMeasureFormat,measureAggregations} from './measureConversion';
 
 interface Props {
   fields:Field[];
   source?:Field;
   initial?:Measure;
+  replaceLabel?:string;
   groupingNotice?:string;
   onApply(measure:Measure):void;
   onCancel():void;
 }
 
-export function MeasureEditor({fields,source,initial,groupingNotice,onApply,onCancel}:Props) {
+export function MeasureEditor({fields,source,initial,replaceLabel,groupingNotice,onApply,onCancel}:Props) {
   const numericFields=fields.filter(field=>field.measure);
   const startingField=source??numericFields[0]??fields[0];
   const [name,setName]=useState(initial?.name??source?.label??'New measure');
@@ -27,7 +28,7 @@ export function MeasureEditor({fields,source,initial,groupingNotice,onApply,onCa
   const [useConstant,setUseConstant]=useState(!!second && 'constant' in second);
   const [constant,setConstant]=useState(second && 'constant' in second?second.constant:'');
   const valid=name.trim().length>0 && (!operator || !useConstant || isNumericFilterValue(constant));
-  const aggregationOptions=numericAggregations.map(value=><option key={value} value={value}>{aggregationLabels[value]}</option>);
+  const option=(value:NumericAggregation)=><option key={value} value={value}>{aggregationLabels[value]}</option>;
   function chooseFirst(id:string) {
     const field=fields.find(f=>f.id===id)!;
     const aggregation=field.measure===firstField.measure?left.aggregation:defaultAggregation(field);
@@ -50,7 +51,7 @@ export function MeasureEditor({fields,source,initial,groupingNotice,onApply,onCa
       <div className="measure-term">
         <select aria-label="First aggregation" value={left.aggregation}
           onChange={e=>setLeft({...left,aggregation:e.target.value as NumericAggregation})}>
-          {firstField.measure?aggregationOptions:<option value="unique">{aggregationLabels.unique}</option>}
+          {measureAggregations(firstField).map(option)}
         </select>
         <select aria-label="First field" title={firstField.label} value={left.field} onChange={e=>chooseFirst(e.target.value)}>
           {fields.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}
@@ -64,7 +65,7 @@ export function MeasureEditor({fields,source,initial,groupingNotice,onApply,onCa
         <select aria-label="Second aggregation or constant" value={useConstant?'constant':right.aggregation} onChange={e=>{
           setUseConstant(e.target.value==='constant');
           if(e.target.value!=='constant')setRight({...right,aggregation:e.target.value as NumericAggregation});
-        }}>{aggregationOptions}<option value="constant">Constant</option></select>
+        }}>{numericAggregations.map(option)}<option value="constant">Constant</option></select>
         {useConstant?<input aria-label="Constant value" placeholder="Enter a number" inputMode="decimal" maxLength={160}
           value={constant} onChange={e=>setConstant(e.target.value)}/>:
           <select aria-label="Second numeric field" title={numericFields.find(f=>f.id===right.field)?.label}
@@ -79,7 +80,7 @@ export function MeasureEditor({fields,source,initial,groupingNotice,onApply,onCa
     {groupingNotice && <p className="hint">{groupingNotice}</p>}
     <div className="filter-buttons">
       <button type="button" className="secondary-btn" onClick={onCancel}>Cancel</button>
-      <button type="submit" className="primary-btn" disabled={!valid}>{initial?'Apply changes':'Add measure'}</button>
+      <button type="submit" className="primary-btn" disabled={!valid}>{replaceLabel?'Replace '+replaceLabel:initial?'Apply changes':'Add measure'}</button>
     </div>
   </form>;
 }
