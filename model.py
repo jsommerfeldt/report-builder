@@ -45,6 +45,7 @@ class Field:
     label: str
     kind: str = "text"
     aggregations: tuple[str, ...] | None = None
+    special_values: tuple[str, ...] = ()
 
     @property
     def id(self):
@@ -177,7 +178,9 @@ def describe_table(entity, relation, column_names, primary_key, references):
     return {"id": entity, "label": ENTITIES[entity], "relation": relation, "columns": columns}
 
 
-def filter_operand(field, value, *, case_sensitive=False):
+def filter_operand(field, value, *, case_sensitive=False, allow_special=False):
+    if allow_special and value in field.special_values:
+        return value
     if field.measure:
         if not DECIMAL_PATTERN.fullmatch(value):
             raise InvalidDefinition("Enter a decimal number for " + field.label + ".")
@@ -242,7 +245,7 @@ def validate_filters(rules, fields=BY_ID):
             for item in value:
                 if not isinstance(item, str) or not item.strip() or len(item) > 160:
                     raise InvalidDefinition("Each filter value must be 1 to 160 characters.")
-                filter_operand(field, item)
+                filter_operand(field, item, allow_special=True)
             continue
         allowed = ("eq", "neq", "contains", "not_contains", "starts_with", "ends_with", "blank") if field.kind == "text" else (
             "eq", "neq", "gt", "gte", "lt", "lte", "blank")
@@ -251,7 +254,7 @@ def validate_filters(rules, fields=BY_ID):
         if op != "blank":
             if not value.strip():
                 raise InvalidDefinition("Enter a filter value.")
-            filter_operand(field, value)
+            filter_operand(field, value, allow_special=op in ("eq", "neq"))
     return rules
 
 

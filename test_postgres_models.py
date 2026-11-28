@@ -22,7 +22,7 @@ from app import make_app
 from csv_source import CsvSnapshot
 from local_paths import BUNDLED_SNAPSHOT, ORIGIN
 from model import InvalidDefinition, ModelChanged
-from model_catalog import CatalogError, build_catalog, read_transaction
+from model_catalog import CatalogError, build_catalog, read_transaction, special_token
 from postgres_source import DEFAULT_CONFIG, PostgresSources
 from report_store import ReportStore
 
@@ -138,10 +138,13 @@ class ModelTests(unittest.TestCase):
         self.assertEqual([item["id"] for item in sales["models"]], ["sales", "purchasing"])
         self.assertEqual(next(t for t in sales["tables"] if t["id"] == "sales")["columns"][0]["name"], "time_key")
         self.assertTrue(any(f["id"] == "ship_to_customer.shippingzip" and f["kind"] == "text" for f in sales["fields"]))
+        self.assertEqual({f["id"]: f["outputLabel"] for f in sales["fields"]
+                          if f["id"] in ("ship_date.date", "actual_ship_date.date")},
+                         {"ship_date.date": "Ship Date", "actual_ship_date.date": "Actual Ship Date"})
         self.assertNotIn("company_lookup", {t["id"] for t in sales["tables"]})
         report = self.definition("purchasing", ["purchase_order.ponumber", "receive_date.date", "measure.qty"],
                                  measures={"measure.qty": measure("purchasing.orderquantity")})
-        self.assertEqual(self.source.preview(report)["rows"], [["00012", "2026-11-11", "10"], ["00013", "9999-12-31", "7"]])
+        self.assertEqual(self.source.preview(report)["rows"], [["00012", "2026-11-11", "10"], ["00013", special_token(-1), "7"]])
         cost = {**report, "measures": {"measure.qty": measure("purchasing.productcost")}}
         with self.assertRaisesRegex(InvalidDefinition, "aggregation"):
             self.source.preview(cost)
@@ -151,14 +154,14 @@ class ModelTests(unittest.TestCase):
                 "ship_date.date", "actual_ship_date.date", "delivery_date.fiscalweek"]
         definition = self.definition("sales", cols, mode="detail")
         data = self.source.preview(definition)
-        self.assertEqual(data["rows"][1], ["00501", "01001", "~NONE", "~ERROR", "2026-11-10", "2026-11-11", None])
+        self.assertEqual(data["rows"][1], ["00501", "01001", special_token(5), special_token(6), "2026-11-10", "2026-11-11", None])
         rows = self.source.preview({**definition, "filters": [filter_rule("ship_date.date", "gte", "2026-11-01")]})
         self.assertEqual(rows["total"], 3)
-        rows = self.source.preview({**definition, "filters": [filter_rule("ship_date.date", "in", ["9999-12-31"])]})
+        rows = self.source.preview({**definition, "filters": [filter_rule("ship_date.date", "in", [special_token(-1)])]})
         self.assertEqual(rows["total"], 1)
         choices = self.source.choices({"source": "sales", "field": "second_trip.tripnumber",
                                        "query": "missing", "catalogRevision": definition["catalogRevision"]})
-        self.assertEqual(choices["values"], ["~ERROR"])
+        self.assertEqual(choices["values"], [special_token(6)])
 
     def test_membership_filters_and_totals(self):
         definitions = {"measure.total": measure("sales.sales")}
@@ -247,28 +250,172 @@ class ModelTests(unittest.TestCase):
             connection.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
             connection.execute("""
               CREATE TABLE "Team Roster" ("Site Key" int, code text, description text, PRIMARY KEY ("Site Key", code));
-              CREATE TABLE "Work Log" (row_id int PRIMARY KEY, "Site Key" int, staff text, "Units %" numeric,
-                FOREIGN KEY ("Site Key", staff) REFERENCES "Team Roster" ("Site Key", code));
+              CREATE TABLE "Work Log" (row_id int PRIMARY KEY, "Site Key" int, staff text, "Units %" numeric, private_note text,
+                CONSTRAINT roster_fk FOREIGN KEY (staff, "Site Key") REFERENCES "Team Roster" (code, "Site Key"));
               INSERT INTO "Team Roster" VALUES (1,'001','North'), (2,'001','South');
-              INSERT INTO "Work Log" VALUES (1,1,'001',10), (2,2,'001',30);
+              INSERT INTO "Work Log" (row_id,"Site Key",staff,"Units %") VALUES (1,1,'001',10), (2,2,'001',30);
+              CREATE VIEW roster_projection AS SELECT "Site Key", code, description FROM "Team Roster";
             """)
             connection.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(sql.Identifier(schema), sql.Identifier(self.reader)))
-            connection.execute(sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA {} TO {}").format(sql.Identifier(schema), sql.Identifier(self.reader)))
+            connection.execute(sql.SQL('GRANT SELECT ON {}."Team Roster" TO {}').format(sql.Identifier(schema), sql.Identifier(self.reader)))
+            connection.execute(sql.SQL('GRANT SELECT (row_id,"Site Key",staff,"Units %") ON {}."Work Log" TO {}').format(
+                sql.Identifier(schema), sql.Identifier(self.reader)))
+            connection.execute(sql.SQL("GRANT SELECT ON {}.roster_projection TO {}").format(
+                sql.Identifier(schema), sql.Identifier(self.reader)))
         config = {"tables": {
             "work": {"schema": schema, "name": "Work Log", "label": "Work Log", "fields": [{"id": "units", "column": "Units %", "label": "Units"}]},
             "roster": {"schema": schema, "name": "Team Roster", "label": "Roster", "fields": [{"column": "description", "label": "Team"}]}},
             "models": [{"id": "work", "root": "work", "label": "Work", "grain": ["row_id"], "relationships": [
                 {"id": "team", "from": "work", "table": "roster", "label": "Team", "kind": "one",
-                 "pairs": [["Site Key", "Site Key"], ["staff", "code"]]}]}]}
+                 "pairs": [["staff", "code"], ["Site Key", "Site Key"]]}]}]}
+        config["tables"]["projection"] = {**config["tables"]["roster"], "name": "roster_projection",
+                                          "key": ["Site Key", "code"]}
+        views = copy.deepcopy(config["models"][0])
+        views.update(id="projected_work", label="Projected Work")
+        views["relationships"][0].update(table="projection", declared=True)
+        config["models"].append(views)
         with read_transaction(self.reader_dsn) as connection:
             inventory = build_catalog(connection, config)
         self.assertEqual(len(inventory["models"]["work"]["relationships"][0]["pairs"]), 2)
         with TemporaryDirectory() as profile:
             source = PostgresSources(self.reader_dsn, Path(profile), self.source.snapshot)
             source.path.write_text(json.dumps(inventory), encoding="utf-8")
-            definition = {**source.catalog("work")["starter"], "mode": "summary",
+            current = source.catalog("work")
+            self.assertNotIn("private_note", {c["name"] for table in current["tables"] for c in table["columns"]})
+            definition = {**current["starter"], "mode": "summary",
                           "fields": ["team.description", "measure.sum"], "measures": {"measure.sum": measure("work.units")}}
             self.assertEqual(source.preview(definition)["rows"], [["North", "10"], ["South", "30"]])
+            view_definition = {**definition, **source.catalog("projected_work")["starter"], "fields": definition["fields"]}
+            self.assertEqual(source.preview(view_definition)["rows"], [["North", "10"], ["South", "30"]])
+            with psycopg.connect(DSN) as connection:
+                connection.execute(sql.SQL('ALTER TABLE {}."Work Log" DROP CONSTRAINT roster_fk').format(sql.Identifier(schema)))
+                connection.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
+                connection.execute("""
+                    CREATE OR REPLACE VIEW roster_projection AS
+                    SELECT "Site Key", code, description FROM "Team Roster"
+                    UNION ALL SELECT "Site Key", code, description FROM "Team Roster"
+                """)
+            with self.assertRaisesRegex(ModelChanged, "changed relationship"):
+                source.preview(definition)
+            with self.assertRaisesRegex(ModelChanged, "duplicate or blank reporting key"):
+                source.preview(view_definition)
+            self.assertEqual(source.preview({**definition, "fields": ["measure.sum"]})["rows"], [["40"]])
+
+    def test_bundled_sales_reconciles_in_postgres(self):
+        import csv
+        from decimal import Decimal
+
+        schema = self.schema + "_reconciliation"
+        with psycopg.connect(DSN) as connection:
+            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+        self.addCleanup(self.drop_schema, schema)
+        config = copy.deepcopy(self.config)
+        for table in config["tables"].values():
+            table["schema"] = schema
+
+        def rows(table):
+            with (BUNDLED_SNAPSHOT / (table + ".csv")).open(newline="", encoding="utf-8") as stream:
+                yield from csv.DictReader(stream, quoting=csv.QUOTE_NOTNULL)
+
+        def copy_rows(connection, table, columns, data):
+            with connection.cursor().copy(sql.SQL("COPY {} ({}) FROM STDIN").format(
+                sql.Identifier(table), sql.SQL(", ").join(map(sql.Identifier, columns))
+            )) as writer:
+                for row in data:
+                    writer.write_row(row)
+
+        with psycopg.connect(DSN) as writer:
+            writer.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
+            writer.execute(REFERENCE)
+            for table in ("dim_customers", "dim_products", "dim_warehouses", "dim_trips"):
+                data = list(rows(table))
+                columns = [key for key in data[0] if key != "dispatchdate"]
+                copy_rows(writer, table, columns, ([row[key] for key in columns] for row in data))
+            dates, companies, transactions = {}, {}, set()
+            for row in rows("fact_sales"):
+                dates[row["time_key"]] = row["reporting_date"]
+                companies[row["company_key"]] = row["company"]
+                transactions.add(row["it_key"])
+            copy_rows(writer, "dim_time", ("time_key", "date"), dates.items())
+            copy_rows(writer, "dim_companies", ("company_key", "company"), companies.items())
+            copy_rows(writer, "dim_it", ("it_key",), ((key,) for key in transactions))
+
+            def facts():
+                for row in rows("fact_sales"):
+                    yield (*[row[key] for key in (
+                        "time_key", "company_key", "it_key", "lot_key", "customer_key",
+                        "product_key", "warehouse_key", "trip_key", "sales", "creditsales", "shipquantitycseq")],
+                        row["customer_key"], row["trip_key"])
+
+            copy_rows(writer, "fact_sales", (
+                "time_key", "company_key", "it_key", "lot_key", "customer_key", "product_key", "warehouse_key",
+                "trip_key", "sales", "creditsales", "shipquantitycseq", "shiptocustomer_key", "trip2_key"), facts())
+            writer.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(sql.Identifier(schema), sql.Identifier(self.reader)))
+            writer.execute(sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA {} TO {}").format(sql.Identifier(schema), sql.Identifier(self.reader)))
+
+        with read_transaction(self.reader_dsn) as connection:
+            catalog = build_catalog(connection, config)
+
+        manifest = json.loads((BUNDLED_SNAPSHOT / "manifest.json").read_text(encoding="utf-8"))
+        expected = manifest["verification"]
+        with TemporaryDirectory() as profile:
+            source = PostgresSources(self.reader_dsn, Path(profile), self.source.snapshot)
+            source.path.write_text(json.dumps(catalog), encoding="utf-8")
+            starter = source.catalog("sales")["starter"]
+            measures = {f"measure.{column}": measure("sales." + column)
+                        for column in ("sales", "creditsales", "shipquantitycseq")}
+            ids = list(measures)
+
+            def metrics(row):
+                return tuple(None if value is None else Decimal(value) for value in row)
+
+            def control(item):
+                return metrics([item["sales"], item["creditsales"], item["shipquantitycseq"]])
+
+            detail = {**starter, "mode": "detail", "fields": ["sales.sales", "trip.tripnumber", "warehouse.warehouse"]}
+            self.assertEqual(source.preview(detail)["total"], expected["before_joins"]["rows"])
+            missing_trip = source.preview({**detail, "filters": [filter_rule("trip.tripnumber", "in", [special_token(5)])]})
+            self.assertEqual(missing_trip["total"], 5158)
+            raw_trip = source.preview({**detail, "filters": [filter_rule("trip.tripnumber", "in", ["~NONE"])]})
+            self.assertGreater(raw_trip["total"], 0)
+            self.assertTrue(all(row[1] == "~NONE" for row in raw_trip["rows"]))
+            legacy_filter = {"version": 2, "source": "sales", "mode": "detail", "fields": ["trip.tripnumber"],
+                             "filters": [filter_rule("trip.tripnumber", "in", ["~NONE"])]}
+            self.assertEqual(source.preview(legacy_filter)["total"], raw_trip["total"] + missing_trip["total"])
+            summary = {**starter, "fields": ids, "measures": measures}
+            self.assertEqual(metrics(source.preview(summary)["rows"][0]), control(expected["before_joins"]))
+            by_company = {**summary, "fields": ["sales.company", *ids]}
+            company_rows = source.preview(by_company)["rows"]
+            self.assertEqual({row[0] for row in company_rows}, set(expected["by_company"]))
+            for row in company_rows:
+                company, *values = row
+                self.assertEqual(metrics(values), control(expected["by_company"][company]))
+                scoped = {**detail, "filters": [filter_rule("sales.company", "in", [company])]}
+                self.assertEqual(source.preview(scoped)["total"], expected["by_company"][company]["rows"])
+
+            grouped = {**summary, "fields": ["sales.company", "product.commoditydescription",
+                "customer.customerregiondescription", "trip.tripnumber", *ids],
+                "order": [{"field": "measure.sales", "direction": "desc", "priority": 1}]}
+            result = source.preview(grouped)
+            with psycopg.connect(self.reader_dsn) as connection:
+                connection.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
+                direct = connection.execute("""
+                    WITH source AS (
+                        SELECT company, commoditydescription, customerregiondescription, sales, creditsales, shipquantitycseq,
+                               CASE trip_key WHEN 5 THEN '@builder-key:5' WHEN 6 THEN '@builder-key:6' ELSE tripnumber END AS trip
+                        FROM fact_sales f JOIN dim_companies USING (company_key) JOIN dim_products USING (product_key)
+                        JOIN dim_customers USING (customer_key) JOIN dim_trips USING (trip_key)
+                    )
+                    SELECT company, commoditydescription, customerregiondescription, trip,
+                           sum(sales::numeric), sum(creditsales::numeric), sum(shipquantitycseq::numeric)
+                    FROM source GROUP BY company, commoditydescription, customerregiondescription, trip
+                    ORDER BY 5 DESC NULLS LAST, customerregiondescription COLLATE "C" NULLS LAST,
+                             commoditydescription COLLATE "C" NULLS LAST, company COLLATE "C" NULLS LAST,
+                             trip COLLATE "C" NULLS LAST
+                    LIMIT 50
+                """).fetchall()
+            self.assertEqual([(row[:4], metrics(row[4:])) for row in result["rows"]],
+                             [(list(row[:4]), tuple(row[4:])) for row in direct])
 
     def drop_schema(self, schema):
         with psycopg.connect(DSN) as connection:

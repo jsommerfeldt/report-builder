@@ -2,14 +2,16 @@
 
 import json
 from contextlib import contextmanager
+from functools import cached_property
 from pathlib import Path
 
 import psycopg
 
-from local_paths import HERE
+from csv_source import CsvSnapshot
+from local_paths import HERE, active_snapshot
 from model import InvalidDefinition, LEGACY_COMPANY, ModelChanged, ModelUnavailable, PREVIEW_LIMIT, summary_fields, validate_definition
-from model_catalog import (CATALOG_FILE, DEFINITION_VERSION, CatalogError, build_catalog, client_catalog, field_signature,
-                           publish_catalog, read_transaction, source_fields)
+from model_catalog import (CATALOG_FILE, DEFINITION_VERSION, CatalogError, build_catalog, client_catalog, database_scope,
+                           field_signature, publish_catalog, read_inventory, read_transaction, source_fields, special_token)
 from postgres_query import Query
 
 
@@ -57,10 +59,14 @@ def editor_filters(definition):
 
 
 class PostgresSources:
-    def __init__(self, dsn, profile, snapshot):
+    def __init__(self, dsn, profile, snapshot=None):
         self.dsn = dsn
-        self.snapshot = snapshot
+        self._snapshot = snapshot
         self.path = profile / CATALOG_FILE
+
+    @cached_property
+    def snapshot(self):
+        return self._snapshot if self._snapshot is not None else CsvSnapshot(active_snapshot(self.path.parent))
 
     @contextmanager
     def connection(self, *, timeout="15s"):
@@ -111,7 +117,16 @@ class PostgresSources:
             return {**self.snapshot.catalog(), "label": "Sales snapshot", "models": summaries}
         if model_id not in models:
             raise ModelChanged("That data model is unavailable. Choose another data model.")
-        return {**client_catalog(catalog, models[model_id]), "models": summaries}
+        model = models[model_id]
+        visible = {key: catalog["tables"][key] for key in model["tableOrder"] if not catalog["tables"][key].get("internal")}
+        with self.connection() as connection:
+            if database_scope(connection) != catalog["database"]:
+                raise ModelChanged("The PostgreSQL connection changed. Synchronize the data models again.")
+            current = read_inventory(connection, visible)
+            if any(key not in current or not table["columns"].keys() <= current[key]["columns"].keys()
+                   for key, table in visible.items()):
+                raise ModelChanged("Reporting tables or permissions changed. Synchronize the data models.")
+        return {**client_catalog(catalog, model), "models": summaries}
 
     def _upgrade_sales(self, raw, model):
         if not model["legacySales"]:
@@ -125,7 +140,17 @@ class PostgresSources:
 
         # Preserve the original snapshot's row scope explicitly on the migrated draft.
         filters = [rule("sales.reporting_date", "gte", scope["from"]), rule("sales.reporting_date", "lte", scope["through"])]
-        existing = legacy.get("filters", [])
+        existing = []
+        for old_rule in legacy.get("filters", []):
+            value = old_rule["value"]
+            field = model["fields"].get(old_rule["field"], {})
+            if old_rule["op"] in ("in", "neq") and isinstance(value, list):
+                special = field.get("special", {}).get("values", [])
+                normalized = value if old_rule.get("caseSensitive") else [item.casefold() for item in value]
+                additions = [special_token(member["key"]) for member in special
+                             if (member["raw"] if old_rule.get("caseSensitive") else member["raw"].casefold()) in normalized]
+                value = [*value, *additions]
+            existing.append({**old_rule, "value": value})
         company_rule = rule("sales.company", "in", companies)
         if company_rule not in existing:
             filters.insert(0, company_rule)

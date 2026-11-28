@@ -298,6 +298,7 @@
           "from": "sales",
           "table": "customers",
           "label": "Customer",
+          "preserveFieldLabels": true,
           "pairs": [
             [
               "customer_key",
@@ -363,6 +364,7 @@
           "from": "sales",
           "table": "trips",
           "label": "Trip",
+          "preserveFieldLabels": true,
           "pairs": [
             [
               "trip_key",

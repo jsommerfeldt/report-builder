@@ -237,7 +237,7 @@ def main():
         if not dsn:
             parser.error(f"Set {DSN_VARIABLE} to the read-only PostgreSQL connection.")
         home.mkdir(parents=True, exist_ok=True)
-        source = PostgresSources(dsn, home, CsvSnapshot(active_snapshot(home)))
+        source = PostgresSources(dsn, home)
         try:
             source.sync(os.environ.get(MODEL_VARIABLE) or DEFAULT_CONFIG, ReportStore(home / "reports"))
         except (CatalogError, InvalidDefinition, ModelUnavailable, OSError, json.JSONDecodeError) as error:
@@ -261,11 +261,12 @@ def main():
     assets = home / "ui" / "dist"
     if not all((assets / name).is_file() for name in ("builder.js", "builder.css")):
         raise RuntimeError("Build the local frontend first.")
-    source = CsvSnapshot(active_snapshot(home))
     if dsn := os.environ.get("REPORT_BUILDER_POSTGRES_DSN", "").strip():
         from postgres_source import PostgresSources
 
-        source = PostgresSources(dsn, home, source)
+        source = PostgresSources(dsn, home)
+    else:
+        source = CsvSnapshot(active_snapshot(home))
     app = make_app(source, ReportStore(home / "reports"), assets, key)
     serve(app, host="127.0.0.1", port=PORT, threads=4, max_request_body_size=MAX_DATASET_BYTES,
           connection_limit=32, channel_timeout=30, expose_tracebacks=False, ident="report-builder")

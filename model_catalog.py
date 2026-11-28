@@ -1,5 +1,6 @@
 """Discover approved PostgreSQL objects and publish the builder's model catalog."""
 
+from collections import Counter
 from hashlib import sha256
 import json
 from contextlib import contextmanager
@@ -34,6 +35,7 @@ def read_transaction(dsn, *, timeout="15s"):
     with psycopg.connect(dsn, connect_timeout=5, application_name="report_builder") as connection:
         connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         connection.execute("SET LOCAL search_path TO pg_catalog")
+        connection.execute("SET LOCAL DateStyle TO 'ISO, YMD'")
         connection.execute("SELECT set_config('statement_timeout', %s, true)", (timeout,))
         connection.execute("SET LOCAL lock_timeout TO '2s'")
         yield connection
@@ -68,7 +70,7 @@ def read_inventory(connection, configured_tables):
                 "kind": row["kind"], "columns": {}, "keys": [], "foreignKeys": [],
             })
             column = row["column"]
-            entry["columns"][column] = {**{prop: row[prop] for prop in ("type", "required", "base", "category")},
+            entry["columns"][column] = {**{prop: row[prop] for prop in ("type", "required", "base", "category", "position")},
                                         "label": spec.get("labels", {}).get(column, title(column))}
         cur.execute("""
             SELECT n.nspname AS schema, c.relname AS name, p.contype AS kind,
@@ -128,6 +130,12 @@ def key_check(connection, table, columns):
         raise CatalogError(f"{table['label']} has a duplicate or blank reporting key.")
 
 
+def unique_key(table, columns):
+    configured = table.get("declaredKey")
+    keys = [*table["keys"], *([configured] if configured else [])]
+    return any(len(columns) == len(key) and set(columns) == set(key) for key in keys)
+
+
 def field_kind(column, requested, cast):
     base, category = column["base"], column["category"]
     if cast == "date":
@@ -183,7 +191,7 @@ def build_model(spec, tables, config, issues):
         # A configured foreign key can be supplied for a reporting projection after
         # its referenced key is checked. Native table relationships require a validated FK.
         has_projection = (parent["kind"] in ("v", "m") or target["kind"] in ("v", "m"))
-        trusted_key = referenced_keys in referenced["keys"] or referenced.get("declaredKey") == referenced_keys
+        trusted_key = unique_key(referenced, referenced_keys)
         if not trusted_key or (not has_constraint and not (role.get("declared") and (has_projection or role.get("internal")))):
             issues.append(f"{model_id}: {role['label']} requires a validated join and unique referenced key.")
             continue
@@ -239,8 +247,11 @@ def add_field(fields, issues, model_id, tables, groups, group_id, via, item):
     if allowed is not None and any(operation not in MEASURE_AGGREGATIONS for operation in allowed):
         raise CatalogError(f"Unsupported aggregation for {model_id}.{key}.")
     special = item.get("special")
-    if special and (special["key"] not in table["columns"] or not isinstance(special["values"], list)):
-        raise CatalogError(f"Invalid special values for {model_id}.{key}.")
+    if special:
+        if (special["key"] not in table["columns"] or not isinstance(special["values"], list)
+                or (special["values"] and kind not in ("text", "date", "datetime"))
+                or any(type(value["key"]) is not int or not isinstance(value["raw"], str) for value in special["values"])):
+            raise CatalogError(f"Invalid special values for {model_id}.{key}.")
     fields[key] = {**item, "id": name, "kind": kind, "entity": group_id, "via": via,
                    "type": physical["type"], "aggregations": allowed}
 
@@ -268,21 +279,21 @@ def build_catalog(connection, config):
             key_check(connection, table, columns)
             table["declaredKey"] = columns
     models = {}
+    database = database_scope(connection)
     for spec in config["models"]:
         model_id = spec["id"]
         if not IDENTITY.fullmatch(model_id) or model_id in models or model_id == "measure":
             raise CatalogError(f"Invalid or duplicate model ID: {model_id}.")
-        models[model_id] = build_model(spec, tables, config, issues)
+        model = build_model(spec, tables, config, issues)
+        models[model_id] = {**model, "revision": fingerprint([database, model["revision"]])}
     if not models:
         raise CatalogError("Configure at least one report model.")
     for model in models.values():
         validate_special_values(connection, tables, model)
-    return {"format": 1, "database": database_scope(connection), "tables": tables, "models": models, "issues": issues}
+    return {"format": 1, "database": database, "tables": tables, "models": models, "issues": issues}
 
 
 def validate_special_values(connection, tables, model):
-    # Label mappings can be keyed to exact raw values in the browser after this
-    # check establishes that those values occur only with the configured key.
     checked = set()
     for field in model["fields"].values():
         spec = field.get("special")
@@ -290,16 +301,19 @@ def validate_special_values(connection, tables, model):
             continue
         table_id = model["groups"][field["via"]]["table"]
         column = field["column"]
-        entry = table_id, column
+        entry = table_id, column, fingerprint(spec)
         if entry in checked:
             continue
         checked.add(entry)
         for value in spec["values"]:
             key, raw = value["key"], value["raw"]
-            condition = sql.SQL("({}::text IS NOT DISTINCT FROM %s) <> ({} IS NOT DISTINCT FROM %s)").format(
-                sql.Identifier(column), sql.Identifier(spec["key"]))
+            # Validate the source label at its actual key. Other keys may have the same raw text.
+            raw_column, key_column = (sql.Identifier(name.replace("%", "%%")) for name in (column, spec["key"]))
+            condition = sql.SQL("({} = %s AND {}::text IS DISTINCT FROM %s) OR {}::text = %s").format(
+                key_column, raw_column, raw_column)
             exists = connection.execute(sql.SQL("SELECT 1 FROM {} WHERE {} LIMIT 1").format(
-                physical_name(tables[table_id]), condition), (raw, key)).fetchone()
+                sql.Identifier(*(tables[table_id][part].replace("%", "%%") for part in ("schema", "name"))),
+                condition), (key, raw, special_token(key))).fetchone()
             if exists:
                 raise CatalogError(f"Special value {raw} does not identify its configured {tables[table_id]['label']} key.")
 
@@ -312,9 +326,15 @@ def publish_catalog(path, catalog):
     return True
 
 
+def special_token(key):
+    return "@builder-key:" + str(key)
+
+
 def field_definition(spec):
     operations = spec["aggregations"]
-    return Field(spec["entity"], spec["id"], spec["label"], spec["kind"], None if operations is None else tuple(operations))
+    tokens = tuple(special_token(item["key"]) for item in spec.get("special", {}).get("values", ()))
+    return Field(spec["entity"], spec["id"], spec["label"], spec["kind"],
+                 None if operations is None else tuple(operations), tokens)
 
 
 def source_fields(model):
@@ -324,7 +344,8 @@ def source_fields(model):
 def field_signature(catalog, model, key):
     field = model["fields"][key]
     table = catalog["tables"][model["root"]]
-    binding = [catalog["database"], [table["schema"], table["name"]], model["grain"],
+    binding = [catalog["database"], [table["schema"], table["name"]],
+               [[column, table["columns"][column]["type"]] for column in model["grain"]],
                {k: field.get(k) for k in ("column", "type", "kind", "cast", "aggregations", "via")}]
     if special := field.get("special"):
         binding.append([special["key"], special.get("excludeFromRanges", []), special.get("blankKeys", []),
@@ -333,9 +354,11 @@ def field_signature(catalog, model, key):
     while True:
         group = model["groups"][role]
         table = catalog["tables"][group["table"]]
-        binding.append([table["schema"], table["name"], group.get("pairs"), group.get("kind")])
+        binding.append([table["schema"], table["name"], group.get("pairs"), group.get("kind"), group.get("evidence")])
         if role == model["root"]:
             break
+        parent = catalog["tables"][model["groups"][group["from"]]["table"]]
+        binding.append([[parent["columns"][left]["type"], table["columns"][right]["type"]] for left, right in group["pairs"]])
         role = group["from"]
     return fingerprint(binding)
 
@@ -357,15 +380,23 @@ def client_catalog(catalog, model):
             })
         tables.append({"id": table_id, "label": table["label"], "relation": table["name"],
                        "schema": table["schema"], "columns": table_columns})
+    role_counts = Counter(group["table"] for group in model["groups"].values() if not group.get("internal"))
     for key, spec in model["fields"].items():
         group = model["groups"][spec["via"]]
         table = inventory[group["table"]]
         field = field_definition(spec)
+        qualify = (field.entity == spec["via"] and role_counts[table["id"]] > 1
+                   and not group.get("preserveFieldLabels"))
+        label = (group["label"] if field.label == "Date" and group["label"].endswith("Date")
+                 else f"{group['label']} · {field.label}") if qualify else field.label
+        special_values = spec.get("special", {}).get("values", [])
         fields.append({
             "id": key, "entity": field.entity, "label": field.label, "kind": field.kind, "measure": field.measure,
             "aggregations": spec["aggregations"], "membership": group.get("kind") == "membership",
-            **({"valueLabels": {item["raw"]: item["label"] for item in spec["special"]["values"]}}
-               if spec.get("special") and spec["special"]["values"] else {}),
+            **({"outputLabel": label} if label != field.label else {}),
+            **({"valueLabels": {special_token(item["key"]): item["label"] for item in special_values},
+                "valueSources": {special_token(item["key"]): f"{item['raw']} (key {item['key']})" for item in special_values}}
+               if special_values else {}),
             **({"technical": {"schema": table["schema"], "table": table["name"], "column": spec["column"]}}
                if not table.get("internal") else {}),
         })

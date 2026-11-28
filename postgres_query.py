@@ -1,12 +1,13 @@
 """Compile validated dataset definitions into bounded, read-only PostgreSQL queries."""
 
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 
 from psycopg import sql
 
 from model import InvalidDefinition, ModelChanged, dataset_fields, filter_operand, relative_range, summary_fields
-from model_catalog import CatalogError, database_scope, key_check, read_inventory
+from model_catalog import CatalogError, database_scope, key_check, read_inventory, special_token, unique_key
 
 
 def ident(*names):
@@ -70,7 +71,7 @@ class Query:
         self.require(role, field["column"], *([special["key"]] if special else []))
         return field, self.column(role, field["column"])
 
-    def value(self, field_id):
+    def value(self, field_id, *, label_special=True):
         field, raw = self.reference(field_id)
         special, kind = field.get("special", {}), field["kind"]
         if kind == "text":
@@ -86,6 +87,12 @@ class Query:
         if blank := special.get("blankKeys"):
             key = self.column(field["via"], special["key"])
             value = sql.SQL("CASE WHEN {} = ANY({}) THEN NULL ELSE {} END").format(key, self.param(blank), value)
+        if label_special and special.get("values"):
+            key = self.column(field["via"], special["key"])
+            cases = [sql.SQL("WHEN {} THEN {}::text").format(self.param(member["key"]), self.param(special_token(member["key"])))
+                     for member in special["values"]]
+            value = sql.SQL("(CASE {} {} ELSE ({})::text END) COLLATE pg_catalog.\"C\"").format(
+                key, sql.SQL(" ").join(cases), value)
         return value
 
     def grain(self):
@@ -126,7 +133,6 @@ class Query:
         for role, names in self.required.items():
             required.setdefault(self.groups[role]["table"], set()).update(names)
         live = read_inventory(connection, {key: self.tables[key] for key in required})
-        checked = set()
         for key, names in required.items():
             saved, current = self.tables[key], live.get(key)
             if (not current or current["kind"] != saved["kind"]
@@ -139,9 +145,10 @@ class Query:
                     key_check(connection, saved, declared)
                 except CatalogError as error:
                     raise ModelChanged(str(error)) from None
-                checked.add((key, tuple(declared)))
+                current["declaredKey"] = declared
         root = self.table(self.root)
-        if self.model["grain"] != live[root["id"]].get("primaryKey") and (root["id"], tuple(self.model["grain"])) not in checked:
+        current_root = live[root["id"]]
+        if self.model["grain"] != current_root.get("primaryKey", current_root.get("declaredKey")):
             raise ModelChanged(f"{root['label']} has a changed primary key. Synchronize the data models.")
         for role in self.roles - {self.root}:
             group = self.groups[role]
@@ -150,8 +157,7 @@ class Query:
             owner, referenced = (target, parent) if reverse else (parent, target)
             pairs = [pair[::-1] for pair in group["pairs"]] if reverse else group["pairs"]
             columns = [right for _, right in pairs]
-            if (columns not in live[referenced["id"]]["keys"]
-                    and (referenced["id"], tuple(columns)) not in checked):
+            if not unique_key(live[referenced["id"]], columns):
                 raise ModelChanged(f"{group['label']} has a changed join key. Synchronize the data models.")
             if group["evidence"] == "constraint" and {"table": referenced["id"], "pairs": pairs} not in live[owner["id"]]["foreignKeys"]:
                 raise ModelChanged(f"{group['label']} has a changed relationship. Synchronize the data models.")
@@ -208,10 +214,13 @@ class Query:
         field = definition_fields[key]
         spec = self.fields[key]
         role = spec["via"]
-        expr = self.value(key)
+        special = spec.get("special", {})
+        by_member = bool(special.get("values")) and rule["op"] in ("in", "eq", "neq")
+        expr = self.value(key, label_special=by_member)
+        if by_member and field.kind == "date":
+            field = replace(field, kind="text")
         if self.groups[role].get("kind") != "membership":
             match = self.predicate(expr, field, rule)
-            special = spec.get("special", {})
             if special.get("excludeFromRanges") and rule["op"] in ("gt", "gte", "lt", "lte", "relative"):
                 allowed = sql.SQL("NOT ({} = ANY({}))").format(
                     self.column(role, special["key"]), self.param(special["excludeFromRanges"]))
@@ -373,8 +382,10 @@ class Query:
         display = sql.SQL("value::text")
         conditions = [sql.SQL("strpos(lower({}), lower({}::text)) > 0").format(display, search)]
         for special in self.fields[field_id].get("special", {}).get("values", []):
-            conditions.append(sql.SQL("(value::text = {} AND strpos(lower({}::text), lower({}::text)) > 0)")
-                              .format(self.param(special["raw"]), self.param(special["label"]), search))
+            conditions.append(sql.SQL("(value::text = {} AND (strpos(lower({}::text), lower({}::text)) > 0"
+                                      " OR strpos(lower({}::text), lower({}::text)) > 0))")
+                              .format(self.param(special_token(special["key"])), self.param(special["label"]), search,
+                                      self.param(special["raw"]), search))
         source = sql.SQL("WITH choices AS (SELECT DISTINCT {} AS value FROM {}) ").format(expr, self.from_tables(expanded))
         matched = sql.SQL(" FROM choices WHERE value IS NOT NULL AND value::text <> '' AND ({})").format(sql.SQL(" OR ").join(conditions))
         listing = sql.SQL("SELECT value, count(*) OVER ()") + matched + sql.SQL(" ORDER BY value LIMIT 50 OFFSET {}").format(self.param(offset))
