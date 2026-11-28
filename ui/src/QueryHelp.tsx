@@ -6,7 +6,7 @@ export const columnsHelp={
   body:<div className="query-help-content">
     <ul className="query-help-list">
       <li>Click a field in <strong>Objects</strong> to add it. Use <strong>Run preview</strong> above Save to load rows.</li>
-      <li>Drag a column row to reorder it. Turn on <strong>Sort</strong> to order the results by that column.</li>
+      <li>Drag source fields and measures into the order you want in Preview. Turn on <strong>Sort</strong> to order result rows by that column.</li>
       <li>For totals by state, add <strong>Shipping State</strong> and <strong>Sales</strong>. Click <strong>Measure</strong> on Sales and apply <strong>Sum</strong>.</li>
     </ul>
     <details className="query-help-more">

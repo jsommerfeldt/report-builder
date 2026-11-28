@@ -32,6 +32,8 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
       const included=outputIds.includes(f.id);
       const label=columnNames?.[f.id]??f.label;
       const source=sourceColumn(f,entities);
+      const isMeasure=f.entity==='measure';
+      const measureAction=isMeasure?'Edit measure '+label:'Create measure from '+label;
       return <div className={'field-control-grid field-line '+f.entity} key={f.id} data-column={f.id}
         onPointerDown={e=>beginRow(e,f.id)}>
         <div className="column-order">
@@ -55,8 +57,8 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreview
           </div>
         </div>
         <div className="field-setting field-calculation">
-          <button type="button" className="column-measure" aria-label={'Create measure from '+label}
-            title={'Create measure from '+label} disabled={editingMeasure} onClick={()=>onMeasure(f.id)}>Measure</button>
+          <button type="button" className="column-measure" aria-label={measureAction}
+            title={measureAction} disabled={editingMeasure} onClick={()=>onMeasure(f.id)}>{isMeasure?'Edit measure':'Measure'}</button>
         </div>
         <FieldSortControls id={f.id} label={label} included={included} setting={settings.get(f.id)} priorities={priorities} sort={sort}/>
         <button type="button" className="remove-field" aria-label={'Remove '+label} onClick={()=>remove(f.id)}><Icon name="close" size={12}/></button>
