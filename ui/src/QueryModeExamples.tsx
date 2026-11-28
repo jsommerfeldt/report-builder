@@ -31,7 +31,7 @@ function ModeExample({title,description,rows}:{
 export function QueryModeExamples() {
   return <div className="mode-comparison">
     <ModeExample title="Detail rows"
-      description={<>Add <strong>Shipping State</strong> and <strong>Sales</strong> to Columns, then clear <strong>Group identical rows</strong>.</>}
+      description={<>Add <strong>Shipping State</strong> and <strong>Sales</strong> to Fields, then clear <strong>Group identical rows</strong>.</>}
       rows={detailRows}/>
     <ModeExample title="Grouped totals"
       description={<>On the <strong>Sales</strong> column, choose <strong>Measure</strong> and apply <strong>Sum</strong>. Each state now has one total.</>}

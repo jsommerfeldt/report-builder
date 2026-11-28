@@ -152,7 +152,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const sourceField=measureEditor?.source?byId[measureEditor.source]:undefined;
   const replaceField=measureEditor?.replace && sourceField && definition.fields.includes(sourceField.id)?sourceField:undefined;
   const measureNotice=replaceField?
-    'Applying replaces '+(definition.columnNames?.[replaceField.id]??replaceField.label)+' in Columns. '+
+    'Applying replaces '+(definition.columnNames?.[replaceField.id]??replaceField.label)+' in Fields. '+
       describeGrouping(groupBy.filter(id=>id!==replaceField.id)):
     groupingNotice;
   const summaryIds=useMemo(()=>summaryFields(definition,byId),[definition,byId]);
@@ -364,7 +364,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     const inColumns=definition.fields.includes(id);
     const inFilters=definition.filters?.some(rule=>rule.field===id);
     if(!inColumns && inFilters){
-      explainQueryAction('fields','Drag this field onto the sidebar button, or hold Ctrl while dragging it between Columns and Filters, to use it in both.');
+      explainQueryAction('fields','Drag this field onto the sidebar button, or hold Ctrl while dragging it between Fields and Filters, to use it in both.');
       return;
     }
     setPopupHint(null);
@@ -487,9 +487,9 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
               initial={measureEditor.id?definition.measures?.[measureEditor.id]:undefined}
               groupingNotice={measureEditor.id?undefined:measureNotice}
               onApply={applyMeasure} onCancel={()=>closeMeasureEditor(measureEditor.id)}/>:
-              <MeasuresPanel fields={measures} outputIds={outputIds} columnNames={definition.columnNames} order={definition.order??[]}
+              <MeasuresPanel fields={measures} outputIds={outputIds} columnNames={definition.columnNames}
                 canCreate={sourceCatalog.fields.length>0} onCreate={()=>setMeasureEditor({})} onEdit={id=>setMeasureEditor({id})}
-                onToggle={toggle} sort={changeSort} drop={dropField}
+                onToggle={toggle} drop={dropField}
                 onInteraction={id=>trackField('measures',id)} onPreviewHover={setPreviewDropActive}/>}
           </>},
         }}/>

@@ -1,12 +1,12 @@
 import React, {useEffect,useRef,useState} from 'react';
 import {Icon} from './Icon';
-import {columnsHelp,filtersHelp,measuresHelp} from './QueryHelp';
+import {fieldsHelp,filtersHelp,measuresHelp} from './QueryHelp';
 import {clamp,PopupRect,popupGap,popupMinHeight,popupSimpleWidth,QueryPopup} from './QueryPopup';
 import {Destination} from './useFieldDrag';
 
 const objectMinWidth=240;
 const popups={
-  fields:{id:'columns-pane',title:'Columns',icon:'columns',width:504,minWidth:456,help:columnsHelp},
+  fields:{id:'fields-pane',title:'Fields',icon:'columns',width:504,minWidth:456,help:fieldsHelp},
   filters:{id:'filters-pane',title:'Filters',icon:'filter',width:400,minWidth:336,help:filtersHelp},
   measures:{id:'measures-pane',title:'Measures',icon:'measure',width:428,minWidth:336,help:measuresHelp},
 } as const;

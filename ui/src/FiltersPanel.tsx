@@ -98,7 +98,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
     const name=columnNames?.[field.id]??field.label;
     const changes=!selectedFields.includes(field.id)?' Shows '+name+' in Preview.'
       :mode==='summary' && aggregations?.[field.id]==='none'?' Groups by '+name+'.'
-      :editor?.moveField?' Keeps it in Columns.':'';
+      :editor?.moveField?' Keeps it in Fields.':'';
     return ['Filters each result row by '+name+'.'+changes, field.entity==='measure'?groupingNotice:'',
       field.kind==='percent'?'Enter 0.25 for 25%.':''].filter(Boolean).join(' ');
   }
@@ -191,7 +191,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
         const f=fields.find(field=>field.id===r.field)!;
         const name=columnNames?.[f.id]??f.label;
         const destination=f.entity==='measure'?'measures':'fields';
-        const destinationLabel=destination==='measures'?'Measures':'Columns';
+        const destinationLabel=destination==='measures'?'Measures':'Fields';
         const draft=i===rules.length;
         const expanded=editorIndex===i;
         const summary=draft?'New filter':summarize(r,f);

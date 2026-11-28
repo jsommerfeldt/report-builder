@@ -1,12 +1,12 @@
 import React from 'react';
 import {QueryModeExamples} from './QueryModeExamples';
 
-export const columnsHelp={
-  title:'Columns Help',
+export const fieldsHelp={
+  title:'Fields Help',
   body:<div className="query-help-content">
     <ul className="query-help-list">
       <li>Click a field in <strong>Objects</strong> to add it. Use <strong>Run preview</strong> above Save to load rows.</li>
-      <li>Drag source fields and measures into the order you want in Preview. Turn on <strong>Sort</strong> to order result rows by that column.</li>
+      <li>Drag fields and measures into the order you want in Preview. Turn off <strong>Simple</strong> to set <strong>Sort</strong>, <strong>Priority</strong>, and <strong>Direction</strong> for result rows.</li>
       <li>For totals by state, add <strong>Shipping State</strong> and <strong>Sales</strong>. Click <strong>Measure</strong> on Sales and apply <strong>Sum</strong>.</li>
     </ul>
     <details className="query-help-more">
@@ -20,7 +20,7 @@ export const filtersHelp={
   title:'Filters Help',
   body:<div className="query-help-content">
     <ol className="query-help-list">
-      <li>Drag a field from <strong>Objects</strong>, <strong>Columns</strong>, or <strong>Measures</strong> into <strong>Filters</strong>. You can also focus the field and press <strong>Shift+Down</strong>.</li>
+      <li>Drag a field from <strong>Objects</strong>, <strong>Fields</strong>, or <strong>Measures</strong> into <strong>Filters</strong>. You can also focus the field and press <strong>Shift+Down</strong>.</li>
       <li>Choose a <strong>Condition</strong>, then select or enter any values it needs.</li>
       <li>Choose <strong>Apply filter</strong>, then <strong>Run preview</strong> above Save.</li>
     </ol>
@@ -33,7 +33,7 @@ export const filtersHelp={
         <li><strong>Is not</strong> excludes selected values. <strong>Does not contain</strong> excludes text containing what you enter. Both skip blanks.</li>
         <li>Use the pencil to edit a filter. In the editor, turn on <strong>Aa</strong> to match capitalization.</li>
         <li>Use <strong>relative to now</strong> for a date range that updates each time you run the dataset.</li>
-        <li>Drop a field onto a window or its sidebar button. Hold <strong>Ctrl</strong> when dragging between <strong>Columns</strong> and <strong>Filters</strong> to keep the field in both.</li>
+        <li>Drop a field onto a window or its sidebar button. Hold <strong>Ctrl</strong> when dragging between <strong>Fields</strong> and <strong>Filters</strong> to keep the field in both.</li>
       </ul>
     </details>
   </div>,
@@ -45,7 +45,7 @@ export const measuresHelp={
     <ul className="query-help-list">
       <li>Choose <strong>Measure</strong> beside a column, or drag a numeric field here from Objects. Review the formula and click <strong>Add measure</strong> to apply it.</li>
       <li>Use <strong>Count distinct</strong> to count different nonblank values. For numbers, you can also calculate a median or combine two aggregates.</li>
-      <li>Use the <strong>Show</strong> switch to include the measure in Preview. Turn off <strong>Simple</strong> to sort by it.</li>
+      <li>Use <strong>Show</strong> to include the measure in Preview. To sort by it, open <strong>Fields</strong> and turn off <strong>Simple</strong>.</li>
       <li>Drag a measure to <strong>Filters</strong> to filter the calculated result for each group.</li>
     </ul>
     <p className="query-help-example">For sales per case equivalent, divide <strong>Sum of Sales</strong> by <strong>Sum of Shipped Case Equivalents</strong>.</p>
