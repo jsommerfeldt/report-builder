@@ -30,8 +30,9 @@ def fingerprint(value):
 
 
 @contextmanager
-def read_transaction(dsn, *, timeout="15s"):
-    with psycopg.connect(dsn, connect_timeout=5, application_name="report_builder") as connection:
+def read_transaction(dsn, *, timeout="15s", pool=None):
+    checkout = pool.connection() if pool else psycopg.connect(dsn, connect_timeout=5, application_name="report_builder")
+    with checkout as connection:
         connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         connection.execute("SET LOCAL search_path TO pg_catalog")
         connection.execute("SET LOCAL DateStyle TO 'ISO, YMD'")
@@ -40,11 +41,9 @@ def read_transaction(dsn, *, timeout="15s"):
         yield connection
 
 
-def read_inventory(connection, configured_tables):
-    """Read visible columns and ordered constraints in one PostgreSQL snapshot."""
-    names = {(table["schema"], table["name"]): key for key, table in configured_tables.items()}
-    schemas, relations = map(list, zip(*names))
-    packet = connection.execute("""
+def inventory_request(configured_tables):
+    schemas, relations = map(list, zip(*((t["schema"], t["name"]) for t in configured_tables.values())))
+    return """
         WITH relations AS (
             SELECT n.nspname AS schema, c.relname AS name, c.relkind AS kind, c.oid
             FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -82,7 +81,11 @@ def read_inventory(connection, configured_tables):
             FROM valid_keys k
         )
         SELECT part, details FROM inventory ORDER BY part, seq
-        """, (schemas, relations)).fetchall()
+        """, (schemas, relations)
+
+
+def inventory_response(packet, configured_tables):
+    names = {(table["schema"], table["name"]): key for key, table in configured_tables.items()}
     tables = {}
     for part, row in packet:
         if part:
@@ -112,6 +115,12 @@ def read_inventory(connection, configured_tables):
             table["foreignKeys"].append({"table": target_id,
                                          "pairs": list(map(list, zip(row["columns"], row["target_columns"], strict=True)))})
     return tables
+
+
+def read_inventory(connection, configured_tables):
+    """Read visible columns and ordered constraints in one PostgreSQL snapshot."""
+    packet = connection.execute(*inventory_request(configured_tables)).fetchall()
+    return inventory_response(packet, configured_tables)
 
 
 def title(identifier):
@@ -230,6 +239,14 @@ def build_model(spec, tables, config, issues):
              "groups": groups, "relationships": relationships, "fields": fields,
              "tableOrder": list(dict.fromkeys(group["table"] for group in groups.values())),
              "legacySales": bool(spec.get("legacySales"))}
+    if preview_date := spec.get("previewDate"):
+        field = fields.get(preview_date, {})
+        group = groups.get(field.get("via"), {})
+        pairs = group.get("pairs", [])
+        if (field.get("kind") != "date" or field.get("cast") or group.get("from") != root_id
+                or group.get("evidence") != "constraint" or len(pairs) != 1 or pairs[0][0] != grain[0]):
+            raise CatalogError(f"{spec['label']} needs a calendar joined through the first key of its main table.")
+        model["previewDate"] = preview_date
     return {**model, "revision": fingerprint([model, {key: tables[key] for key in model["tableOrder"]}])}
 
 

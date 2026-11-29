@@ -1,7 +1,7 @@
 """Read PostgreSQL through LFSQLPPRO's existing, integrated-authentication linked server."""
 
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from decimal import Decimal
@@ -25,6 +25,13 @@ BOOTSTRAP = (
     "& ([ScriptBlock]::Create($reader.ReadToEnd()))"
 )
 PLACEHOLDER = re.compile(r"%%|%s|%\(([A-Za-z0-9_]+)\)s")
+LINK_ERRORS = {
+    "sql_login": "SSH reached LFSQLPPRO, but SQL Server could not open the Windows reporting connection.",
+    "linked_query": "SQL Server could not complete the read through the PPRODW link.",
+    "query_format": "The PPRODW link could not accept this request.",
+    "response": "The PPRODW link could not package the results.",
+    "read_only": "The PPRODW link could not verify the read-only reporting role.",
+}
 
 # The proof row is present even when the dataset has no rows. The lateral
 # subquery depends on the guard and evaluates only after it is read-only.
@@ -99,40 +106,57 @@ class LinkedSession:
     # connection identity is the trusted SSH host and SQL Server link.
     scope = ["pprodw_cognos", "readuser", "LFSQLPPRO/PPRODW", None]
 
-    def __init__(self, command, script, timeout):
+    def __init__(self, command, script, timeout, value_read=None):
         self.command = command
         self.script = script
         self.timeout = timeout
+        self.value_read = value_read
 
-    def read(self, query):
-        packet = json.dumps({"query": query, "timeout": self.timeout - 8})
+    def read(self, queries):
+        packet = json.dumps({"queries": queries, "timeout": self.timeout})
         # Send one compact input line. JSON escapes embedded line breaks, so the
         # query cannot end the PowerShell here-string.
         script = f"$reportBuilderRequest = @'\n{packet}\n'@\n{self.script}"
         payload = base64.b64encode(gzip.compress(script.encode("utf-8"), mtime=0)).decode("ascii")
         try:
-            response = subprocess.run(self.command, input=payload + "\n",
-                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                      encoding="utf-8", errors="replace", timeout=self.timeout,
-                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        except subprocess.TimeoutExpired:
-            raise ModelUnavailable("The LFSQLPPRO read timed out. Narrow the filters or try again.") from None
+            with subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  encoding="utf-8", errors="replace",
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as process:
+                try:
+                    with self.value_read.watch(process.kill) if self.value_read else nullcontext():
+                        output, _ = process.communicate(payload + "\n", timeout=self.timeout + 8)
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+                        process.communicate()
+        except subprocess.TimeoutExpired as error:
+            if b'"ready":true' in (error.stdout or b""):
+                raise ModelUnavailable("The PPRODW read exceeded its time limit.", action="range") from None
+            raise ModelUnavailable("LFSQLPPRO did not connect in time. Check your network or VPN and retry.") from None
         except OSError:
             raise ModelUnavailable("Could not start the SSH connection to LFSQLPPRO.") from None
-        if response.returncode:
+        if process.returncode:
             raise ModelUnavailable("SSH could not reach LFSQLPPRO. Check network access and the existing SSH login.")
         try:
-            ready, data = [json.loads(line) for line in response.stdout.splitlines() if line]
-            if ready.get("ready") is not True:
+            packets = [json.loads(line) for line in output.splitlines() if line]
+            if len(packets) == 1 and packets[0].get("error") == "sql_login":
+                raise ModelUnavailable(LINK_ERRORS["sql_login"])
+            ready, *results = packets
+            if ready.get("ready") is not True or not results or len(results) > len(queries):
                 raise ValueError
         except (AttributeError, ValueError):
-            raise ModelUnavailable("Could not open the LFSQLPPRO linked connection.") from None
+            raise ModelUnavailable("LFSQLPPRO returned an unreadable response. Retry the preview.") from None
+        for index in range(len(queries)):
+            if index >= len(results) or not isinstance(results[index], dict):
+                raise ModelUnavailable("The PPRODW link returned an incomplete result.")
+            yield self.decode(results[index])
+
+    @staticmethod
+    def decode(data):
         if error := data.get("error"):
-            if error == "read_only":
-                raise ModelUnavailable("The PPRODW linked session did not verify its read-only role.")
             if error == "timeout":
-                raise ModelUnavailable("The PPRODW linked read timed out. Narrow the filters or try again.")
-            raise ModelUnavailable(f"The PPRODW linked read failed ({error}).")
+                raise ModelUnavailable("The PPRODW read exceeded its time limit.", action="range")
+            raise ModelUnavailable(LINK_ERRORS.get(error, "The PPRODW linked read failed."))
         try:
             return [json.loads(bytes.fromhex(row).decode("utf-8"), parse_float=Decimal)
                     for row in data["rows"]]
@@ -140,11 +164,14 @@ class LinkedSession:
             raise ModelUnavailable("The PPRODW linked server returned an invalid result.") from None
 
     def execute(self, statement, params=None):
-        return LinkedRows(self.read(render_select(statement, params)))
+        return next(self.execute_many(((statement, params),)))
+
+    def execute_many(self, statements):
+        return (LinkedRows(rows) for rows in self.read([render_select(statement, params) for statement, params in statements]))
 
 
 @contextmanager
-def read_linked_transaction(*, timeout):
+def read_linked_transaction(*, timeout, value_read=None):
     """Each OPENQUERY call gets its own guarded PostgreSQL statement."""
     ssh = (Path(os.environ["SystemRoot"]) / "System32" / "OpenSSH" / "ssh.exe"
            if os.name == "nt" else shutil.which("ssh"))
@@ -152,4 +179,4 @@ def read_linked_transaction(*, timeout):
     command = [str(ssh), "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
                "-o", "ConnectTimeout=10", "LFSQLPPRO", "powershell.exe", "-NoLogo", "-NoProfile",
                "-NonInteractive", "-EncodedCommand", encoded_powershell(BOOTSTRAP)]
-    yield LinkedSession(command, script, timeout)
+    yield LinkedSession(command, script, timeout, value_read)

@@ -1,9 +1,9 @@
 import React, {useEffect, useState} from 'react';
-import {Field,fieldValueLabel,fieldValueSource,ReportClient} from './client';
+import {Field,fieldValueLabel,fieldValueSource,ValueLookup} from './client';
 import {Icon} from './Icon';
 
 interface Props {
-  field:Field; selected:string[]; change(values:string[]):void; lookup?:ReportClient['values'];
+  field:Field; selected:string[]; change(values:string[]):void; lookup?:ValueLookup;
   multiple:boolean; caseSensitive?:boolean;
 }
 export function MatchCaseButton({enabled=false,change}:{enabled?:boolean;change(enabled:boolean):void}) {
@@ -14,21 +14,24 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
   const [query,setQuery]=useState('');
   const [offset,setOffset]=useState(0);
   const [options,setOptions]=useState<string[]>([]);
-  const [total,setTotal]=useState(0);
+  const [hasMore,setHasMore]=useState(false);
   const [progress,setProgress]=useState('Searching…');
+  const [failed,setFailed]=useState(false);
   const [retry,setRetry]=useState(0);
   useEffect(()=>{
     if(!lookup)return;
-    let current=true;
+    const controller=new AbortController();
+    const signal=controller.signal;
     setProgress('Searching…');
+    setFailed(false);
     const timer=window.setTimeout(()=>{
-      lookup(field.id,query,offset).then(page=>{
-        if(!current)return;
+      lookup(field.id,query,offset,signal).then(page=>{
+        if(signal.aborted)return;
         setOptions(prev=>offset===0?page.values:[...prev,...page.values]);
-        setTotal(page.total);setProgress('');
-      }).catch(()=>{if(current)setProgress('Could not load values.');});
-    },100);
-    return ()=>{current=false;window.clearTimeout(timer);};
+        setHasMore(page.hasMore??offset+page.values.length<(page.total??0));setProgress('');
+      }).catch(e=>{if(!signal.aborted){setFailed(true);setProgress(e instanceof Error?e.message:'Could not load values.');}});
+    },250);
+    return ()=>{window.clearTimeout(timer);controller.abort();};
   },[field.id,query,offset,lookup,retry]);
   const text=query.trim();
   const same=(a:string,b:string)=>caseSensitive?a===b:a.toLowerCase()===b.toLowerCase();
@@ -39,7 +42,7 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
     if(contains(selected,v))change(selected.filter(x=>!same(x,v)));
     else if(selected.length<256)change([...selected,v]);
   }
-  function search(value:string) {setQuery(value);setOffset(0);setOptions([]);setTotal(0);}
+  function search(value:string) {setQuery(value);setOffset(0);setOptions([]);setHasMore(false);}
   const custom=valid && !contains(selected,text) && !contains(options,text) && (!multiple || selected.length<256);
   const placeholder=field.measure?'Enter a number':field.kind==='date'?'Search or enter YYYY-MM-DD':
     field.kind==='datetime'?'Search or enter YYYY-MM-DD HH:MM':'Search or enter a value';
@@ -66,9 +69,9 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
         checked={multiple?contains(selected,v):selected[0]===v}
         disabled={multiple && !contains(selected,v) && selected.length>=256} onChange={()=>choose(v)}/>{fieldValueLabel(field,v)}</label>)}
       {progress && <span role="status">{progress}</span>}
-      {progress==='Could not load values.' && <button type="button" className="text-action" onClick={()=>setRetry(retry+1)}>Retry</button>}
+      {failed && <button type="button" className="text-action" onClick={()=>setRetry(retry+1)}>Retry</button>}
       {!progress && !options.length && <span>No matching values.</span>}
-      {!progress && options.length<total && <button type="button" className="text-action" onClick={()=>setOffset(options.length)}>Show more values</button>}
+      {!progress && hasMore && <button type="button" className="text-action" onClick={()=>setOffset(options.length)}>Show more values</button>}
     </div>}
   </>;
 }

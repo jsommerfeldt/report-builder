@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import webbrowser
+from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import Blueprint, Flask, abort, jsonify, request, send_file
@@ -17,16 +18,22 @@ from werkzeug.exceptions import HTTPException
 
 from csv_source import CsvSnapshot
 from local_paths import HERE, ORIGIN, PORT, active_snapshot, private_home
-from model import InvalidDefinition, ModelChanged, ModelUnavailable
+from model import InvalidDefinition, ModelChanged, ModelUnavailable, SearchCancelled
 from report_store import LibraryConflict, NameConflict, ReportStore, RevisionConflict, check_revision
+from value_reads import ValueReads
 
 
 MAX_DATASET_BYTES = 4 * 1024 * 1024
+SEARCH_TOKEN = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
 def dataset_payload():
     request.max_content_length = MAX_DATASET_BYTES
     return request.get_json()
+
+
+def preview_response(data):
+    return jsonify({**data, "ranAt": datetime.now(timezone.utc).isoformat()})
 
 
 def private_key(home):
@@ -50,6 +57,7 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
     sessions = URLSafeTimedSerializer(key, salt="pilot-session-v1")
     port = origin.rsplit(":", 1)[-1]
     session_cookie = "rb_session" if port == "8784" else f"rb_session_{port}"
+    searches = ValueReads()
     api = Blueprint("report_builder", __name__, url_prefix="/api")
 
     @app.before_request
@@ -97,7 +105,7 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
 
     @app.errorhandler(ModelUnavailable)
     def model_unavailable(exc):
-        return jsonify(error=str(exc), code="model_unavailable"), 503
+        return jsonify(error=str(exc), code="model_unavailable", action=exc.action), 503
 
     @app.errorhandler(RevisionConflict)
     def conflict(_exc):
@@ -135,11 +143,33 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
 
     @api.post("/preview")
     def preview():
-        return jsonify(snapshot.preview(dataset_payload()))
+        payload = dataset_payload()
+        if isinstance(payload, dict) and "definition" in payload:
+            return preview_response(snapshot.preview(payload["definition"], range_=payload.get("dateRange"),
+                                                     exact_total=payload.get("exactTotal") is True))
+        return preview_response(snapshot.preview(payload))
 
     @api.post("/values")
     def field_values():
-        return jsonify(snapshot.choices(dataset_payload()))
+        payload = dataset_payload()
+        token = payload.get("requestId") if isinstance(payload, dict) else None
+        if token is not None and (not isinstance(token, str) or not SEARCH_TOKEN.fullmatch(token)):
+            raise InvalidDefinition("Invalid filter search ID.")
+        try:
+            with searches.start(token) as read:
+                values = snapshot.choices(payload, read=read)
+            return jsonify(values)
+        except SearchCancelled:
+            return "", 204
+
+    @api.post("/values/cancel")
+    def cancel_values():
+        payload = request.get_json()
+        token = payload.get("requestId") if isinstance(payload, dict) else None
+        if not isinstance(token, str) or not SEARCH_TOKEN.fullmatch(token):
+            raise InvalidDefinition("Invalid filter search ID.")
+        searches.cancel(token)
+        return jsonify(ok=True)
 
     @api.get("/reports")
     def report_list():
@@ -180,13 +210,20 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
             raise InvalidDefinition("Invalid dataset page or revision.")
         record = reports.get(str(rid))
         check_revision(record, int(revision))
-        return jsonify(snapshot.preview(record["definition"], offset=int(raw_offset)))
+        date_range = ({"from": request.args.get("from"), "through": request.args.get("through")}
+                      if "from" in request.args or "through" in request.args else None)
+        return preview_response(snapshot.preview(record["definition"], offset=int(raw_offset), range_=date_range,
+                                                 exact_total=request.args.get("exact") == "1"))
 
     @api.get("/reports/<uuid:rid>")
     def read_report(rid):
         try:
             record = reports.get(str(rid))
-            return jsonify({**record, "definition": snapshot.editable_definition(record["definition"])})
+            definition = snapshot.editable_definition(record["definition"])
+            info = {**record, "definition": definition}
+            if hasattr(snapshot, "saved_preview_range") and (window := snapshot.saved_preview_range(definition)):
+                info["previewRange"] = window
+            return jsonify(info)
         except FileNotFoundError:
             abort(404)
 
@@ -244,6 +281,8 @@ def main():
             source.sync(os.environ.get(MODEL_VARIABLE) or DEFAULT_CONFIG, ReportStore(home / "reports"))
         except (CatalogError, InvalidDefinition, ModelUnavailable, OSError, json.JSONDecodeError) as error:
             parser.exit(1, f"Catalog synchronization failed. {error}\n")
+        finally:
+            source.close()
         return
     key = private_key(home)
     if args.action == "open":
@@ -270,8 +309,12 @@ def main():
     else:
         source = CsvSnapshot(active_snapshot(home))
     app = make_app(source, ReportStore(home / "reports"), assets, key)
-    serve(app, host="127.0.0.1", port=PORT, threads=4, max_request_body_size=MAX_DATASET_BYTES,
-          connection_limit=32, channel_timeout=30, expose_tracebacks=False, ident="report-builder")
+    try:
+        serve(app, host="127.0.0.1", port=PORT, threads=4, max_request_body_size=MAX_DATASET_BYTES,
+              connection_limit=32, channel_timeout=30, expose_tracebacks=False, ident="report-builder")
+    finally:
+        if dsn:
+            source.close()
 
 
 if __name__ == "__main__":

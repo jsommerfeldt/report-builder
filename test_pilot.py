@@ -232,7 +232,9 @@ class PilotTest(unittest.TestCase):
         self.assertEqual(saved.status_code, 201)
         route = "/api/reports/" + saved.json["id"]
         self.assertEqual(client.get(route, base_url=ORIGIN).json["definition"]["measures"], measures)
-        self.assertEqual(client.get(route+"/results?revision=1", base_url=ORIGIN).json, expected)
+        results = client.get(route+"/results?revision=1", base_url=ORIGIN).json
+        self.assertIsNotNone(datetime.fromisoformat(results.pop("ranAt")).tzinfo)
+        self.assertEqual(results, expected)
 
     def test_measure_arithmetic_blanks_and_validation(self):
         key = "measure.example"

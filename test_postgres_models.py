@@ -8,6 +8,7 @@ from secrets import token_hex
 from tempfile import TemporaryDirectory
 import unittest
 from uuid import uuid4
+from unittest.mock import patch
 
 DSN = os.environ.get("REPORT_BUILDER_TEST_POSTGRES_DSN")
 if not DSN:
@@ -22,7 +23,7 @@ from app import make_app
 from csv_source import CsvSnapshot
 from linked_server import render_select
 from local_paths import BUNDLED_SNAPSHOT, ORIGIN
-from model import InvalidDefinition, ModelChanged
+from model import InvalidDefinition, ModelChanged, ModelUnavailable
 from model_catalog import CatalogError, build_catalog, read_transaction, special_token
 from postgres_source import DEFAULT_CONFIG, PostgresSources
 from report_store import ReportStore
@@ -83,6 +84,8 @@ INSERT INTO fact_sales VALUES
 INSERT INTO fact_purchasing VALUES (1,1,1,1,1,3,2,1,10,8,12.30), (1,1,2,1,1,-1,3,1,7,0,8.00);
 """
 
+FIXTURE_RANGE = {"from": "2026-11-09", "through": "2026-12-01"}
+
 
 def measure(field, aggregation="sum"):
     return {"left": {"field": field, "aggregation": aggregation}, "format": "quantity", "name": "Total"}
@@ -120,6 +123,7 @@ class ModelTests(unittest.TestCase):
                 sql.Identifier(cls.schema), sql.Identifier(cls.reader)))
         cls.addClassCleanup(cls.drop)
         cls.source = PostgresSources(cls.reader_dsn, cls.profile_path, CsvSnapshot(BUNDLED_SNAPSHOT))
+        cls.addClassCleanup(cls.source.close)
         cls.published = cls.source.sync(cls.config_path)
 
     @classmethod
@@ -130,6 +134,9 @@ class ModelTests(unittest.TestCase):
 
     def definition(self, model, fields, **extra):
         return {**self.source.catalog(model)["starter"], "fields": fields, **extra}
+
+    def preview(self, definition, **options):
+        return self.source.preview(definition, **{"range_": FIXTURE_RANGE, "exact_total": True, **options})
 
     def test_catalog_and_orders(self):
         inventory = [table for table in self.published["tables"].values() if not table.get("internal")]
@@ -145,10 +152,10 @@ class ModelTests(unittest.TestCase):
         self.assertNotIn("company_lookup", {t["id"] for t in sales["tables"]})
         report = self.definition("purchasing", ["purchase_order.ponumber", "receive_date.date", "measure.qty"],
                                  measures={"measure.qty": measure("purchasing.orderquantity")})
-        self.assertEqual(self.source.preview(report)["rows"], [["00012", "2026-11-11", "10"], ["00013", special_token(-1), "7"]])
+        self.assertEqual(self.preview(report)["rows"], [["00012", "2026-11-11", "10"], ["00013", special_token(-1), "7"]])
         cost = {**report, "measures": {"measure.qty": measure("purchasing.productcost")}}
         with self.assertRaisesRegex(InvalidDefinition, "aggregation"):
-            self.source.preview(cost)
+            self.preview(cost)
 
     def test_linked_read_guard_and_chunked_unicode_result(self):
         value = "Café d'O'Brien"
@@ -172,14 +179,14 @@ class ModelTests(unittest.TestCase):
         cols = ["customer.shippingzip", "ship_to_customer.shippingzip", "trip.tripnumber", "second_trip.tripnumber",
                 "ship_date.date", "actual_ship_date.date", "delivery_date.fiscalweek"]
         definition = self.definition("sales", cols, mode="detail")
-        data = self.source.preview(definition)
+        data = self.preview(definition)
         self.assertEqual(data["rows"][1], ["00501", "01001", special_token(5), special_token(6), "2026-11-10", "2026-11-11", None])
-        rows = self.source.preview({**definition, "filters": [filter_rule("ship_date.date", "gte", "2026-11-01")]})
+        rows = self.preview({**definition, "filters": [filter_rule("ship_date.date", "gte", "2026-11-01")]})
         self.assertEqual(rows["total"], 3)
-        rows = self.source.preview({**definition, "filters": [filter_rule("ship_date.date", "in", [special_token(-1)])]})
+        rows = self.preview({**definition, "filters": [filter_rule("ship_date.date", "in", [special_token(-1)])]})
         self.assertEqual(rows["total"], 1)
         choices = self.source.choices({"source": "sales", "field": "second_trip.tripnumber",
-                                       "query": "missing", "catalogRevision": definition["catalogRevision"]})
+                                       "query": "missing", "catalogRevision": definition["catalogRevision"], "dateRange": FIXTURE_RANGE})
         self.assertEqual(choices["values"], [special_token(6)])
 
     def test_membership_filters_and_totals(self):
@@ -187,32 +194,57 @@ class ModelTests(unittest.TestCase):
         category = "customer_category.producecategory"
         rule = filter_rule(category, "in", ["A", "B"])
         base = self.definition("sales", ["measure.total"], filters=[rule], measures=definitions)
-        self.assertEqual(self.source.preview(base)["rows"], [["175"]])
-        grouped = self.source.preview({**base, "fields": [category, "measure.total"]})
+        self.assertEqual(self.preview(base)["rows"], [["175"]])
+        grouped = self.preview({**base, "fields": [category, "measure.total"]})
         self.assertEqual(grouped["rows"], [["A", "175"], ["B", "125"], ["C", "125"]])
         self.assertEqual(grouped["grandTotal"], {"measure.total": "175"})
         desc = "customer_category.producecategorydescription"
-        grouped = self.source.preview({**base, "fields": [desc, "measure.total"]})
+        grouped = self.preview({**base, "fields": [desc, "measure.total"]})
         self.assertEqual(grouped["rows"], [["Fresh", "125"], ["Fruit", "175"]])
-        self.assertEqual(self.source.preview({**base, "filters": [filter_rule(category, "neq", ["B"])]})["rows"], [["50"]])
-        self.assertEqual(self.source.preview({**base, "filters": [filter_rule(category, "blank", "")]})["rows"], [["999"]])
+        self.assertEqual(self.preview({**base, "filters": [filter_rule(category, "neq", ["B"])]})["rows"], [["50"]])
+        self.assertEqual(self.preview({**base, "filters": [filter_rule(category, "blank", "")]})["rows"], [["999"]])
         with self.assertRaisesRegex(InvalidDefinition, "one produce-category"):
-            self.source.preview({**base, "fields": [category, "ship_to_category.producecategory", "measure.total"]})
+            self.preview({**base, "fields": [category, "ship_to_category.producecategory", "measure.total"]})
 
     def test_output_filters_median_text_and_paging(self):
         formulas = {"measure.total": measure("sales.sales"), "measure.mid": measure("sales.sales", "median")}
         base = self.definition("sales", ["customer.shippingstate", "measure.total", "measure.mid"], measures=formulas,
                                filters=[filter_rule("sales.sales", "lt", "500"),
                                         filter_rule("measure.total", "gte", "80", scope="output")])
-        self.assertEqual(self.source.preview(base)["rows"], [["MN", "125", "62.5000000000000000"]])
+        self.assertEqual(self.preview(base)["rows"], [["MN", "125", "62.5000000000000000"]])
         base = self.definition("sales", ["customer.customername"], mode="detail")
-        self.assertEqual(self.source.preview({**base, "filters": [
+        self.assertEqual(self.preview({**base, "filters": [
             filter_rule("customer.customername", "contains", "%")]})["rows"], [["A% Store"]])
-        self.assertEqual(self.source.preview(base, offset=1, limit=1)["rows"], [["Fruit & More"]])
-        self.assertEqual(self.source.preview(base, offset=80, limit=1)["total"], 4)
+        self.assertEqual(self.preview(base, offset=1, limit=1)["rows"], [["Fruit & More"]])
+        self.assertEqual(self.preview(base, offset=80, limit=1)["total"], 4)
         empty = self.definition("sales", ["measure.total"], measures=formulas,
                                 filters=[filter_rule("sales.sales", "lt", "0")])
-        self.assertEqual(self.source.preview(empty)["rows"], [])
+        self.assertEqual(self.preview(empty)["rows"], [])
+
+    def test_preview_runtime_limit_and_on_demand_count(self):
+        definition = self.definition("sales", ["reporting_date.date"])
+        sample = self.preview(definition, exact_total=False, limit=1)
+        self.assertEqual(sample["rows"], [["2026-11-09"]])
+        self.assertEqual(sample["dateRange"], FIXTURE_RANGE)
+        self.assertTrue(sample["hasMore"])
+        self.assertNotIn("total", sample)
+        self.assertEqual(self.preview(definition, limit=1)["total"], 2)
+        long = {"from": "2026-01-01", "through": "2026-12-31"}
+        self.assertEqual(self.preview(definition, range_=long)["total"], 2)
+        with patch.object(self.source, "connection", side_effect=AssertionError("An invalid range opened a connection")):
+            with self.assertRaisesRegex(InvalidDefinition, "start date"):
+                self.source.preview(definition, range_={"from": long["through"], "through": long["from"]})
+        with self.assertRaisesRegex(ModelUnavailable, "time limit"):
+            with self.source.connection(timeout="100ms") as connection:
+                connection.execute("SELECT pg_sleep(1)")
+
+    def test_filter_suggestions_follow_date_and_other_filters(self):
+        catalog = self.source.catalog("sales")
+        choices = {"source": "sales", "field": "customer.shippingstate", "query": "", "catalogRevision": catalog["revision"],
+                   "dateRange": FIXTURE_RANGE, "filters": [filter_rule("sales.company", "in", ["0001"])]}
+        self.assertEqual(self.source.choices(choices), {"values": ["WI"], "hasMore": False})
+        narrow = {"from": "2026-12-01", "through": "2026-12-01"}
+        self.assertEqual(self.source.choices({**choices, "dateRange": narrow})["values"], [])
 
     def test_legacy_and_compatible_catalog_refresh(self):
         old = {"version": 1, "source": "sales", "mode": "summary", "fields": ["sales.sales"]}
@@ -229,13 +261,13 @@ class ModelTests(unittest.TestCase):
         path.write_text(json.dumps(config), encoding="utf-8")
         try:
             self.source.sync(path)
-            self.assertEqual(self.source.preview(saved)["total"], 4)
+            self.assertEqual(self.preview(saved)["total"], 4)
             config["tables"]["sales"]["fields"].pop(0)
             path.write_text(json.dumps(config), encoding="utf-8")
             self.source.sync(path)
             with self.assertRaisesRegex(ModelChanged, "sales.sales"):
-                self.source.preview(saved)
-            self.assertEqual(self.source.preview(self.definition("purchasing", ["purchase_order.ponumber"]))["total"], 2)
+                self.preview(saved)
+            self.assertEqual(self.preview(self.definition("purchasing", ["purchase_order.ponumber"]))["total"], 2)
             good = self.source.path.read_bytes()
             config["models"][0]["grain"].reverse()
             path.write_text(json.dumps(config), encoding="utf-8")
@@ -257,7 +289,7 @@ class ModelTests(unittest.TestCase):
             **d, "fields": ["purchase_order.ponumber"]}}, base_url=ORIGIN, headers=headers)
         self.assertEqual(saved.status_code, 201, saved.json)
         self.assertEqual(client.get(f"/api/reports/{saved.json['id']}", base_url=ORIGIN).json["definition"]["source"], "purchasing")
-        result = client.get(f"/api/reports/{saved.json['id']}/results?revision=1", base_url=ORIGIN)
+        result = client.get(f"/api/reports/{saved.json['id']}/results?revision=1&from=2026-11-09&through=2026-12-01", base_url=ORIGIN)
         self.assertEqual((result.json["modelId"], result.json["rows"]), ("purchasing", [["00012"], ["00013"]]))
 
     def test_distinct_schema_with_composite_join(self):
@@ -298,6 +330,7 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(len(inventory["models"]["work"]["relationships"][0]["pairs"]), 2)
         with TemporaryDirectory() as profile:
             source = PostgresSources(self.reader_dsn, Path(profile), self.source.snapshot)
+            self.addCleanup(source.close)
             source.path.write_text(json.dumps(inventory), encoding="utf-8")
             current = source.catalog("work")
             self.assertNotIn("private_note", {c["name"] for table in current["tables"] for c in table["columns"]})
@@ -379,8 +412,12 @@ class ModelTests(unittest.TestCase):
         expected = manifest["verification"]
         with TemporaryDirectory() as profile:
             source = PostgresSources(self.reader_dsn, Path(profile), self.source.snapshot)
+            self.addCleanup(source.close)
             source.path.write_text(json.dumps(catalog), encoding="utf-8")
             starter = source.catalog("sales")["starter"]
+            def preview(definition):
+                return source.preview(definition, range_=FIXTURE_RANGE, exact_total=True)
+
             measures = {f"measure.{column}": measure("sales." + column)
                         for column in ("sales", "creditsales", "shipquantitycseq")}
             ids = list(measures)
@@ -392,30 +429,30 @@ class ModelTests(unittest.TestCase):
                 return metrics([item["sales"], item["creditsales"], item["shipquantitycseq"]])
 
             detail = {**starter, "mode": "detail", "fields": ["sales.sales", "trip.tripnumber", "warehouse.warehouse"]}
-            self.assertEqual(source.preview(detail)["total"], expected["before_joins"]["rows"])
-            missing_trip = source.preview({**detail, "filters": [filter_rule("trip.tripnumber", "in", [special_token(5)])]})
+            self.assertEqual(preview(detail)["total"], expected["before_joins"]["rows"])
+            missing_trip = preview({**detail, "filters": [filter_rule("trip.tripnumber", "in", [special_token(5)])]})
             self.assertEqual(missing_trip["total"], 5158)
-            raw_trip = source.preview({**detail, "filters": [filter_rule("trip.tripnumber", "in", ["~NONE"])]})
+            raw_trip = preview({**detail, "filters": [filter_rule("trip.tripnumber", "in", ["~NONE"])]})
             self.assertGreater(raw_trip["total"], 0)
             self.assertTrue(all(row[1] == "~NONE" for row in raw_trip["rows"]))
             legacy_filter = {"version": 2, "source": "sales", "mode": "detail", "fields": ["trip.tripnumber"],
                              "filters": [filter_rule("trip.tripnumber", "in", ["~NONE"])]}
-            self.assertEqual(source.preview(legacy_filter)["total"], raw_trip["total"] + missing_trip["total"])
+            self.assertEqual(preview(legacy_filter)["total"], raw_trip["total"] + missing_trip["total"])
             summary = {**starter, "fields": ids, "measures": measures}
-            self.assertEqual(metrics(source.preview(summary)["rows"][0]), control(expected["before_joins"]))
+            self.assertEqual(metrics(preview(summary)["rows"][0]), control(expected["before_joins"]))
             by_company = {**summary, "fields": ["sales.company", *ids]}
-            company_rows = source.preview(by_company)["rows"]
+            company_rows = preview(by_company)["rows"]
             self.assertEqual({row[0] for row in company_rows}, set(expected["by_company"]))
             for row in company_rows:
                 company, *values = row
                 self.assertEqual(metrics(values), control(expected["by_company"][company]))
                 scoped = {**detail, "filters": [filter_rule("sales.company", "in", [company])]}
-                self.assertEqual(source.preview(scoped)["total"], expected["by_company"][company]["rows"])
+                self.assertEqual(preview(scoped)["total"], expected["by_company"][company]["rows"])
 
             grouped = {**summary, "fields": ["sales.company", "product.commoditydescription",
                 "customer.customerregiondescription", "trip.tripnumber", *ids],
                 "order": [{"field": "measure.sales", "direction": "desc", "priority": 1}]}
-            result = source.preview(grouped)
+            result = preview(grouped)
             with psycopg.connect(self.reader_dsn) as connection:
                 connection.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
                 direct = connection.execute("""

@@ -1,5 +1,5 @@
 import React, {useLayoutEffect,useRef} from 'react';
-import {Catalog,ColumnNames,Definition,Field,fieldValueLabel,FilterOp,Mode,RelativePeriod,ReportClient,ReportFilter,resultLabel,sourceColumn} from './client';
+import {Catalog,ColumnNames,Definition,Field,fieldValueLabel,FilterOp,Mode,RelativePeriod,ReportFilter,resultLabel,sourceColumn,ValueLookup} from './client';
 import {Icon} from './Icon';
 import {EditableColumnName} from './EditableColumnName';
 import {isNumericFilterValue,MatchCaseButton,ValuePicker} from './ValuePicker';
@@ -57,7 +57,7 @@ function changeCondition(rule:ReportFilter,op:FilterOp):ReportFilter {
   return {...rule,op,value:next,caseSensitive:op!=='blank'?rule.caseSensitive:undefined};
 }
 export type FilterEditor = {index:number;rule:ReportFilter;moveField?:string}|null;
-interface Props { fields:Field[]; entities:Catalog['entities']; rules:ReportFilter[]; lookup:ReportClient['values']; onChange(rules:ReportFilter[]):void;
+interface Props { fields:Field[]; entities:Catalog['entities']; rules:ReportFilter[]; lookup:ValueLookup; onChange(rules:ReportFilter[]):void;
   columnNames?:ColumnNames; rename(field:Field,name:string):void;
   drop:DropField; onInteraction(field:string|null):void; onPreviewHover(active:boolean):void;
   selectedFields:string[]; mode:Mode; groupingNotice?:string; aggregations?:Definition['aggregations'];

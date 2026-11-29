@@ -109,6 +109,14 @@ class ModelChanged(InvalidDefinition):
 class ModelUnavailable(RuntimeError):
     """The configured PostgreSQL model cannot serve the request."""
 
+    def __init__(self, message, *, action="retry"):
+        super().__init__(message)
+        self.action = action
+
+
+class SearchCancelled(Exception):
+    """The filter editor has moved on to another search."""
+
 
 def validate_measures(measures, source_fields=BY_ID):
     if not isinstance(measures, dict):

@@ -7,7 +7,9 @@ from decimal import Decimal
 from psycopg import sql
 
 from model import InvalidDefinition, ModelChanged, dataset_fields, filter_operand, relative_range, summary_fields
-from model_catalog import CatalogError, database_scope, key_check, read_inventory, special_token, unique_key
+from model_catalog import (CatalogError, database_scope, inventory_request, inventory_response, key_check, read_inventory,
+                           special_token, unique_key)
+from preview_scope import date_range
 
 
 def ident(*names):
@@ -34,7 +36,7 @@ def and_all(expressions):
 
 
 class Query:
-    def __init__(self, catalog, model, now=None):
+    def __init__(self, catalog, model, now=None, window=None):
         self.catalog, self.model = catalog, model
         self.tables, self.groups, self.fields = catalog["tables"], model["groups"], model["fields"]
         self.root = model["root"]
@@ -43,6 +45,7 @@ class Query:
         self.roles = {self.root}
         self.required = {self.root: set(model["grain"])}
         self.now = now or datetime.now()
+        self.window = window
 
     def param(self, value):
         key = f"p{len(self.params)}"
@@ -106,7 +109,8 @@ class Query:
         ])
 
     def from_tables(self, expanded=None):
-        root = sql.SQL("{} AS {}").format(relation(self.table(self.root)), ident(self.aliases[self.root]))
+        source = sql.SQL("scoped_facts") if self.window else relation(self.table(self.root))
+        root = sql.SQL("{} AS {}").format(source, ident(self.aliases[self.root]))
         parts = [root]
         for role, group in self.groups.items():
             if role == self.root or role not in self.roles:
@@ -125,14 +129,45 @@ class Query:
                 parts.append(sql.SQL("LEFT JOIN {} AS {} ON {}").format(table, ident(alias), self.on(role, alias)))
         return sql.SQL(" ").join(parts)
 
-    def check(self, connection):
-        """Check the bindings used by this query in the same PostgreSQL snapshot."""
+    def ranged_read(self, query):
+        if not self.window:
+            return query
+        field = self.fields[self.model["previewDate"]]
+        role = field["via"]
+        fact_key, day_key = self.groups[role]["pairs"][0]
+        self.require(role, field["column"])
+        columns = sql.SQL(", ").join(ident(key) for key in sorted(self.required[self.root]))
+        # Filter on the first fact key so the database can use the fact index.
+        return sql.SQL("WITH scoped_facts AS NOT MATERIALIZED (SELECT {} FROM {} WHERE {} IN "
+                       "(SELECT {} FROM {} WHERE {} BETWEEN {} AND {})) SELECT * FROM ({}) result").format(
+            columns, relation(self.table(self.root)), ident(fact_key), ident(day_key), relation(self.table(role)),
+            ident(field["column"]), *map(self.param, self.window), query)
+
+    def read(self, connection, query, *, order=()):
+        statement = self.ranged_read(query)
+        if order:
+            statement += sql.SQL(" ORDER BY {} ").format(sql.SQL(", ").join(order))
+        required = self.required_tables(connection)
+        tables = {key: self.tables[key] for key in required}
+        if hasattr(connection, "execute_many") and not any(table.get("declaredKey") for table in tables.values()):
+            # The linked provider runs separate PostgreSQL statements through one
+            # SQL Server connection. Validate the live bindings before releasing its results.
+            responses = connection.execute_many((inventory_request(tables), (statement, self.params)))
+            inventory = inventory_response(next(responses).fetchall(), tables)
+            self.check_inventory(connection, required, inventory)
+            return next(responses).fetchall()
+        self.check_inventory(connection, required, read_inventory(connection, tables))
+        return connection.execute(statement, self.params).fetchall()
+
+    def required_tables(self, connection):
         if database_scope(connection) != self.catalog["database"]:
             raise ModelChanged("The PostgreSQL connection changed. Synchronize the data models again.")
         required = {}
         for role, names in self.required.items():
             required.setdefault(self.groups[role]["table"], set()).update(names)
-        live = read_inventory(connection, {key: self.tables[key] for key in required})
+        return required
+
+    def check_inventory(self, connection, required, live):
         for key, names in required.items():
             saved, current = self.tables[key], live.get(key)
             if (not current or current["kind"] != saved["kind"]
@@ -339,7 +374,7 @@ class Query:
         ]
         return statement, ids, membership, (output_filters, primary_order + order, aliases)
 
-    def preview(self, connection, definition, fields, offset, limit):
+    def preview(self, connection, definition, fields, offset, limit, *, exact_total=False):
         select, ids, membership, (filters, order, aliases) = self.select(definition, fields)
         result = {"fields": ids, "limit": limit, "modelId": self.model["id"], "catalogRevision": self.model["revision"]}
         for key in ("columnNames", "measures"):
@@ -350,13 +385,12 @@ class Query:
             result_methods = {key: value for key, value in definition.get("aggregations", {}).items() if key in ids and value != "none"}
             if result_methods:
                 result["aggregations"] = result_methods
-        columns = sql.SQL(", ").join(aliases.values())
         sort = sql.SQL("ORDER BY {}").format(sql.SQL(", ").join(order)) if order else sql.SQL("")
+        matched = sql.SQL("MATERIALIZED" if exact_total else "NOT MATERIALIZED")
         query = sql.SQL(
-            "WITH results AS ({}), matched AS NOT MATERIALIZED (SELECT * FROM results WHERE {}), "
-            "page AS (SELECT {}, count(*) OVER () AS matched_count, row_number() OVER ({}) AS position "
-            "FROM matched {} LIMIT {} OFFSET {})"
-        ).format(select, and_all(filters), columns, sort, sort, self.param(limit), self.param(offset))
+            "WITH results AS ({}), matched AS {} (SELECT * FROM results WHERE {}), "
+            "page AS (SELECT TRUE AS present, * FROM matched {} LIMIT {} OFFSET {})"
+        ).format(select, matched, and_all(filters), sort, self.param(limit + 1), self.param(offset))
         # OPENQUERY gives each statement its own snapshot. Keep all totals and the
         # displayed page in one statement so they see the same PostgreSQL rows.
         total_keys = []
@@ -367,21 +401,23 @@ class Query:
             statement, total_keys, _, _ = totals.select(definition, fields, totals=True)
             query += sql.SQL(", totals AS ({})").format(statement)
             values = sql.SQL(", ").join(sql.SQL("{}::text").format(ident(f"c{index}")) for index in range(len(total_keys)))
-            grand = sql.SQL("(SELECT ARRAY[{}] FROM totals)").format(values)
+            grand = sql.SQL("CASE WHEN page.present THEN (SELECT ARRAY[{}] FROM totals) END").format(values)
+        count = sql.SQL("(SELECT count(*) FROM matched)" if exact_total else "NULL::bigint")
         query += sql.SQL(
-            " SELECT {}, coalesce(page.matched_count, (SELECT count(*) FROM matched)) AS total, "
-            "page.position IS NOT NULL AS present, {} AS grand "
-            "FROM (SELECT 1) anchor LEFT JOIN page ON TRUE ORDER BY page.position"
-        ).format(columns, grand)
-        self.check(connection)
-        rows = connection.execute(query, self.params).fetchall()
-        result["rows"] = [[display_value(cell) for cell in row[:-3]] for row in rows if row[-2]]
-        result["total"] = rows[0][-3]
+            " SELECT page.*, {} AS total, {} AS grand FROM (SELECT 1) anchor LEFT JOIN page ON TRUE"
+        ).format(count, grand)
+        rows = self.read(connection, query, order=order)
+        result["rows"] = [[display_value(cell) for cell in row[1:1 + len(aliases)]] for row in rows[:limit] if row[0]]
+        result["hasMore"] = len(rows) > limit
+        if exact_total:
+            result["total"] = rows[0][-2]
+        if self.window:
+            result["dateRange"] = date_range(self.window)
         if rows[0][-1] is not None:
             result["grandTotal"] = dict(zip(total_keys, rows[0][-1], strict=True))
         return result
 
-    def choices(self, connection, field_id, query, offset):
+    def choices(self, connection, field_id, query, offset, definition_fields, rules):
         expr = self.value(field_id)
         role = self.fields[field_id]["via"]
         expanded = (role, [field_id]) if self.groups[role].get("kind") == "membership" else None
@@ -393,11 +429,11 @@ class Query:
                                       " OR strpos(lower({}::text), lower({}::text)) > 0))")
                               .format(self.param(special_token(special["key"])), self.param(special["label"]), search,
                                       self.param(special["raw"]), search))
-        source = sql.SQL("WITH choices AS (SELECT DISTINCT {} AS value FROM {}) ").format(expr, self.from_tables(expanded))
+        filters = [self.input_predicate(definition_fields, rule) for rule in rules]
+        source = sql.SQL("WITH choices AS (SELECT DISTINCT {} AS value FROM {} WHERE {}) ").format(
+            expr, self.from_tables(expanded), and_all(filters))
         matched = sql.SQL(" FROM choices WHERE value IS NOT NULL AND value::text <> '' AND ({})").format(sql.SQL(" OR ").join(conditions))
-        listing = sql.SQL("SELECT value, count(*) OVER ()") + matched + sql.SQL(" ORDER BY value LIMIT 50 OFFSET {}").format(self.param(offset))
-        self.check(connection)
-        rows = connection.execute(source + listing, self.params).fetchall()
-        total = rows[0][1] if rows else (connection.execute(
-            source + sql.SQL("SELECT count(*)") + matched, self.params).fetchone()[0] if offset else 0)
-        return {"values": [display_value(row[0]) for row in rows], "total": total}
+        listing = sql.SQL("SELECT value") + matched + sql.SQL(" ORDER BY value LIMIT 51 OFFSET {}").format(self.param(offset))
+        rows = self.read(connection, source + listing, order=(sql.SQL("value ASC"),))
+        values = [display_value(row[0]) for row in rows[:50] if row[0] is not None]
+        return {"values": values, "hasMore": len(rows) > 50}

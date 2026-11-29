@@ -12,6 +12,9 @@ export interface Relationship {
   kind:'one'|'membership'; optional:boolean; evidence?:'constraint'|'declared'|'snapshot';
 }
 export interface ModelChoice {id:string;label:string}
+export interface DateRange {from:string;through:string}
+export interface PreviewDate {label:string;defaultRange:DateRange}
+export interface RunOptions {dateRange?:DateRange;exactTotal?:boolean}
 export type Mode = 'summary' | 'detail';
 export const numericAggregations = ['sum','avg','median','min','max','count','unique'] as const;
 export type NumericAggregation = typeof numericAggregations[number];
@@ -57,6 +60,7 @@ export function datasetFields(fields:Field[],measures?:Measures):Field[] {
 }
 export interface Catalog {
   id?:string; label?:string; root?:TableId; revision?:string;
+  previewDate?:PreviewDate;
   models?:ModelChoice[]; relationships?:Relationship[];
   entities: Record<Entity, string>; tables: SchemaTable[]; fields: Field[]; counts?: Partial<Record<Entity, number>>;
   scope?: {company?: string; companies?: string[]; from: string; through: string}; starter: Definition;
@@ -81,41 +85,50 @@ export function resultLabel(field:Field, aggregation?:Aggregation, name?:string)
   return aggregation && aggregation!=='sum'?aggregationLabels[aggregation]+' of '+label:label;
 }
 export interface Preview {
-  fields:string[]; rows:(string|null)[][]; total:number; limit:number; sourceRows?:number;
+  fields:string[]; rows:(string|null)[][]; total?:number; limit:number; sourceRows?:number; hasMore?:boolean;
+  ranAt?:string; dateRange?:DateRange;
   aggregations?:Aggregations; columnNames?:ColumnNames; measures?:Measures; modelId?:string; catalogRevision?:string;
   grandTotal?:Record<string,string|null>;
 }
 export interface SavedInfo { id: string; name: string; updated: string; revision: number; folderId?:string|null; deletedAt?:string }
-export interface SavedReport extends SavedInfo { definition: Definition }
+export interface SavedReport extends SavedInfo { definition: Definition; previewRange?:DateRange }
 export type Overwrite = Pick<SavedInfo,'id'|'revision'>;
 export type Collision = Overwrite & {name:string};
-export interface Choices {values:string[]; total:number}
+export interface Choices {values:string[]; total?:number; hasMore?:boolean}
+export type ValueLookup=(field:string,query:string,offset:number,signal?:AbortSignal)=>Promise<Choices>;
 export interface ReportClient {
   values(field:string, query:string, offset:number, version?:Definition['version'],
-    model?:Pick<Definition,'source'|'catalogRevision'>):Promise<Choices>;
-  preview(d: Definition): Promise<Preview>;
+    model?:Pick<Definition,'source'|'catalogRevision'|'filters'> & Pick<RunOptions,'dateRange'>,signal?:AbortSignal):Promise<Choices>;
+  preview(d: Definition,options?:RunOptions): Promise<Preview>;
   list(): Promise<SavedInfo[]>;
   open(id: string): Promise<SavedReport>;
   save(name: string, d: Definition, existing: SavedInfo | null, overwrite?:Overwrite, folderId?:string|null): Promise<SavedReport>;
 }
 export class RequestError extends Error {
-  constructor(public status: number, message: string, public overwriteTarget?:Collision) { super(message); }
+  constructor(public status: number, message: string, public overwriteTarget?:Collision,
+    public action?:'retry'|'range',public code?:string) { super(message); }
 }
-export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function request<T>(path: string, method = 'GET', body?: unknown,signal?:AbortSignal): Promise<T> {
   const res = await fetch('/api/' + path, {
-    method, credentials: 'same-origin', cache: 'no-store',
+    method, credentials: 'same-origin', cache: 'no-store',signal,
     headers: body === undefined ? {} : {'Content-Type': 'application/json'},
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
     const payload = await res.json().catch(() => ({}));
-    throw new RequestError(res.status, payload.error || 'The request could not be completed.',payload.overwriteTarget);
+    throw new RequestError(res.status, payload.error || 'The request could not be completed.',payload.overwriteTarget,payload.action,payload.code);
   }
   return res.json();
 }
 export const pilotClient: ReportClient = {
-  values: (field,query,offset,version,model) => request('values','POST',{field,query,offset,version,...model}),
-  preview: d => request('preview', 'POST', d),
+  values: async (field,query,offset,version,model,signal) => {
+    const requestId=crypto.randomUUID();
+    const cancel=()=>{void request('values/cancel','POST',{requestId}).catch(()=>{});};
+    signal?.addEventListener('abort',cancel,{once:true});
+    try{return await request<Choices>('values','POST',{field,query,offset,version,requestId,...model},signal);}
+    finally{signal?.removeEventListener('abort',cancel);}
+  },
+  preview: (definition,options) => request('preview', 'POST', {definition,...options}),
   list: async () => (await request<{reports: SavedInfo[]}>('reports')).reports,
   open: id => request('reports/' + id),
   save: (name, definition, existing, overwrite, folderId) => existing
@@ -136,7 +149,7 @@ export interface LibraryClient {
   trash(report:SavedInfo):Promise<SavedInfo>;
   restore(report:SavedInfo):Promise<SavedInfo>;
   deleteTrashedReport(report:SavedInfo):Promise<{ok:boolean}>;
-  results(report:SavedInfo, offset:number):Promise<Preview>;
+  results(report:SavedInfo, offset:number, options?:RunOptions):Promise<Preview>;
 }
 export const pilotLibrary:LibraryClient = {
   load:()=>request('library'),
@@ -147,5 +160,10 @@ export const pilotLibrary:LibraryClient = {
   trash:r=>request('reports/'+r.id,'DELETE',{revision:r.revision}),
   restore:r=>request('reports/'+r.id+'/restore','POST',{revision:r.revision}),
   deleteTrashedReport:r=>request('trash/'+r.id,'DELETE',{revision:r.revision}),
-  results:(r,offset)=>request('reports/'+r.id+'/results?revision='+r.revision+'&offset='+offset),
+  results:(r,offset,options)=>{
+    const params=new URLSearchParams({revision:String(r.revision),offset:String(offset)});
+    if(options?.dateRange)for(const [key,value] of Object.entries(options.dateRange))params.set(key,value);
+    if(options?.exactTotal)params.set('exact','1');
+    return request('reports/'+r.id+'/results?'+params);
+  },
 };

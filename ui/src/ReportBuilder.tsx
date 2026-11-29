@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Catalog, Collision, ColumnNames, datasetFields, Definition, Field, Measure, Order, Preview, ReportClient, ReportFilter,
+import {Catalog, Collision, ColumnNames, datasetFields, DateRange, Definition, Field, Measure, Order, Preview, ReportClient, ReportFilter,
   RequestError, resultLabel, SavedInfo, SavedReport} from './client';
 import {Modal} from './Modal';
 import {FieldLibrary} from './FieldLibrary';
@@ -12,6 +12,7 @@ import {MeasureEditor} from './MeasureEditor';
 import {convertColumn,editorDefinition,measureAggregations} from './measureConversion';
 import {Destination,DragSource,DropField} from './useFieldDrag';
 import {WorkspaceBar} from './WorkspaceBar';
+import {PreviewRangeDialog} from './PreviewControls';
 
 function numberSorts(order:Order[]):Order[] {
   let rank=0;
@@ -111,7 +112,9 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const [baseline, setBaseline] = useState(definitionKey(initial));
   const [result, setResult] = useState<{data:Preview; key:string} | null>(null);
   const [pendingPreview,setPendingPreview]=useState<string|null>(null);
-  const [previewFailure,setPreviewFailure]=useState<{key:string;message:string}|null>(null);
+  const [previewFailure,setPreviewFailure]=useState<{key:string;error:Error}|null>(null);
+  const [dateRange,setDateRange]=useState(initialReport?.previewRange??sourceCatalog.previewDate?.defaultRange);
+  const [rangeOpen,setRangeOpen]=useState(false);
   const [dialog, setDialog] = useState<'save' | 'open' | null>(null);
   const [name, setName] = useState('');
   const [listing,setListing] = useState<SavedInfo[]>([]);
@@ -155,32 +158,38 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const summaryIds=useMemo(()=>summaryFields(definition,byId),[definition,byId]);
   const outputIds=grouped?summaryIds:definition.fields;
   const hasOutput=outputIds.length>0;
-  const lookup=useCallback((field:string,query:string,offset:number)=>
-    client.values(field,query,offset,definition.version,{source:definition.source,catalogRevision:definition.catalogRevision}),
-  [client,definition.version,definition.source,definition.catalogRevision]);
+  const currentFilterIndex=filterEditor?.index;
+  const lookup=useCallback((field:string,query:string,offset:number,signal?:AbortSignal)=>
+    client.values(field,query,offset,definition.version,{source:definition.source,catalogRevision:definition.catalogRevision,
+      dateRange,filters:definition.filters?.filter((rule,i)=>i!==currentFilterIndex && rule.enabled && rule.scope!=='output')},signal),
+  [client,definition.version,definition.source,definition.catalogRevision,definition.filters,dateRange,currentFilterIndex]);
   const key = definitionKey(definition);
   const dirty = key !== baseline || title!==baseTitle;
   const saveStatus=dirty?'Unsaved changes':saved?'Saved':'Draft';
-  const queryKey=previewKey(definition,outputIds);
+  const runKey=(d:Definition,ids:string[])=>JSON.stringify([previewKey(d,ids),dateRange?.from,dateRange?.through]);
+  const queryKey=runKey(definition,outputIds);
   const busy=pendingPreview===queryKey;
-  const error=previewFailure?.key===queryKey?previewFailure.message:'';
+  const error=previewFailure?.key===queryKey?previewFailure.error:null;
   const shown = hasOutput && result?.key===queryKey ? result : null;
+  const lastCompatible=hasOutput && result && result.data.fields.length===outputIds.length &&
+    outputIds.every(id=>result.data.fields.includes(id))?result:null;
+  const visibleResult=shown??lastCompatible;
   const previewCurrent=Boolean(shown && !error);
   const previewStatus=busy?'Running preview…':previewCurrent?'Up to date':'Needs refresh';
   const displayData=useMemo(()=>{
-    if(!shown)return null;
-    const original=shown.data;
+    if(!visibleResult)return null;
+    const original=visibleResult.data;
     const indexes=outputIds.map(id=>original.fields.indexOf(id));
     return {...original,fields:outputIds,rows:original.rows.map(row=>indexes.map(i=>i<0?null:row[i]))};
-  },[shown,outputIds]);
+  },[visibleResult,outputIds]);
 
-  async function run(d:Definition) {
+  async function run(d:Definition,exactTotal=false) {
     const ticket = ++generation.current;
-    const requestedKey=previewKey(d,d.mode==='summary'?summaryFields(d,byId):d.fields);
+    const requestedKey=runKey(d,d.mode==='summary'?summaryFields(d,byId):d.fields);
     setPendingPreview(requestedKey);setPreviewFailure(null);
-    try { const data = await client.preview(d);
-      if (ticket === generation.current) setResult({data, key:previewKey(d,data.fields)});
-    } catch (e) { if (ticket === generation.current) setPreviewFailure({key:requestedKey,message:message(e)}); }
+    try { const data = await client.preview(d,{dateRange,exactTotal});
+      if (ticket === generation.current) setResult({data, key:runKey(d,data.fields)});
+    } catch (e) { if (ticket === generation.current) setPreviewFailure({key:requestedKey,error:e instanceof Error?e:new Error(message(e))}); }
     finally { if (ticket === generation.current) setPendingPreview(null); }
   }
   useEffect(() => { if(initial.fields.length)void run(initial); return () => { generation.current++; }; }, [initial,client]);
@@ -505,11 +514,15 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
               selectedFields={definition.fields} mode={definition.mode} groupingNotice={groupingNotice} aggregations={definition.aggregations} onChange={changeFilters}/>},
         }}/>
       <PreviewPane key={editorSession} paneRef={canvasRef} view={view} onViewChange={setView}
-        data={displayData} outputIds={outputIds} byId={byId} error={error}
+        data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
+        dateRange={dateRange} ranAt={result?.data.ranAt} openRange={()=>setRangeOpen(true)}
+        retry={()=>void run(definition)} count={()=>void run(definition,true)}
         catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
         rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}/>
       <p className="sr-only" role="status">{notice}</p>
     </main>
+    {rangeOpen && sourceCatalog.previewDate && dateRange && <PreviewRangeDialog date={sourceCatalog.previewDate} range={dateRange}
+      change={(range:DateRange)=>{setDateRange(range);setRangeOpen(false);}} close={()=>setRangeOpen(false)}/>}
     {dialog==='save' && <Modal title={collision?'Replace saved dataset?':'Save dataset'} close={close}><form onSubmit={save}>
       {collision ? <p className="modal-note">Replace the saved definition of <strong>{collision.name}</strong> with this dataset?
         {saved && <> Your previously saved dataset, <strong>{saved.name}</strong>, will keep its own definition.</>}</p> : <>

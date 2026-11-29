@@ -268,7 +268,7 @@ class CsvSnapshot:
             return {**definition, "version": 2, "filters": [company_filter, *definition.get("filters", ())]}
         return definition
 
-    def choices(self, payload):
+    def choices(self, payload, *, read=None):
         if not isinstance(payload, dict):
             raise InvalidDefinition("Invalid value search.")
         key, query, offset = payload.get("field"), payload.get("query", ""), payload.get("offset", 0)
@@ -284,6 +284,11 @@ class CsvSnapshot:
             result = self._query({**definition, "order": []}, offset=0, limit=None, now=None)
             column = output_ids.index(key)
             distinct = {row[column] for row in result["rows"]}
+        elif payload.get("filters"):
+            definition = self.definition({"version": payload.get("version", self.version), "source": "sales",
+                                          "fields": [key], "mode": "summary", "groupBy": [key], "filters": payload["filters"]})
+            result = self._query(definition, offset=0, limit=None, now=None, value_read=read)
+            distinct = {row[0] for row in result["rows"]}
         else:
             facts = self.scoped_facts(payload.get("version", self.version))
             if field.entity == "sales":
@@ -302,12 +307,12 @@ class CsvSnapshot:
         matches = [v for v in values if term in v.casefold()]
         return {"values": matches[offset:offset+50], "total": len(matches)}
 
-    def preview(self, raw, *, offset=0, limit=PREVIEW_LIMIT, now=None):
+    def preview(self, raw, *, offset=0, limit=PREVIEW_LIMIT, now=None, range_=None, exact_total=False):
         result = self._query(self.definition(raw), offset=offset, limit=limit, now=now)
         result["rows"] = [[cell_value(value) for value in row] for row in result["rows"]]
         return result
 
-    def _query(self, definition, *, offset, limit, now):
+    def _query(self, definition, *, offset, limit, now, value_read=None):
         facts = self.scoped_facts(definition["version"])
         detail = definition["mode"] == "detail"
         output_ids = definition["fields"] if detail else summary_fields(definition)
@@ -353,7 +358,9 @@ class CsvSnapshot:
         order = [spec for spec in definition.get("order", []) if spec.get("enabled", True) and spec["field"] in output_ids]
         end = None if limit is None else offset + limit
         candidates = facts[offset:end] if detail and not input_filters and not order else facts
-        for fact in candidates:
+        for index, fact in enumerate(candidates):
+            if value_read and index % 512 == 0:
+                value_read.check()
             sources = {"sales": fact}
             for entity in entities:
                 fk = RELATIONSHIPS[entity][1]

@@ -285,6 +285,7 @@
       "id": "sales",
       "label": "Sales",
       "root": "sales",
+      "previewDate": "reporting_date.date",
       "grain": [
         "time_key",
         "company_key",
@@ -535,6 +536,7 @@
       "id": "purchasing",
       "label": "Purchasing",
       "root": "purchasing",
+      "previewDate": "order_date.date",
       "grain": [
         "order_date_key",
         "company_key",
