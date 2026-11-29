@@ -105,6 +105,10 @@ class InvalidDefinition(ValueError):
 class ModelChanged(InvalidDefinition):
     """The requested data model and its current bindings differ."""
 
+    def __init__(self, message, *, fields=()):
+        super().__init__(message)
+        self.fields = fields
+
 
 class ModelUnavailable(RuntimeError):
     """The configured PostgreSQL model cannot serve the request."""

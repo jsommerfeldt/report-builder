@@ -2,6 +2,7 @@
 
 import json
 from contextlib import contextmanager, nullcontext, suppress
+from copy import deepcopy
 from datetime import datetime
 from functools import cached_property
 from pathlib import Path
@@ -14,8 +15,8 @@ from linked_server import LINKED_DSN, read_linked_transaction
 from local_paths import HERE, active_snapshot
 from model import (InvalidDefinition, LEGACY_COMPANY, ModelChanged, ModelUnavailable, PREVIEW_LIMIT,
                    summary_fields, validate_definition, validate_filters)
-from model_catalog import (CATALOG_FILE, DEFINITION_VERSION, CatalogError, build_catalog, client_catalog, database_scope,
-                           field_signature, publish_catalog, read_inventory, read_transaction, source_fields, special_token)
+from model_catalog import (CATALOG_FILE, DEFINITION_VERSION, CatalogError, build_catalog, client_catalog,
+                           field_signature, publish_catalog, read_transaction, source_fields, special_token)
 from postgres_query import Query
 from preview_scope import date_range, date_window
 
@@ -66,6 +67,7 @@ def editor_filters(definition):
 class PostgresSources:
     def __init__(self, dsn, profile, snapshot=None):
         self.dsn = dsn
+        self.source_label = "Live PPRODW" if dsn == LINKED_DSN else "Live PostgreSQL"
         self._snapshot = snapshot
         self.path = profile / CATALOG_FILE
         self.pool = None if dsn == LINKED_DSN else ConnectionPool(
@@ -141,16 +143,8 @@ class PostgresSources:
         if model_id not in models:
             raise ModelChanged("That data model is unavailable. Choose another data model.")
         model = models[model_id]
-        visible = {key: catalog["tables"][key] for key in model["tableOrder"] if not catalog["tables"][key].get("internal")}
-        with self.connection() as connection:
-            if database_scope(connection) != catalog["database"]:
-                raise ModelChanged("The PostgreSQL connection changed. Synchronize the data models again.")
-            current = read_inventory(connection, visible)
-            if any(key not in current or not table["columns"].keys() <= current[key]["columns"].keys()
-                   for key, table in visible.items()):
-                raise ModelChanged("Reporting tables or permissions changed. Synchronize the data models.")
         preview_date = model.get("previewDate")
-        return {**client_catalog(catalog, model), "models": summaries, **({"previewDate": {
+        return {**client_catalog(catalog, model), "sourceLabel": self.source_label, "models": summaries, **({"previewDate": {
             "label": model["groups"][model["fields"][preview_date]["via"]]["label"],
             "defaultRange": date_range(date_window(model, [], None, datetime.now())),
         }} if preview_date else {})}
@@ -208,13 +202,12 @@ class PostgresSources:
             raise InvalidDefinition("Invalid dataset field bindings.")
         refs = referenced_fields(raw)
         current = {key: field_signature(catalog, model, key) for key in sorted(refs & model["fields"].keys())}
+        refreshed = raw.get("catalogRevision") != model["revision"]
         changes = [key for key in sorted(refs) if key not in current or
-                   (key in old and old[key] != current[key])]
+                   (key in old and old[key] != current[key]) or (refreshed and key not in old)]
         if changes:
             names = ", ".join(changes[:6]) + (", …" if len(changes) > 6 else "")
-            raise ModelChanged(f"Review the data model for these unavailable or changed fields: {names}.")
-        if raw.get("catalogRevision") != model["revision"] and not refs <= old.keys():
-            raise ModelChanged("The data model was refreshed. Reopen the dataset before using newly selected fields.")
+            raise ModelChanged(f"Review these unavailable or changed fields: {names}.", fields=changes)
         for key, limit in (("fields", 100), ("filters", 64), ("measures", 100)):
             if isinstance(raw.get(key), (dict, list)) and len(raw[key]) > limit:
                 raise InvalidDefinition(f"Use no more than {limit} {key} in a dataset.")
@@ -242,6 +235,54 @@ class PostgresSources:
         model, definition = self._resolve(loaded_catalog(self.path), raw)
         return editor_filters(definition) if model else self.snapshot.editable_definition(raw)
 
+    def open_definition(self, raw):
+        try:
+            definition = self.editable_definition(raw)
+            window = self.saved_preview_range(definition)
+        except (ModelChanged, ModelUnavailable) as error:
+            return {"definition": raw, "repair": {"message": str(error), "fields": getattr(error, "fields", [])}}
+        return {"definition": definition, **({"previewRange": window} if window else {})}
+
+    def repair_definition(self, raw, replacements):
+        catalog = loaded_catalog(self.path)
+        if raw["source"] == "sales" and raw["version"] in (1, 2) and "sales" in catalog["models"]:
+            raw = self._upgrade_sales(raw, catalog["models"]["sales"])
+        try:
+            self._resolve(catalog, raw)
+        except ModelChanged as error:
+            affected = set(error.fields)
+        else:
+            raise ModelChanged("This dataset can already be edited. Reopen it to use the current model.")
+        if not affected or not isinstance(replacements, dict) or set(replacements) != affected:
+            raise InvalidDefinition("Choose a replacement for every field listed.")
+        model = catalog["models"][raw["source"]]
+        targets = list(replacements.values())
+        if any(not isinstance(key, str) or key not in model["fields"] for key in targets):
+            raise InvalidDefinition("Choose fields from the current data model.")
+        if len(targets) != len(set(targets)) or set(targets) & (referenced_fields(raw) - affected):
+            raise InvalidDefinition("Each replacement must be different from the other fields already used in the dataset.")
+
+        draft = deepcopy(raw)
+        def rename(key):
+            return replacements.get(key, key)
+        for name in ("fields", "groupBy"):
+            if name in draft:
+                draft[name] = [rename(key) for key in draft[name]]
+        for name in ("filters", "order"):
+            for entry in draft.get(name, []):
+                entry["field"] = rename(entry["field"])
+        for name in ("aggregations", "columnNames"):
+            if name in draft:
+                draft[name] = {rename(key): value for key, value in draft[name].items()}
+        for formula in draft.get("measures", {}).values():
+            for term in ("left", "right"):
+                if "field" in formula.get(term, {}):
+                    formula[term]["field"] = rename(formula[term]["field"])
+        draft["catalogRevision"] = model["revision"]
+        draft["fieldBindings"] = {key: value for key, value in draft.get("fieldBindings", {}).items() if key not in affected}
+        definition = editor_filters(self._resolve(catalog, draft)[1])
+        return {"definition": definition, "previewRange": self.saved_preview_range(definition)}
+
     def saved_preview_range(self, definition):
         model = loaded_catalog(self.path)["models"].get(definition["source"], {})
         window = date_window(model, definition.get("filters", []), None, datetime.now())
@@ -252,7 +293,7 @@ class PostgresSources:
         model, definition = self._resolve(catalog, raw)
         if not model:
             return {**self.snapshot.preview(definition, offset=offset, limit=limit, now=now), "modelId": "sales"}
-        if type(offset) is not int or not 0 <= offset <= 1_000_000 or type(limit) is not int or not 1 <= limit <= PREVIEW_LIMIT:
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= PREVIEW_LIMIT:
             raise InvalidDefinition("Invalid dataset page.")
         now = now or datetime.now()
         window = self._window(model, definition.get("filters", []), range_, now)

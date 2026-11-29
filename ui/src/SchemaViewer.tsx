@@ -19,7 +19,7 @@ function TableDetails({table,tables,relationships,select,technicalNames}:{
   }
   return <aside className="schema-details" aria-labelledby="schema-detail-name">
     <header className="schema-detail-header">
-      <Icon name={entityIcon(table.id)} size={18}/>
+      <Icon name={entityIcon(table.icon??table.id)} size={18}/>
       <h2 ref={heading} id="schema-detail-name" tabIndex={-1} aria-live="polite" title={technicalName}>{name}</h2>
       <span className="schema-column-count">{table.columns.length} columns</span>
     </header>

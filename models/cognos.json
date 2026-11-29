@@ -3,6 +3,7 @@
     "sales": {
       "schema": "public",
       "name": "fact_sales",
+      "icon": "sales",
       "label": "Sales",
       "fields": [
         { "column": "sales", "label": "Sales", "kind": "currency" },
@@ -19,6 +20,7 @@
     "purchasing": {
       "schema": "public",
       "name": "fact_purchasing",
+      "icon": "sales",
       "label": "Purchasing",
       "fields": [
         { "column": "orderquantity", "label": "Ordered Quantity", "kind": "quantity" },
@@ -42,6 +44,7 @@
     "po": {
       "schema": "public",
       "name": "dim_po",
+      "icon": "document",
       "label": "Purchase Orders",
       "fields": [
         { "id": "ponumber", "column": "purchaseorder", "label": "Purchase Order Number" },
@@ -57,6 +60,7 @@
     "customers": {
       "schema": "public",
       "name": "dim_customers",
+      "icon": "customer",
       "label": "Customers",
       "fields": [
         { "column": "customer", "label": "Customer Number" },
@@ -82,6 +86,7 @@
     "products": {
       "schema": "public",
       "name": "dim_products",
+      "icon": "product",
       "label": "Products",
       "fields": [
         { "column": "productnumber", "label": "Product Number" },
@@ -105,6 +110,7 @@
     "customer_categories": {
       "schema": "public",
       "name": "dim_customer_produce_categories",
+      "icon": "group",
       "label": "Customer Produce Categories",
       "fields": [
         { "column": "producecategory", "label": "Produce Category" },
@@ -118,6 +124,7 @@
     "transactions": {
       "schema": "public",
       "name": "dim_it",
+      "icon": "document",
       "label": "Transactions",
       "fields": [
         { "column": "transactionreference", "label": "Transaction Reference" },
@@ -133,6 +140,7 @@
     "warehouses": {
       "schema": "public",
       "name": "dim_warehouses",
+      "icon": "warehouse",
       "label": "Warehouses",
       "fields": [
         { "column": "warehouse", "label": "Warehouse Code" },
@@ -148,6 +156,7 @@
     "trips": {
       "schema": "public",
       "name": "dim_trips",
+      "icon": "trip",
       "label": "Trips",
       "fields": [
         {
@@ -208,6 +217,7 @@
     "time": {
       "schema": "public",
       "name": "dim_time",
+      "icon": "date",
       "label": "Calendar",
       "fields": [
         {
@@ -520,6 +530,7 @@
           "id": "reporting_date",
           "group": "sales",
           "via": "reporting_date",
+          "aliasOf": "reporting_date.date",
           "special": {
             "key": "time_key",
             "excludeFromRanges": [

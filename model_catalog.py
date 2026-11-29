@@ -233,6 +233,12 @@ def build_model(spec, tables, config, issues):
             add_field(fields, issues, model_id, tables, groups, group_id, group_id, item)
     for item in spec.get("fields", []):
         add_field(fields, issues, model_id, tables, groups, item["group"], item["via"], item)
+    for key, field in fields.items():
+        if alias := field.get("aliasOf"):
+            target = fields.get(alias, {})
+            attributes = ("via", "column", "kind", "cast", "special", "aggregations")
+            if target.get("aliasOf") or any(field.get(attr) != target.get(attr) for attr in attributes):
+                raise CatalogError(f"{key} must alias the same field on the same relationship.")
     if not fields:
         raise CatalogError(f"{spec['label']} has no usable fields.")
     model = {"id": model_id, "label": spec["label"], "root": root_id, "grain": grain,
@@ -299,6 +305,8 @@ def build_catalog(connection, config):
         table = tables[key]
         if spec.get("internal"):
             table["internal"] = True
+        if spec.get("icon"):
+            table["icon"] = spec["icon"]
         columns = spec.get("key")
         if columns and not table.get("primaryKey") and table["kind"] in ("v", "m"):
             if not set(columns) <= table["columns"].keys():
@@ -407,7 +415,7 @@ def client_catalog(catalog, model):
                 "primaryKey": name in table.get("primaryKey", ()),
                 "reportingKey": name in table.get("declaredKey", ()),
             })
-        tables.append({"id": table_id, "label": table["label"], "relation": table["name"],
+        tables.append({"id": table_id, "label": table["label"], "relation": table["name"], "icon": table.get("icon"),
                        "schema": table["schema"], "columns": table_columns})
     role_counts = Counter(group["table"] for group in model["groups"].values() if not group.get("internal"))
     for key, spec in model["fields"].items():
@@ -423,6 +431,7 @@ def client_catalog(catalog, model):
             "id": key, "entity": field.entity, "label": field.label, "kind": field.kind, "measure": field.measure,
             "aggregations": spec["aggregations"], "membership": group.get("kind") == "membership",
             **({"outputLabel": label} if label != field.label else {}),
+            **({"aliasOf": spec["aliasOf"]} if "aliasOf" in spec else {}),
             **({"valueLabels": {special_token(item["key"]): item["label"] for item in special_values},
                 "valueSources": {special_token(item["key"]): f"{item['raw']} (key {item['key']})" for item in special_values}}
                if special_values else {}),
@@ -444,6 +453,8 @@ def client_catalog(catalog, model):
     root = model["id"]
     return {"id": root, "label": model["label"], "root": model["root"], "revision": model["revision"],
             "tables": tables, "relationships": relationships,
+            "entityIcons": {key: inventory[group["table"]]["icon"] for key, group in model["groups"].items()
+                            if not group.get("internal") and inventory[group["table"]].get("icon")},
             "entities": {**{key: group["label"] for key, group in model["groups"].items() if not group.get("internal")},
                          "measure": "Measures"},
             "fields": fields, "starter": {"version": DEFINITION_VERSION, "source": root, "mode": "summary",

@@ -9,12 +9,13 @@ import {Modal} from './Modal';
 
 interface Props {
   library:LibraryClient;client:ReportClient;schedules:ScheduleDraftStore;location:string;navigate(id:string):void;
-  onNew():void;onEdit(report:SavedReport):void;onRun(report:SavedInfo):void;
+  onNew?():void;onEdit(report:SavedReport):void;onRun(report:SavedInfo):void;
+  catalogError?:string;retryCatalog?():void;
 }
 const updated=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric'});
 const reason=(e:unknown)=>e instanceof Error?e.message:'The library could not be opened.';
 type SortKey='name'|'modified';
-export function ReportLibrary({library,client,schedules,location,navigate,onNew,onEdit,onRun}:Props) {
+export function ReportLibrary({library,client,schedules,location,navigate,onNew,onEdit,onRun,catalogError,retryCatalog}:Props) {
   const [data,setData]=useState<Library|null>(null);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
@@ -153,9 +154,10 @@ export function ReportLibrary({library,client,schedules,location,navigate,onNew,
             onClick={()=>setFoldersOpen(open=>!open)}><Icon name="folder" size={16}/>Folders</button>
           {current && <button className="secondary-btn" onClick={()=>setManage({kind:'folder',folder:current.folder})}>Manage folder</button>}
           {directory && <button className="secondary-btn" onClick={newFolder} disabled={!data}>New folder</button>}
-          {!trash && <button className="primary-btn" disabled={!data} onClick={()=>{cancelPendingEdit();onNew();}}><Icon name="plus" size={16}/>New dataset</button>}
+          {!trash && <button className="primary-btn" disabled={!data || !onNew} onClick={()=>{cancelPendingEdit();onNew?.();}}><Icon name="plus" size={16}/>New dataset</button>}
         </div>
       </div>
+      {catalogError && <div className="alert catalog-error" role="alert">{catalogError} <button className="text-action" onClick={retryCatalog}>Retry</button></div>}
       <div className={'reports-layout'+(foldersOpen?' folders-open':'')}>
       <aside id="report-folders" className="reports-sidebar" hidden={!foldersOpen}><nav aria-label="Dataset library">
       <h2>Library</h2>

@@ -164,7 +164,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
       dateRange,filters:definition.filters?.filter((rule,i)=>i!==currentFilterIndex && rule.enabled && rule.scope!=='output')},signal),
   [client,definition.version,definition.source,definition.catalogRevision,definition.filters,dateRange,currentFilterIndex]);
   const key = definitionKey(definition);
-  const dirty = key !== baseline || title!==baseTitle;
+  const dirty = key !== baseline || title!==baseTitle || Boolean(initialReport?.repairPending && saved?.revision===initialReport.revision);
   const saveStatus=dirty?'Unsaved changes':saved?'Saved':'Draft';
   const runKey=(d:Definition,ids:string[])=>JSON.stringify([previewKey(d,ids),dateRange?.from,dateRange?.through]);
   const queryKey=runKey(definition,outputIds);
@@ -430,7 +430,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const close=() => {if (!working) setDialog(null);};
   return <div className="shell">
     <div className="editor-header">
-    <WorkspaceBar onReports={onReports && (()=>{if(discardOK())onReports();})}/>
+    <WorkspaceBar sourceLabel={sourceCatalog.sourceLabel} onReports={onReports && (()=>{if(discardOK())onReports();})}/>
     <header className="editor-bar">
       <div className="bar-title">
         {renaming ? <form className="title-edit" onSubmit={e=>{e.preventDefault();if(name.trim()){changeTitle(name.trim());setRenaming(false);}}}>

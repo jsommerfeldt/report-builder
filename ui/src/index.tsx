@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom';
 import {loadCatalog,pilotClient,pilotLibrary,request,RequestError} from './client';
 import {ReportWorkspace} from './ReportWorkspace';
 import {SchemaViewer} from './SchemaViewer';
-import {WorkspaceBar} from './WorkspaceBar';
+import {WorkspaceBar,WorkspaceSource} from './WorkspaceBar';
 import {browserScheduleDrafts} from './scheduleDrafts';
 import './theme.css';
 import './builder.css';
@@ -16,16 +16,18 @@ async function start() {
   try {
     if (token) await request('session','POST',{token});
     const params=new URLSearchParams(location.search);
-    const catalog=await loadCatalog(params.get('model')??undefined);
     if(params.get('view')==='schema'){
+      const catalog=await loadCatalog(params.get('model')??undefined);
       document.title='Schema viewer · '+(catalog.label??'Sales')+' workspace';
       ReactDOM.render(<div className="schema-page">
-        <WorkspaceBar/>
+        <WorkspaceBar sourceLabel={catalog.sourceLabel}/>
         <main><SchemaViewer title="Schema viewer" catalog={catalog}/></main>
       </div>,root);
     }else{
-      ReactDOM.render(<ReportWorkspace catalog={catalog} loadCatalog={loadCatalog} client={pilotClient} library={pilotLibrary}
-        schedules={browserScheduleDrafts}/>,root);
+      const {sourceLabel}=await request<{sourceLabel:string}>('workspace');
+      ReactDOM.render(<WorkspaceSource.Provider value={sourceLabel}>
+        <ReportWorkspace loadCatalog={loadCatalog} client={pilotClient} library={pilotLibrary} schedules={browserScheduleDrafts}/>
+      </WorkspaceSource.Provider>,root);
     }
   } catch(e) {
     const locked=e instanceof RequestError && (e.status===401 || e.status===403);

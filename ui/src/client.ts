@@ -1,7 +1,7 @@
 export type Entity = string;
 export type TableId = string;
 export interface SchemaTable {
-  id:TableId; label:string; relation:string; schema?:string;
+  id:TableId; label:string; relation:string; schema?:string; icon?:string|null;
   columns:{name:string;label:string;type:string;primaryKey?:boolean;reportingKey?:boolean;references?:TableId}[];
 }
 export function schemaTableName(table:SchemaTable,technicalNames:boolean) {
@@ -50,6 +50,7 @@ export interface Definition {
 }
 export interface Field {
   id:string; entity:Entity; label:string; outputLabel?:string; kind:MeasureFormat | 'date' | 'datetime' | 'text'; measure:boolean;
+  aliasOf?:string;
   aggregations?:NumericAggregation[]|null; membership?:boolean;
   valueLabels?:Record<string,string>; valueSources?:Record<string,string>;
   technical?:{schema:string;table:string;column:string};
@@ -60,7 +61,9 @@ export function datasetFields(fields:Field[],measures?:Measures):Field[] {
 }
 export interface Catalog {
   id?:string; label?:string; root?:TableId; revision?:string;
+  sourceLabel?:string;
   previewDate?:PreviewDate;
+  entityIcons?:Record<Entity,string>;
   models?:ModelChoice[]; relationships?:Relationship[];
   entities: Record<Entity, string>; tables: SchemaTable[]; fields: Field[]; counts?: Partial<Record<Entity, number>>;
   scope?: {company?: string; companies?: string[]; from: string; through: string}; starter: Definition;
@@ -91,7 +94,9 @@ export interface Preview {
   grandTotal?:Record<string,string|null>;
 }
 export interface SavedInfo { id: string; name: string; updated: string; revision: number; folderId?:string|null; deletedAt?:string }
-export interface SavedReport extends SavedInfo { definition: Definition; previewRange?:DateRange }
+export interface SavedReport extends SavedInfo {
+  definition:Definition; previewRange?:DateRange|null; repair?:{message:string;fields:string[]}; repairPending?:boolean;
+}
 export type Overwrite = Pick<SavedInfo,'id'|'revision'>;
 export type Collision = Overwrite & {name:string};
 export interface Choices {values:string[]; total?:number; hasMore?:boolean}
@@ -102,6 +107,7 @@ export interface ReportClient {
   preview(d: Definition,options?:RunOptions): Promise<Preview>;
   list(): Promise<SavedInfo[]>;
   open(id: string): Promise<SavedReport>;
+  repair(report:SavedReport,replacements:Record<string,string>):Promise<SavedReport>;
   save(name: string, d: Definition, existing: SavedInfo | null, overwrite?:Overwrite, folderId?:string|null): Promise<SavedReport>;
 }
 export class RequestError extends Error {
@@ -131,6 +137,7 @@ export const pilotClient: ReportClient = {
   preview: (definition,options) => request('preview', 'POST', {definition,...options}),
   list: async () => (await request<{reports: SavedInfo[]}>('reports')).reports,
   open: id => request('reports/' + id),
+  repair: (report,replacements) => request('reports/'+report.id+'/repair','POST',{revision:report.revision,replacements}),
   save: (name, definition, existing, overwrite, folderId) => existing
     ? request('reports/' + existing.id, 'PUT', {name, definition, revision: existing.revision,overwrite})
     : request('reports', 'POST', {name, definition,overwrite,folderId}),

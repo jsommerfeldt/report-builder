@@ -149,6 +149,12 @@ class ModelTests(unittest.TestCase):
         self.assertEqual({f["id"]: f["outputLabel"] for f in sales["fields"]
                           if f["id"] in ("ship_date.date", "actual_ship_date.date")},
                          {"ship_date.date": "Ship Date", "actual_ship_date.date": "Actual Ship Date"})
+        aliases = {field["id"]: field["aliasOf"] for field in sales["fields"] if "aliasOf" in field}
+        self.assertEqual(aliases, {"sales.reporting_date": "reporting_date.date"})
+        for role in ("reporting_date", "ship_date", "actual_ship_date", "delivery_date"):
+            self.assertEqual(sales["entityIcons"][role], "date")
+        self.assertEqual(sales["entityIcons"]["ship_to_customer"], "customer")
+        self.assertEqual(sales["entityIcons"]["second_trip"], "trip")
         self.assertNotIn("company_lookup", {t["id"] for t in sales["tables"]})
         report = self.definition("purchasing", ["purchase_order.ponumber", "receive_date.date", "measure.qty"],
                                  measures={"measure.qty": measure("purchasing.orderquantity")})
@@ -198,6 +204,13 @@ class ModelTests(unittest.TestCase):
         grouped = self.preview({**base, "fields": [category, "measure.total"]})
         self.assertEqual(grouped["rows"], [["A", "175"], ["B", "125"], ["C", "125"]])
         self.assertEqual(grouped["grandTotal"], {"measure.total": "175"})
+        above = filter_rule("measure.total", "gte", "150", scope="output")
+        filtered = {**base, "fields": [category, "measure.total"], "filters": [rule, above]}
+        self.assertEqual(self.preview(filtered)["rows"], [["A", "175"]])
+        self.assertEqual(self.preview(filtered)["grandTotal"], {"measure.total": "175"})
+        hidden = self.preview({**filtered, "filters": [rule, {**above, "value": "180"}]})
+        self.assertEqual(hidden["rows"], [])
+        self.assertNotIn("grandTotal", hidden)
         desc = "customer_category.producecategorydescription"
         grouped = self.preview({**base, "fields": [desc, "measure.total"]})
         self.assertEqual(grouped["rows"], [["Fresh", "125"], ["Fruit", "175"]])
@@ -291,6 +304,59 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(client.get(f"/api/reports/{saved.json['id']}", base_url=ORIGIN).json["definition"]["source"], "purchasing")
         result = client.get(f"/api/reports/{saved.json['id']}/results?revision=1&from=2026-11-09&through=2026-12-01", base_url=ORIGIN)
         self.assertEqual((result.json["modelId"], result.json["rows"]), ("purchasing", [["00012"], ["00013"]]))
+        search_id = str(uuid4())
+        cancel = client.post("/api/values/cancel", json={"requestId": search_id}, base_url=ORIGIN, headers=headers)
+        self.assertEqual(cancel.status_code, 200)
+        search = client.post("/api/values", json={"requestId": search_id}, base_url=ORIGIN, headers=headers)
+        self.assertEqual(search.status_code, 204)
+
+    def test_reopen_offline_and_replace_removed_field(self):
+        store = ReportStore(self.profile_path / "repair-reports")
+        app = make_app(self.source, store, self.profile_path, "b" * 64)
+        client = app.test_client()
+        token = URLSafeTimedSerializer("b" * 64, salt="pilot-launch-v1").dumps("open")
+        headers = {"Origin": ORIGIN}
+        self.assertEqual(client.post("/api/session", json={"token": token}, base_url=ORIGIN, headers=headers).status_code, 200)
+        old, replacement = "sales.sales", "sales.creditsales"
+        definition = self.definition("sales", [old, "measure.net"], groupBy=[old],
+                                     columnNames={old: "Signed amount"}, order=[{"field": old, "direction": "desc"}],
+                                     measures={"measure.net": measure(old)}, filters=[filter_rule(old, "gt", "0")])
+        report = store.save({"name": "Needs replacement", "definition": definition}, validate=self.source.definition)
+        route = f"/api/reports/{report['id']}"
+        with patch.object(self.source, "connection", side_effect=AssertionError("Opening local work cannot connect")):
+            self.assertEqual(client.get("/api/workspace", base_url=ORIGIN).json, {"sourceLabel": "Live PostgreSQL"})
+            self.assertEqual(client.get("/api/catalog", base_url=ORIGIN).status_code, 200)
+            self.assertEqual(client.get("/api/library", base_url=ORIGIN).status_code, 200)
+            self.assertEqual(client.get(route, base_url=ORIGIN).json["definition"]["fields"][0], old)
+        original = self.source.path.read_bytes()
+        config = copy.deepcopy(self.config)
+        config["tables"]["sales"]["fields"].pop(0)
+        path = self.profile_path / "removed-field.json"
+        path.write_text(json.dumps(config), encoding="utf-8")
+        try:
+            self.source.sync(path)
+            with patch.object(self.source, "connection", side_effect=AssertionError("Repair cannot connect")):
+                affected = client.get(route, base_url=ORIGIN)
+                self.assertEqual(affected.status_code, 200)
+                self.assertEqual(affected.json["repair"]["fields"], [old])
+                self.assertEqual(client.get(route+"/results?revision=1", base_url=ORIGIN).status_code, 409)
+                draft = client.post(route+"/repair", json={"revision": 1, "replacements": {old: replacement}},
+                                    base_url=ORIGIN, headers=headers)
+                self.assertEqual(draft.status_code, 200, draft.json)
+                repaired = draft.json["definition"]
+                self.assertEqual(repaired["fields"], [replacement, "measure.net"])
+                self.assertEqual(repaired["groupBy"], [replacement])
+                self.assertEqual(repaired["columnNames"], {replacement: "Signed amount"})
+                self.assertEqual(repaired["filters"][0]["field"], replacement)
+                self.assertEqual(repaired["order"][0]["field"], replacement)
+                self.assertEqual(repaired["measures"]["measure.net"]["left"]["field"], replacement)
+                self.assertEqual(store.get(report["id"])["definition"]["fields"][0], old)
+                saved = client.put(route, json={"name": report["name"], "revision": 1, "definition": repaired},
+                                   base_url=ORIGIN, headers=headers)
+                self.assertEqual(saved.status_code, 200, saved.json)
+                self.assertNotIn("repair", client.get(route, base_url=ORIGIN).json)
+        finally:
+            self.source.path.write_bytes(original)
 
     def test_distinct_schema_with_composite_join(self):
         schema = self.schema + "_other"

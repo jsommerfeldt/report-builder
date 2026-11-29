@@ -29,7 +29,9 @@ function termLabel(field:Field, method:NumericAggregation) {
 }
 
 export function MeasureEditor({catalog,source,initial,replaceLabel,groupingFields,onApply,onCancel}:Props) {
-  const fields=catalog.fields.filter(field=>measureAggregations(field).length);
+  const original=initial?.right;
+  const retained=[source?.id,initial?.left.field,original && 'field' in original?original.field:undefined];
+  const fields=catalog.fields.filter(field=>(!field.aliasOf || retained.includes(field.id)) && measureAggregations(field).length);
   const numericFields=fields.filter(field=>field.measure);
   const startingField=source??numericFields[0]??fields[0];
   const [name,setName]=useState(initial?.name??source?.label??'New measure');

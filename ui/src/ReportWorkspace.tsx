@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Catalog,CatalogLoader,datasetFields,DateRange,fieldValueSource,LibraryClient,Preview,ReportClient,resultLabel,SavedInfo,SavedReport,sourceColumn} from './client';
+import {Catalog,CatalogLoader,datasetFields,DateRange,fieldValueSource,LibraryClient,Preview,ReportClient,RequestError,resultLabel,SavedInfo,SavedReport,sourceColumn} from './client';
 import {ReportBuilder} from './ReportBuilder';
 import {MembershipTotal,numericResult,resultCell} from './PreviewPane';
 import {Icon} from './Icon';
@@ -8,28 +8,42 @@ import {WorkspaceBar} from './WorkspaceBar';
 import {ScheduleDraftStore} from './scheduleDrafts';
 import {Modal} from './Modal';
 import {PreviewRangeButton,PreviewRangeDialog,rangeLabel,RunError,RunTime} from './PreviewControls';
+import {FieldRepair} from './FieldRepair';
 
 type View={page:'reports'}|{page:'edit';modelId:string;report?:SavedReport}|{page:'run';report:SavedInfo};
-interface Props {catalog:Catalog;loadCatalog?:CatalogLoader;client:ReportClient;library:LibraryClient;schedules:ScheduleDraftStore}
-export function ReportWorkspace({catalog,loadCatalog,client,library,schedules}:Props) {
+interface Props {catalog?:Catalog;loadCatalog?:CatalogLoader;client:ReportClient;library:LibraryClient;schedules:ScheduleDraftStore}
+export function ReportWorkspace({catalog:initialCatalog,loadCatalog,client,library,schedules}:Props) {
   const [view,setView]=useState<View>({page:'reports'});
   const [location,setLocation]=useState('all');
   const [chooseModel,setChooseModel]=useState(false);
+  const [catalog,setCatalog]=useState(initialCatalog);
+  const [catalogError,setCatalogError]=useState('');
+  const [retry,setRetry]=useState(0);
   const onReports=()=>setView({page:'reports'});
   const onEdit=(report:SavedReport)=>setView({page:'edit',modelId:report.definition.source,report});
   useEffect(()=>{window.scrollTo(0,0);},[view]);
+  useEffect(()=>{
+    if(initialCatalog || !loadCatalog)return;
+    let current=true;
+    setCatalogError('');
+    loadCatalog().then(model=>{if(current)setCatalog(model);}).catch(e=>{
+      if(current)setCatalogError(e instanceof Error?e.message:'The published data models could not be opened.');
+    });
+    return ()=>{current=false;};
+  },[initialCatalog,loadCatalog,retry]);
   if(view.page==='edit')return <EditDataset catalog={catalog} loadCatalog={loadCatalog} client={client}
     modelId={view.modelId} report={view.report} folderId={['all','trash','folders'].includes(location)?null:location} onReports={onReports}/>;
   if(view.page==='run')return <ReportResults report={view.report} catalog={catalog} loadCatalog={loadCatalog} client={client}
     library={library} onReports={onReports} onEdit={onEdit}/>;
-  const models=catalog.models??[];
+  const models=catalog?.models??[];
   function start(modelId:string) {
     setChooseModel(false);
     setView({page:'edit',modelId});
   }
   return <>
     <ReportLibrary location={location} navigate={setLocation} library={library} schedules={schedules} client={client}
-      onNew={()=>models.length>1?setChooseModel(true):start(catalog.starter.source)}
+      catalogError={catalogError} retryCatalog={()=>setRetry(n=>n+1)}
+      onNew={catalog?()=>models.length>1?setChooseModel(true):start(catalog.starter.source):undefined}
       onEdit={onEdit} onRun={report=>setView({page:'run',report})}/>
     {chooseModel && <Modal title="Choose a data model" close={()=>setChooseModel(false)}>
       <div className="model-options">{models.map(model=><button type="button" className="secondary-btn"
@@ -39,28 +53,47 @@ export function ReportWorkspace({catalog,loadCatalog,client,library,schedules}:P
 }
 
 function EditDataset({catalog,loadCatalog,client,modelId,report,folderId,onReports}:{
-  catalog:Catalog;loadCatalog?:CatalogLoader;client:ReportClient;modelId:string;report?:SavedReport;
+  catalog?:Catalog;loadCatalog?:CatalogLoader;client:ReportClient;modelId:string;report?:SavedReport;
   folderId:string|null;onReports():void;
 }) {
-  const [active,setActive]=useState(loadCatalog && catalog.models?null:catalog);
+  const [editor,setEditor]=useState<{catalog:Catalog;report?:SavedReport}|null>(()=>loadCatalog || !catalog?null:{catalog,report});
+  const active=editor?.catalog;
+  const editing=editor?.report;
   const [error,setError]=useState('');
+  const [retry,setRetry]=useState(0);
   useEffect(()=>{
-    if(!loadCatalog || !catalog.models)return;
+    if(!loadCatalog)return;
     let current=true;
-    loadCatalog(modelId).then(model=>{
-      if(report?.definition.catalogRevision && report.definition.catalogRevision!==model.revision)
-        throw new Error('The model was refreshed. Open the dataset again to use the current fields.');
-      if(current)setActive(model);
-    }).catch(e=>{if(current)setError(e instanceof Error?e.message:'The data model could not be opened.');});
+    setError('');
+    loadCatalog(modelId).then(async model=>{
+      let next=report;
+      if(report && !report.repair && report.definition.catalogRevision && report.definition.catalogRevision!==model.revision){
+        next=await client.open(report.id);
+        if(!next.repair && next.definition.catalogRevision!==model.revision)throw new Error('The data model changed while this dataset was opening. Retry to load the current model.');
+      }
+      if(current)setEditor({catalog:model,report:next});
+    }).catch(e=>{
+      if(current)setError(e instanceof Error?e.message:'The published data model could not be opened.');
+    });
     return ()=>{current=false;};
-  },[loadCatalog,catalog,modelId,report]);
-  if(active)return <ReportBuilder catalog={active} client={client} initialReport={report} folderId={folderId} onReports={onReports}/>;
-  return <><WorkspaceBar onReports={onReports}/><main className="run-main">{error?
-    <p role="alert" className="alert">{error}</p>:<p role="status" className="muted">Loading data model…</p>}</main></>;
+  },[client,loadCatalog,modelId,report,retry]);
+  async function applyRepair(next:SavedReport) {
+    const current=loadCatalog && next.definition.catalogRevision!==active?.revision?await loadCatalog(modelId):active;
+    if(!current || next.definition.catalogRevision!==current.revision)throw new Error('The data model changed during this review. Reopen the dataset to try again.');
+    setEditor({catalog:current,report:{...next,repairPending:true}});
+  }
+  if(active && !editing?.repair)return <ReportBuilder catalog={active} client={client} initialReport={editing} folderId={folderId} onReports={onReports}/>;
+  return <><WorkspaceBar sourceLabel={active?.sourceLabel} onReports={onReports}/><main className="run-main">
+    {report && <h1>{report.name}</h1>}
+    {active && editing?.repair?<FieldRepair catalog={active} report={editing} client={client}
+      onRepair={applyRepair} cancel={onReports}/>:
+      error?<div role="alert" className="alert">{report?.repair?.message??error} <button className="text-action" onClick={()=>setRetry(n=>n+1)}>Retry</button></div>:
+        <p role="status" className="muted">Loading data model…</p>}
+  </main></>;
 }
 
 function ReportResults({report,catalog,loadCatalog,client,library,onReports,onEdit}:{
-  report:SavedInfo;catalog:Catalog;loadCatalog?:CatalogLoader;client:ReportClient;library:LibraryClient;
+  report:SavedInfo;catalog?:Catalog;loadCatalog?:CatalogLoader;client:ReportClient;library:LibraryClient;
   onReports():void;onEdit(report:SavedReport):void;
 }) {
   const [activeCatalog,setActiveCatalog]=useState(catalog);
@@ -79,11 +112,12 @@ function ReportResults({report,catalog,loadCatalog,client,library,onReports,onEd
     client.open(report.id).then(async record=>{
       if(!active)return;
       setSaved(record);
+      if(record.repair)throw new RequestError(409,record.repair.message,undefined,undefined,'model_changed');
       const model=record.definition.source;
-      const current=loadCatalog && (model!==catalog.id || !!catalog.models)?await loadCatalog(model):catalog;
+      const current=loadCatalog?await loadCatalog(model):catalog;
       if(!active)return;
       setActiveCatalog(current);
-      setRun({offset:0,dateRange:record.previewRange??current.previewDate?.defaultRange});
+      setRun({offset:0,dateRange:record.previewRange??current?.previewDate?.defaultRange});
     }).catch(e=>{if(active){setBusy(false);setError(e instanceof Error?e:new Error('The dataset could not be opened.'));}});
     return ()=>{active=false;};
   },[report,client,catalog,loadCatalog,retry]);
@@ -92,8 +126,8 @@ function ReportResults({report,catalog,loadCatalog,client,library,onReports,onEd
     let active=true;
     setBusy(true);setError(null);
     library.results(report,run.offset,run).then(result=>{
-      if(result.catalogRevision && result.catalogRevision!==activeCatalog.revision)
-        throw new Error('The data model was refreshed. Reopen the saved dataset.');
+      if(result.catalogRevision && result.catalogRevision!==activeCatalog?.revision)
+        throw new RequestError(409,'The data model was refreshed. Reopen the saved dataset.',undefined,undefined,'model_changed');
       if(active)setPage({offset:run.offset,result});
     }).catch(e=>{if(active)setError(e instanceof Error?e:new Error('The dataset could not be run.'));})
     .finally(()=>{if(active)setBusy(false);});
@@ -101,12 +135,13 @@ function ReportResults({report,catalog,loadCatalog,client,library,onReports,onEd
   },[report,library,run,activeCatalog]);
   const data=page?.result;
   const offset=page?.offset??0;
-  const date=activeCatalog.previewDate;
+  const date=activeCatalog?.previewDate;
   const range=run?.dateRange;
   const nextPage=(offset:number)=>setRun({offset,dateRange:range});
-  const available=datasetFields(activeCatalog.fields,data?.measures);
+  const entities=activeCatalog?.entities??{};
+  const available=datasetFields(activeCatalog?.fields??[],data?.measures);
   const fields=data?.fields.map(id=>available.find(field=>field.id===id)!)??[];
-  return <div><WorkspaceBar onReports={onReports}/><main className="run-main">
+  return <div><WorkspaceBar sourceLabel={activeCatalog?.sourceLabel} onReports={onReports}/><main className="run-main">
     <div className="doc-status"><Icon name="grid" size={15}/>Dataset results</div>
     <h1 ref={title} tabIndex={-1}>{report.name}</h1>
     <div className="saved-result-actions">
@@ -125,15 +160,16 @@ function ReportResults({report,catalog,loadCatalog,client,library,onReports,onEd
             onClick={()=>setRun({offset,dateRange:range,exactTotal:true})}>Count results</button>}</div>
           {(offset>0 || data.rows.length>0) && <div className="pages">{data.rows.length>0 && <span role="status">
             {(offset+1).toLocaleString()}–{(offset+data.rows.length).toLocaleString()}{data.total!==undefined && ` of ${data.total.toLocaleString()}`}</span>}
-            <button className="icon-button" aria-label="Previous page" disabled={busy || offset===0} onClick={()=>nextPage(Math.max(0,offset-data.limit))}><Icon name="back" size={16}/></button>
-            <button className="icon-button" aria-label="Next page" disabled={busy || !(data.hasMore??offset+data.rows.length<(data.total??0))}
+            <button className="icon-button" aria-label="Previous page" disabled={busy || !!error || offset===0} onClick={()=>nextPage(Math.max(0,offset-data.limit))}><Icon name="back" size={16}/></button>
+            <button className="icon-button" aria-label="Next page" disabled={busy || !!error || !(data.hasMore??offset+data.rows.length<(data.total??0))}
               onClick={()=>nextPage(offset+data.limit)}><Icon name="arrow" size={16}/></button></div>}</div>
         <div className="table-scroll" tabIndex={0} aria-label="Results table"><table><thead><tr>{fields.map(f=><th scope="col" key={f.id}
-          title={sourceColumn(f,activeCatalog.entities)} className={numericResult(f,data.aggregations?.[f.id])?'numeric':''}>
+          title={sourceColumn(f,entities)} className={numericResult(f,data.aggregations?.[f.id])?'numeric':''}>
           {resultLabel(f,data.aggregations?.[f.id],data.columnNames?.[f.id])}</th>)}</tr></thead>
           <tbody>{data.rows.map((values,i)=><tr key={offset+i}>{values.map((v,j)=><td key={fields[j].id} title={fieldValueSource(fields[j],v)}
             className={numericResult(fields[j],data.aggregations?.[fields[j].id])?'numeric':''}>{resultCell(v,fields[j],data.aggregations?.[fields[j].id])}</td>)}</tr>)}
-            {!data.rows.length && <tr><td colSpan={fields.length}>{offset?'No rows on this page.':'No rows match this run’s filters and date range.'}</td></tr>}</tbody>
+            {!data.rows.length && <tr><td colSpan={fields.length}>{offset?'No rows on this page.':
+              data.dateRange?'No rows match this run’s filters and date range.':'No rows match the saved filters.'}</td></tr>}</tbody>
           {data.grandTotal && <MembershipTotal values={data.grandTotal} fields={fields} aggregations={data.aggregations}/>}
         </table></div>
       </section>}

@@ -141,6 +141,10 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
     def catalog():
         return jsonify(snapshot.catalog(request.args.get("model")))
 
+    @api.get("/workspace")
+    def workspace():
+        return jsonify(sourceLabel=snapshot.source_label)
+
     @api.post("/preview")
     def preview():
         payload = dataset_payload()
@@ -217,15 +221,21 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
 
     @api.get("/reports/<uuid:rid>")
     def read_report(rid):
-        try:
-            record = reports.get(str(rid))
-            definition = snapshot.editable_definition(record["definition"])
-            info = {**record, "definition": definition}
-            if hasattr(snapshot, "saved_preview_range") and (window := snapshot.saved_preview_range(definition)):
-                info["previewRange"] = window
-            return jsonify(info)
-        except FileNotFoundError:
-            abort(404)
+        record = reports.get(str(rid))
+        if hasattr(snapshot, "open_definition"):
+            return jsonify({**record, **snapshot.open_definition(record["definition"])})
+        return jsonify({**record, "definition": snapshot.editable_definition(record["definition"])})
+
+    @api.post("/reports/<uuid:rid>/repair")
+    def repair_report(rid):
+        if not hasattr(snapshot, "repair_definition"):
+            raise InvalidDefinition("This dataset source does not support field replacement.")
+        payload = dataset_payload()
+        if not isinstance(payload, dict):
+            raise InvalidDefinition("Invalid field replacement.")
+        record = reports.get(str(rid))
+        check_revision(record, payload.get("revision"))
+        return jsonify({**record, **snapshot.repair_definition(record["definition"], payload.get("replacements"))})
 
     @api.post("/reports")
     def create_report():

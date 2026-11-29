@@ -118,6 +118,7 @@ def records(folder, table, expected):
 
 
 class CsvSnapshot:
+    source_label = "CSV snapshot"
     def __init__(self, folder: Path):
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"), parse_float=Decimal)
         self.version = manifest.get("snapshot_version", 1)
@@ -234,7 +235,7 @@ class CsvSnapshot:
              "pairs": [[fk, pk]], "kind": "one", "optional": key == "trip", "evidence": "snapshot"}
             for key, (_, fk, pk) in RELATIONSHIPS.items() if key in self.dimensions
         ]
-        return {"id": "sales", "label": "Sales", "root": "sales", "entities": ENTITIES, "tables": self.tables,
+        return {"id": "sales", "label": "Sales", "root": "sales", "entities": ENTITIES, "tables": self.tables, "sourceLabel": self.source_label,
                 "fields": [{"id": f.id, "entity": f.entity, "label": f.label, "kind": f.kind, "measure": f.measure}
                            for f in self.fields], "relationships": relationships, "counts": self.counts,
                 "scope": self.scope, "starter": {**STARTER, "version": self.version}}

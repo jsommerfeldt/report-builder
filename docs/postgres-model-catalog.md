@@ -33,7 +33,9 @@ $env:REPORT_BUILDER_POSTGRES_DSN = 'ssh-openquery://LFSQLPPRO/PPRODW'
 .\pilot.ps1 -Action Start
 ```
 
-Reuse the same profile and port for **Open**, **Status**, and **Stop**. For a first preview, filter by a reporting or order date range. Queries through the linked server have an 8 KB query limit. [Microsoft OPENQUERY reference](https://learn.microsoft.com/en-us/sql/t-sql/functions/openquery-transact-sql)
+Reuse the same profile and port for **Open**, **Status**, and **Stop**. Look for **Live PPRODW** in the workspace header. Sales and Purchasing start with the latest seven calendar days in **Preview range**. A saved dataset with explicit Reporting Date or Order Date bounds opens with that range. You can change the range for the current run without editing the saved filters. Use **Count results** for an exact count in the selected range.
+
+Preview reads have 15 seconds to run, and filter lookups have 10 seconds. You can retry or narrow the date range when a read times out. The linked reader reuses a single SQL Server connection for the metadata and data statements in each request. It signals the app's tagged PostgreSQL statement when a read times out or a search is superseded. The direct PostgreSQL reader uses pooled connections and a server-side statement timeout. The linked server has an 8 KB query-text limit. [Microsoft OPENQUERY reference](https://learn.microsoft.com/en-us/sql/t-sql/functions/openquery-transact-sql) · [PostgreSQL statement timeout](https://www.postgresql.org/docs/14/runtime-config-client.html)
 
 ## Publish and review a model
 
@@ -42,11 +44,11 @@ Reuse the same profile and port for **Open**, **Status**, and **Stop**. For a fi
 3. Review the discovered **Purchase Orders** fields, the company lookup, and the trip and date display labels against the approved connection. Cognos uses `purchaseorder`, `purchaseorderline`, and `purchaseorderstatus`. **Product Cost** supports counts pending confirmation of its meaning and additivity.
 4. Run Preview with the same filters in the builder and a reference PostgreSQL query. Include both source and output filters, a missing dimension member, sorted pages, and a saved dataset reopen. Keep a previous copy of the model mapping for rollback. A renamed or retyped field or a changed relationship can require repair before an affected dataset can run.
 
-New rows are read on Preview and in filter choices. Schema changes arrive through the published catalog. Older Sales definitions migrate in PostgreSQL mode with their original company and reporting-date scope expressed as editable filters. Their stored definitions are updated when saved.
+Preview and filter suggestions read live rows. Suggestions use the preview range and other enabled input filters. The local library and editor open from the published catalog during a warehouse outage. After a catalog change, open an affected dataset and choose replacements on **Review dataset fields**. Save from the editor to apply them. Older Sales definitions open with their original company and reporting-date scope as editable filters.
 
 ## Query behavior
 
-- Category filters select facts through customer membership. Grouping by categories shows every category of a qualifying fact, including groups that overlap. A report can group through one category relationship at a time. The total counts each input fact once after input filters. Output thresholds affect the displayed groups.
+- Category filters select facts through customer membership. Grouping by categories shows every category of a qualifying fact, including groups that overlap. A report can group through one category relationship at a time. **Total before output filters** counts each input fact once and appears when the page contains groups.
 - Special trip and date labels resolve by key. Hover over a labelled value to see its source value and key. Date ranges and relative periods exclude the missing-date placeholder. Include it explicitly with **is**. The shipping ZIP, warehouse code, and purchase order number remain character values when PostgreSQL supplies them as text.
 - PostgreSQL queries use declared keys and explicit sorts for stable ordering. The server applies row and column access through the reporting connection and returns a bounded page. It reports model changes or connection failures through the existing Preview and library workflow.
 

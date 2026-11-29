@@ -30,7 +30,7 @@ export function resultCell(value: string | null, field: Field, aggregation?:Aggr
 export function MembershipTotal({values,fields,aggregations}:{values:Record<string,string|null>;fields:Field[];aggregations?:Aggregations}) {
   const label=fields.find(f=>f.membership)?.id;
   return <tfoot className="membership-total"><tr>{fields.map(f=>f.id===label?
-    <th key={f.id} scope="row">Total across matching source rows</th>:
+    <th key={f.id} scope="row">Total before output filters</th>:
     <td key={f.id} className={numericResult(f,aggregations?.[f.id])?'numeric':''}>
       {Object.prototype.hasOwnProperty.call(values,f.id)?resultCell(values[f.id],f,aggregations?.[f.id]):null}
     </td>)}</tr></tfoot>;
@@ -167,7 +167,8 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
             const updated=clamp(start.width+e.clientX-start.x);setWidths(prev=>({...prev,[start.id]:updated}));
           }}
           onLostPointerCapture={()=>{drag.current=null;}}/></th>;
-    })}</tr></thead><tbody>{data && !data.rows.length && <tr><td colSpan={ids.length}>No rows match this run’s filters and date range.</td></tr>}{data?.rows.map((row,i) => <tr key={i}>{row.map((value,j) => {
+    })}</tr></thead><tbody>{data && !data.rows.length && <tr><td colSpan={ids.length}>
+      {data.dateRange?'No rows match this run’s filters and date range.':'No rows match the current filters.'}</td></tr>}{data?.rows.map((row,i) => <tr key={i}>{row.map((value,j) => {
       const f=byId[ids[j]]; return <td key={f.id} title={fieldValueSource(f,value)} className={numericResult(f,data.aggregations?.[f.id])?'numeric':''}>
         {resultCell(value,f,data.aggregations?.[f.id])}</td>;
     })}</tr>)}</tbody>{data?.grandTotal && <MembershipTotal values={data.grandTotal} fields={ids.map(id=>byId[id])}

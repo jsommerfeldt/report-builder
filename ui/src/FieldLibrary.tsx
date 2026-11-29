@@ -12,8 +12,10 @@ export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPr
   const [open, setOpen] = useState<Entity[]>([]);
   const [collapsedMatches,setCollapsedMatches]=useState<Entity[]>([]);
   const query = search.trim().toLowerCase();
-  const found = catalog.fields.filter(f => (catalog.entities[f.entity] + ' ' + f.label).toLowerCase().includes(query));
-  const groups=[...new Set(catalog.fields.map(field=>field.entity))]
+  const visible=catalog.fields.filter(field=>!field.aliasOf);
+  const activeIds=new Map(catalog.fields.flatMap(field=>field.aliasOf && fields.includes(field.id)?[[field.aliasOf,field.id] as const]:[]));
+  const found = visible.filter(f => (catalog.entities[f.entity] + ' ' + f.label).toLowerCase().includes(query));
+  const groups=[...new Set(visible.map(field=>field.entity))]
     .map(entity=>({entity,items:found.filter(field=>field.entity===entity)})).filter(group=>group.items.length);
   const isExpanded=(entity:Entity)=>query?!collapsedMatches.includes(entity):open.includes(entity);
   const allExpanded=groups.length>0 && groups.every(group=>isExpanded(group.entity));
@@ -38,13 +40,14 @@ export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPr
         const expanded = isExpanded(entity);
         return <section className={'field-group ' + entity} key={entity}>
           <button type="button" className="group-title" aria-expanded={expanded} onClick={()=>toggleGroup(entity)}>
-            <span className="entity-icon"><Icon name={entityIcon(entity)} size={16}/></span>
+            <span className="entity-icon"><Icon name={entityIcon(catalog.entityIcons?.[entity]??entity)} size={16}/></span>
             <strong>{catalog.entities[entity]}</strong><span className="group-count">{items.length}</span>
             <span className={expanded ? 'twist' : 'twist closed'}><Icon name="chevron" size={15}/></span>
           </button>
           {expanded && <div className="field-list">{items.map(f=>{
+            const selectedId=activeIds.get(f.id)??f.id;
             const rowEvents={
-              onPointerDown:(e:React.PointerEvent<HTMLElement>)=>begin(e,f.id),
+              onPointerDown:(e:React.PointerEvent<HTMLElement>)=>begin(e,selectedId),
               onClickCapture:(e:React.MouseEvent<HTMLElement>)=>{
                 if(moved.current && e.detail>0){e.preventDefault();moved.current=false;}
               },
@@ -52,9 +55,9 @@ export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPr
             const caption=<><span className="field-type" aria-hidden="true">{f.measure?'#':f.kind==='date'?<Icon name="date" size={13}/>:
               f.kind==='datetime'?<Icon name="clock" size={13}/>:'ABC'}</span><span>{f.label}</span></>;
             return <label key={f.id} className="field-row" {...rowEvents}>
-              <input type="checkbox" checked={fields.includes(f.id)} onChange={()=>selectField(f.id)}
+              <input type="checkbox" checked={fields.includes(selectedId)} onChange={()=>selectField(selectedId)}
                 aria-keyshortcuts="Shift+ArrowDown" onKeyDown={e=>{
-                  if(e.shiftKey && e.key==='ArrowDown'){e.preventDefault();drop(f.id,'filters','objects');}
+                  if(e.shiftKey && e.key==='ArrowDown'){e.preventDefault();drop(selectedId,'filters','objects');}
                 }}/>
               {caption}<span className="tick"><Icon name="check" size={12}/></span>
             </label>;
