@@ -1,7 +1,7 @@
 """Read PostgreSQL through LFSQLPPRO's existing, integrated-authentication linked server."""
 
 import base64
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 import json
 import os
 from decimal import Decimal
@@ -10,10 +10,11 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+from uuid import uuid4
 
 from psycopg import sql
 
-from model import InvalidDefinition, ModelUnavailable
+from model import InvalidDefinition, ModelUnavailable, SearchCancelled
 
 
 LINKED_DSN = "ssh-openquery://LFSQLPPRO/PPRODW"
@@ -68,7 +69,11 @@ def server_literal(value):
     return sql.Literal(value).as_string()
 
 
-def render_select(statement, params=None):
+def request_tag(marker):
+    return f"/* report_builder_{marker} */"
+
+
+def render_select(statement, params=None, *, marker=None):
     source = statement if isinstance(statement, str) else statement.as_string()
     if not re.match(r"\s*(SELECT|WITH)\b", source, flags=re.IGNORECASE):
         raise InvalidDefinition("The PostgreSQL linked connection accepts report reads.")
@@ -83,11 +88,26 @@ def render_select(statement, params=None):
 
         source = PLACEHOLDER.sub(substitute, source)
     packet = ENVELOPE.format(query=source)
+    if marker:
+        prefix = "WITH rb_guard AS MATERIALIZED ("
+        packet = packet.replace(prefix, f"{prefix} {request_tag(marker)}", 1)
     if not packet.isascii():
         raise InvalidDefinition("This linked connection requires ASCII source identifiers.")
     if len(packet) > 8000:
         raise InvalidDefinition("This query is too long for the linked connection. Use fewer fields or filter values.")
     return packet
+
+
+def cancel_statement(marker):
+    # The exact random tag is inserted near the start of this request's reads.
+    # The observer itself, other database users, and untagged reads are excluded.
+    return render_select("""
+        SELECT pg_catalog.pg_cancel_backend(pid) AS cancelled
+        FROM pg_catalog.pg_stat_activity
+        WHERE pid <> pg_catalog.pg_backend_pid() AND datname = current_database()
+          AND usename = current_user AND state = 'active'
+          AND pg_catalog.strpos(query, %s) BETWEEN 1 AND 160
+        """, (request_tag(marker),))
 
 
 class LinkedRows:
@@ -112,8 +132,9 @@ class LinkedSession:
         self.timeout = timeout
         self.value_read = value_read
 
-    def read(self, queries):
-        packet = json.dumps({"queries": queries, "timeout": self.timeout})
+    def read(self, queries, *, marker=None):
+        packet = json.dumps({"queries": queries, "timeout": self.timeout,
+                             "cancelQuery": cancel_statement(marker) if marker else None})
         # Send one compact input line. JSON escapes embedded line breaks, so the
         # query cannot end the PowerShell here-string.
         script = f"$reportBuilderRequest = @'\n{packet}\n'@\n{self.script}"
@@ -129,8 +150,12 @@ class LinkedSession:
                     if process.poll() is None:
                         process.kill()
                         process.communicate()
+        except SearchCancelled:
+            self.stop(marker)
+            raise
         except subprocess.TimeoutExpired as error:
             if b'"ready":true' in (error.stdout or b""):
+                self.stop(marker)
                 raise ModelUnavailable("The PPRODW read exceeded its time limit.", action="range") from None
             raise ModelUnavailable("LFSQLPPRO did not connect in time. Check your network or VPN and retry.") from None
         except OSError:
@@ -151,6 +176,13 @@ class LinkedSession:
                 raise ModelUnavailable("The PPRODW link returned an incomplete result.")
             yield self.decode(results[index])
 
+    def stop(self, marker):
+        if not marker:
+            return
+        with suppress(ModelUnavailable):
+            interrupt = LinkedSession(self.command, self.script, 3)
+            next(interrupt.read([cancel_statement(marker)]))
+
     @staticmethod
     def decode(data):
         if error := data.get("error"):
@@ -167,7 +199,9 @@ class LinkedSession:
         return next(self.execute_many(((statement, params),)))
 
     def execute_many(self, statements):
-        return (LinkedRows(rows) for rows in self.read([render_select(statement, params) for statement, params in statements]))
+        marker = uuid4().hex
+        queries = [render_select(statement, params, marker=marker) for statement, params in statements]
+        return (LinkedRows(rows) for rows in self.read(queries, marker=marker))
 
 
 @contextmanager
