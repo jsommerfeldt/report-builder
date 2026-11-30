@@ -66,7 +66,9 @@
 .builder-pane-heading h3 { font-size: 14px; font-weight: 600; }
 .builder-pane-heading h3 { display: flex; align-items: center; gap: 6px; }
 .builder-rail {
+  --rail-body-start: 0px;
   position: relative;
+  isolation: isolate;
   display: grid;
   flex: none;
   grid-template-rows: calc(var(--pane-heading-height) - 1px) repeat(2, 32px) minmax(min-content, 1fr);
@@ -79,16 +81,16 @@
 .builder-rail::after {
   content: "";
   position: absolute;
-  inset-block: 0;
+  inset-block: var(--rail-body-start) 0;
   inset-inline-end: 0;
   border-inline-end: 1px solid var(--build-line);
   pointer-events: none;
 }
-.builder-rail:has(~ .library-wrap:not([hidden]))::after { inset-block-start: var(--pane-heading-height); }
+.builder-rail:has(~ .library-wrap:not([hidden])) { --rail-body-start: var(--pane-heading-height); }
 .builder-rail:has(~ .library-wrap:not([hidden]))::before {
   content: "";
   position: absolute;
-  inset-block-start: calc(var(--pane-heading-height) - 1px);
+  inset-block-start: calc(var(--rail-body-start) - 1px);
   inset-inline: 0;
   border-block-start: 1px solid var(--build-line);
   pointer-events: none;
@@ -96,9 +98,16 @@
 .builder-rail button, .library-toolbar > :is(.library-search, .objects-toggle-all) { height: 32px; min-height: 0; }
 .builder-rail button { width: 32px; padding: 0; }
 .builder-rail-actions { display: grid; gap: 7px; align-self: end; padding-block-end: 8px; }
-.preview-timeout { display: grid; justify-items: center; gap: 3px; color: var(--muted); font-size: 10px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.preview-timeout-track { width: 14px; height: clamp(32px, 9vh, 80px); overflow: hidden; border: 1px solid var(--line-control); border-radius: 4px; background: var(--surface); }
-.preview-timeout-track > div { height: 100%; background: var(--accent-hover); transform-origin: bottom; }
+.preview-timeout { display: grid; justify-items: center; color: var(--text); font-size: 10px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.preview-timeout-track {
+  position: absolute;
+  inset: 0;
+  inset-block-start: var(--rail-body-start);
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.preview-timeout-track > div { height: 100%; background: var(--accent-hover); opacity: .3; transform-origin: bottom; }
 .builder-rail .secondary-btn, .match-case.secondary-btn { color: var(--accent-hover); }
 .builder-rail .secondary-btn[aria-expanded=true], .match-case.secondary-btn[aria-pressed=true] {
   color: var(--surface);
