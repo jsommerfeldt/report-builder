@@ -121,6 +121,9 @@
   pointer-events: none;
 }
 .preview-timeout-track > div { height: 100%; background: var(--accent-hover); opacity: .3; transform-origin: bottom; }
+@media (prefers-reduced-motion: no-preference) {
+  .preview-timeout-track > div { transition: transform 100ms linear; }
+}
 .builder-rail .secondary-btn, .match-case.secondary-btn { color: var(--accent-hover); }
 .builder-rail .secondary-btn[aria-expanded=true], .match-case.secondary-btn[aria-pressed=true] {
   color: var(--surface);
