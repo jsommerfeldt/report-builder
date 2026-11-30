@@ -4,6 +4,6 @@
 2. Check `http://127.0.0.1:8784/health` and run the [offline tests](README.md#tests) with the profile's Python. Use the bundled CSVs for routine verification. The warehouse export instructions apply when the task explicitly calls for the warehouse.
 3. Run `.\pilot.ps1 -Action Open` on Windows to hand off an authorized browser tab. In the new profile, the Datasets library starts empty. Add **Sales Company** and **Sales** to a new dataset. Click the **Sales** row in Fields, choose **Sum**, click **Replace Sales**, and run Preview to check that companies `0001` and `0030` appear.
 
-Keep runtime files, credentials, saved dataset JSON, and new warehouse exports in the local profile. The checked-in testing data is the full pilot snapshot in `bundled-snapshot/`.
+Keep runtime files, credentials, saved dataset JSON, and new warehouse exports in the local profile. The checked-in testing data is the full pilot snapshot in `data/bundled-snapshot/`.
 
 For work on PostgreSQL models, use a disposable local PostgreSQL database and the [model catalog setup](docs/postgres-model-catalog.md). Run `test_postgres_models` with the disposable database connection. Verify a second schema through the same API and GUI when changing metadata discovery or query compilation.

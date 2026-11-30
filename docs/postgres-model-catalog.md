@@ -18,7 +18,7 @@ $env:REPORT_BUILDER_POSTGRES_DSN = 'service=report_builder'
 
 For macOS or Linux, use the [manual setup](../README.md#manual-setup-on-macos-or-linux), install `backend/requirements/postgres.txt` into the same virtual environment, set the connection variable, and run `python -B backend/server.py sync-models` with that interpreter before starting the app.
 
-`models/cognos.json` targets `pprodw_cognos.public`. Set `REPORT_BUILDER_MODEL_CONFIG` to the path of an approved JSON mapping for another schema or curated reporting views. Use a separate local profile when evaluating another connection. With the connection variable unset, the standard setup uses the bundled CSVs.
+`data/model-definitions/cognos.json` targets `pprodw_cognos.public`. Set `REPORT_BUILDER_MODEL_CONFIG` to the path of an approved JSON mapping for another schema or curated reporting views. Use a separate local profile when evaluating another connection. With the connection variable unset, the standard setup uses the bundled CSVs.
 
 ### Live PPRODW through LFSQLPPRO
 

@@ -25,7 +25,7 @@ from report_builder.postgres.preview_range import date_range, date_window
 from report_builder.postgres.query import Query
 
 
-DEFAULT_CONFIG = REPO_ROOT / "models" / "cognos.json"
+DEFAULT_CONFIG = REPO_ROOT / "data" / "model-definitions" / "cognos.json"
 DSN_VARIABLE = "REPORT_BUILDER_POSTGRES_DSN"
 MODEL_VARIABLE = "REPORT_BUILDER_MODEL_CONFIG"
 

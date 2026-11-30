@@ -1,6 +1,6 @@
 # Dataset Builder
 
-A single-user workspace for building datasets. A fresh profile starts with an empty dataset library and the [bundled sales snapshot](bundled-snapshot/manifest.json). A profile with a PostgreSQL reporting connection can publish models such as Sales and Purchasing. [PostgreSQL setup and model reference](docs/postgres-model-catalog.md)
+A single-user workspace for building datasets. A fresh profile starts with an empty dataset library and the [bundled sales snapshot](data/bundled-snapshot/manifest.json). A profile with a PostgreSQL reporting connection can publish models such as Sales and Purchasing. [PostgreSQL setup and model reference](docs/postgres-model-catalog.md)
 
 ## Quick start on Windows
 
@@ -17,7 +17,7 @@ Build downloads the pinned Python and frontend dependencies. Start launches the 
 
 Choose **New dataset**, add **Sales Company** and **Sales** from Objects, then open **Fields**. Click the **Sales** row, choose **Sum**, and click **Replace Sales**. Run Preview using the play button above Save to see totals for `0001` and `0030`.
 
-The [bundled snapshot](bundled-snapshot/) contains the complete pilot export for companies `0001` and `0030` from November 9 through 15, 2026, inclusive. It contains 233,735 sales rows and the corresponding customer, product, trip, and warehouse tables. The app reads these five CSVs directly on a fresh profile and verifies their hashes, relationships, row counts, and totals against the manifest at startup. Running the bundled export requires no PostgreSQL client, warehouse credentials, or saved dataset files.
+The [bundled snapshot](data/bundled-snapshot/) contains the complete pilot export for companies `0001` and `0030` from November 9 through 15, 2026, inclusive. It contains 233,735 sales rows and the corresponding customer, product, trip, and warehouse tables. The app reads these five CSVs directly on a fresh profile and verifies their hashes, relationships, row counts, and totals against the manifest at startup. Running the bundled export requires no PostgreSQL client, warehouse credentials, or saved dataset files.
 
 The Windows runtime and saved datasets live under `%LOCALAPPDATA%\RDWDW\ReportBuilderPilot`. To isolate a test from an existing profile, stop its running service first, then set `$env:REPORT_BUILDER_HOME = Join-Path $env:LOCALAPPDATA 'RDWDW/ReportBuilderTest'` before building and starting. Use the same environment setting for later commands in the test profile. Both profiles use port 8784.
 
@@ -98,7 +98,7 @@ Use these commands when explicitly testing against the configured warehouse on W
 .\pilot.ps1 -Action Status
 ```
 
-**Build** installs pinned Python packages and builds the locked React 17/TypeScript project in the local profile. **Export** uses the read-only warehouse interface in `sales_pilot.sql` for companies `0001` and `0030` and Sales reporting dates November 9–15, 2026. Set `RDWDW_URL` in the export environment or use `RDWDW_ENV_FILE` for the existing warehouse environment file. The default file is the sibling OneDrive `rdwdw/.env`. The browser server reads only local files.
+**Build** installs pinned Python packages and builds the locked React 17/TypeScript project in the local profile. **Export** uses the read-only warehouse interface in `backend/export_sales_snapshot.sql` for companies `0001` and `0030` and Sales reporting dates November 9–15, 2026. Set `RDWDW_URL` in the export environment or use `RDWDW_ENV_FILE` for the existing warehouse environment file. The default file is the sibling OneDrive `rdwdw/.env`. The CSV profile reads local files.
 
 The five CSVs and reconciliation manifest are staged in `csv-expanded-v2-warehouse` under `%LOCALAPPDATA%\RDWDW\ReportBuilderPilot`. The Sales warehouse comes from `fact_sales.warehouse_key` joined to `dim_warehouses.warehouse_key`. Earlier snapshots remain available. One read-only SELECT supplies the records, direct SQL summary, and reconciliation controls. The exporter checks fact grain, dimension keys, row counts, and exact decimal totals by sales company and combined. It compares grouped totals across Sales Company, Commodity, Customer Region, Trip Number, and the warehouse fields. Repeating Export verifies the staged files. Warehouse codes, ZIP codes, and trip numbers stay as strings.
 

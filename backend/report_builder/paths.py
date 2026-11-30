@@ -11,7 +11,7 @@ EXPANDED_SNAPSHOT = "csv-expanded-v2"
 DATETIME_SNAPSHOT = "csv-expanded-v2-datetime"
 WAREHOUSE_SNAPSHOT = "csv-expanded-v2-warehouse"
 SNAPSHOT_POINTER = "active-snapshot"
-BUNDLED_SNAPSHOT = REPO_ROOT / "bundled-snapshot"
+BUNDLED_SNAPSHOT = REPO_ROOT / "data" / "bundled-snapshot"
 
 
 def private_home():

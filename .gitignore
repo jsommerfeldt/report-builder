@@ -5,11 +5,11 @@ dist/
 .venv/
 .env
 *.csv
-!/bundled-snapshot/fact_sales.csv
-!/bundled-snapshot/dim_customers.csv
-!/bundled-snapshot/dim_products.csv
-!/bundled-snapshot/dim_trips.csv
-!/bundled-snapshot/dim_warehouses.csv
+!/data/bundled-snapshot/fact_sales.csv
+!/data/bundled-snapshot/dim_customers.csv
+!/data/bundled-snapshot/dim_products.csv
+!/data/bundled-snapshot/dim_trips.csv
+!/data/bundled-snapshot/dim_warehouses.csv
 access.key
 .env.*
 *.key
