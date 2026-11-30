@@ -31,11 +31,12 @@ export function MembershipTotal({values,fields,aggregations}:{values:Record<stri
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:Error|null;
   ranAt?:string;stale:boolean;cancelled:boolean;retry():void;count():void;
   catalog:Catalog; columnNames?:ColumnNames; active:boolean;
+  timeout?:React.ReactNode;
   rename(field:Field,name:string):void;
   move(id:string,anchor:string,after:boolean):void;
   hasFields: boolean; }
 export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,busy,error,hasFields,move,rename,
-  ranAt,stale,cancelled,retry,count}:Props) {
+  ranAt,stale,cancelled,retry,count,timeout}:Props) {
   const table=useRef<HTMLTableElement>(null);
   const [widths,setWidths]=useState<Record<string,number>>({});
   const drag=useRef<{pointer:number; x:number; id:string; width:number}|null>(null);
@@ -95,7 +96,9 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
     const current=measure();
     setWidths(prev=>({...prev,...current,[id]:clamp(current[id]+(e.key==='ArrowRight'?16:-16))}));
   }
-  const showCount=data && !stale && (data.hasMore!==undefined || data.total!==undefined);
+  const showCount=active && data && !stale && (data.hasMore!==undefined || data.total!==undefined);
+  const showAutoFit=active && manual;
+  const lastRun=active?ranAt:undefined;
   const preview=<>
     {error && <RunError error={error} stale={Boolean(data)} retry={retry}/>}
     {cancelled && <p className="muted preview-scope-note">Preview canceled.{data && ' Showing the last successful run.'}</p>}
@@ -103,13 +106,6 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
       <p className="muted preview-scope-note">Run preview to load rows.</p>}
     {stale && data && !error && !cancelled && <p className="muted preview-scope-note">Showing the last successful run. Run Preview to update.</p>}
     {membership && <p className="membership-note">A source row can appear in multiple categories. Totals count each matching source row once.</p>}
-    {(showCount || ranAt || manual) && <div className="preview-details">
-      {showCount && <span className="muted">{data.total===undefined?data.rows.length.toLocaleString()+' rows shown':
-        data.rows.length.toLocaleString()+' of '+data.total.toLocaleString()+' rows'}</span>}
-      {ranAt && <RunTime ranAt={ranAt} stale={stale}/>}
-      {showCount && data.total===undefined && <button type="button" className="text-action" disabled={busy} onClick={count}>Count results</button>}
-      {manual && <button type="button" className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>}
-    </div>}
     {ids.length>0 ? <div className="table-scroll" tabIndex={0} aria-label="Preview table"><table ref={table}
       className={manual?'manual-widths':undefined} style={manual?{width:ids.reduce((sum,id)=>sum+widths[id],0)}:undefined}>
       {manual && <colgroup>{ids.map(id=><col key={id} style={{width:widths[id]}}/>)}</colgroup>}<thead><tr>{ids.map(id => {
@@ -164,8 +160,23 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
         {!busy && <span>{hasFields?'Choose a column to group by or add a measure.':
           'Select a field in Objects or drag it here.'}</span>}</div>}
   </>;
-  return <div id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
-    hidden={!active} tabIndex={ids.length?undefined:0} data-library-zone="preview">
-    {preview}
-  </div>;
+  return <>
+    <div id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
+      hidden={!active} tabIndex={ids.length?undefined:0} data-library-zone="preview">
+      {preview}
+    </div>
+    {(showCount || lastRun || showAutoFit || timeout) && <footer className="preview-footer" aria-label="Preview status">
+      {(showCount || showAutoFit || timeout) && <div className="preview-footer-actions">
+        {showCount && <span className="muted">{data.total===undefined?data.rows.length.toLocaleString()+' rows shown':
+          data.rows.length.toLocaleString()+' of '+data.total.toLocaleString()+' rows'}</span>}
+        {showCount && data.total===undefined && <button type="button" className="text-action" disabled={busy} onClick={count}>Count results</button>}
+        {showAutoFit && <button type="button" className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>}
+        {timeout && !showCount && <span className="muted">Running preview…</span>}
+      </div>}
+      {(lastRun || timeout) && <div className="preview-footer-status">
+        {lastRun && <RunTime ranAt={lastRun} stale={stale}/>}
+        {timeout}
+      </div>}
+    </footer>}
+  </>;
 }

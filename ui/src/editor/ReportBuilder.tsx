@@ -467,8 +467,6 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           </div>
         </form> : <h1><button className="rename-title" title="Rename dataset" aria-label={'Rename dataset: '+title} onClick={()=>{setName(title);setRenaming(true);}}>
           <span>{title}</span><Icon name="edit" size={15}/></button></h1>}
-        {previewStartedAt!==null && previewTimeout!==undefined && previewTimeout>0 &&
-          <PreviewTimeout startedAt={previewStartedAt} seconds={previewTimeout}/>}
       </div>
       <div className="editor-actions">
         {!onReports && <button type="button" className="secondary-btn" disabled={saving} onClick={openList}>
@@ -529,18 +527,20 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
               selectedFields={definition.fields} mode={definition.mode} groupingNotice={groupingNotice} aggregations={definition.aggregations} onChange={changeFilters}/>},
         }}/>
       <section key={editorSession} ref={canvasRef} className="builder-canvas" aria-label="Dataset workspace">
-        <PreviewPane active={view==='preview'}
-          data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
-          ranAt={result?.data.ranAt} cancelled={previewCancelled}
-          retry={()=>void run(definition)} count={()=>void run(definition,true)}
-          catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
-          rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}/>
         <div id="report-data-model" className="builder-model" role="tabpanel" aria-labelledby="view-tab-data-model"
           hidden={view!=='data-model'} tabIndex={0}>
           <SchemaViewer catalog={sourceCatalog}/>
         </div>
         <SaveDatasetPane active={view==='save'} title={title} savedName={saved?.name} dirty={dirty}
           saving={saving} blocked={saveBlocked} onSave={saveDataset}/>
+        <PreviewPane active={view==='preview'}
+          data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
+          ranAt={result?.data.ranAt} cancelled={previewCancelled}
+          retry={()=>void run(definition)} count={()=>void run(definition,true)}
+          timeout={previewStartedAt!==null && previewTimeout!==undefined && previewTimeout>0?
+            <PreviewTimeout startedAt={previewStartedAt} seconds={previewTimeout}/>:undefined}
+          catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
+          rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}/>
       </section>
       <p className="sr-only" role="status">{notice}</p>
     </main>
