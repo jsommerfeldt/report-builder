@@ -5,6 +5,7 @@ import {ReorderMotion} from '../shared/ReorderMotion';
 import {showPreviewInsertionLine} from './previewInsertionLine';
 import {EditableColumnName} from '../shared/EditableColumnName';
 import {RunError,RunTime} from './PreviewControls';
+import {DropField,fieldDropTarget} from '../editor/useFieldDrag';
 
 const dollars = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD'});
 const quantity = new Intl.NumberFormat('en-US', {maximumFractionDigits:4});
@@ -40,8 +41,9 @@ interface Props { data: Preview | null; outputIds:string[]; byId: Record<string,
   timeout?:React.ReactNode;
   rename(field:Field,name:string):void;
   move(id:string,anchor:string,after:boolean):void;
+  drop:DropField;
   hasFields: boolean; }
-export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,busy,error,hasFields,move,rename,
+export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,busy,error,hasFields,move,rename,drop,
   ranAt,stale,cancelled,canRun,run,cancel,timeout}:Props) {
   const canvas=useRef<HTMLDivElement>(null);
   const table=useRef<HTMLTableElement>(null);
@@ -50,14 +52,22 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
   const moving=useRef<{pointer:number;x:number;y:number;id:string;grip:number;motion:ReorderMotion|null}|null>(null);
   const dragged=useRef(false);
   const insertion=useRef<HTMLDivElement|null>(null);
+  const objectsDrop=useRef<HTMLElement|null>(null);
   const membership=ids.some(id=>byId[id].membership);
   function clearInsertion(){
     insertion.current?.remove();
     insertion.current=null;
   }
+  function highlightObjects(target:HTMLElement|null){
+    if(target===objectsDrop.current)return;
+    objectsDrop.current?.classList.remove('library-drop-hover');
+    objectsDrop.current=target;
+    target?.classList.add('library-drop-hover');
+  }
   function cancelMove(){
     moving.current?.motion?.finish(true);moving.current=null;
     clearInsertion();
+    highlightObjects(null);
   }
   const canMove=ids.length>1;
   useEffect(()=>{
@@ -74,11 +84,14 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
     if(!start || start.pointer!==e.pointerId || !t?.tHead || !scroll)return;
     const movedSideways=Math.abs(e.clientX-start.x)>=5;
     if(movedSideways || Math.abs(e.clientY-start.y)>=5)dragged.current=true;
+    if(!dragged.current)return;
+    const target=fieldDropTarget(e.clientX,e.clientY);
+    highlightObjects(target?.dataset.libraryZone==='objects'?target:null);
     if(!canMove || (!start.motion && !movedSideways))return;
     const bounds=scroll.getBoundingClientRect();
     const heads=Array.from(t.tHead.querySelectorAll<HTMLTableCellElement>('th[data-preview-field]'));
     const rect=heads[0].getBoundingClientRect();
-    if(e.clientY<Math.max(rect.top,bounds.top) || e.clientY>Math.min(rect.bottom,bounds.bottom) ||
+    if(objectsDrop.current || e.clientY<Math.max(rect.top,bounds.top) || e.clientY>Math.min(rect.bottom,bounds.bottom) ||
         e.clientX<bounds.left || e.clientX>bounds.right){
       start.motion?.finish(false);start.motion=null;clearInsertion();return;
     }
@@ -140,9 +153,11 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
         }} onPointerMove={e=>trackHeader(e,true)} onPointerUp={e=>{
           const start=moving.current;
           if(!start || start.pointer!==e.pointerId)return;
-          trackHeader(e,false);const slot=start.motion?.destination();
+          trackHeader(e,false);
+          const remove=objectsDrop.current!==null,slot=start.motion?.destination();
           cancelMove();
-          if(canMove && slot?.anchor)move(start.id,slot.anchor,slot.after);
+          if(remove)drop(start.id,'objects','preview');
+          else if(canMove && slot?.anchor)move(start.id,slot.anchor,slot.after);
         }} onLostPointerCapture={cancelMove}>
         <div className="preview-column-heading">
           <EditableColumnName name={label(id)} source={source} onRename={name=>rename(field,name)} dragged={dragged}

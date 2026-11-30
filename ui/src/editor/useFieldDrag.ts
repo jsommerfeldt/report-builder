@@ -3,9 +3,13 @@ import {ReorderMotion} from '../shared/ReorderMotion';
 import {showPreviewInsertionLine} from '../preview/previewInsertionLine';
 
 export type Destination='fields'|'filters';
-export type DragSource='objects'|Destination;
+export type DragSource='objects'|'preview'|Destination;
 type DropOptions={anchor?:string;after?:boolean;copy?:boolean;filterIndex?:number};
-export type DropField=(id:string,zone:Destination|'preview',source:DragSource,options?:DropOptions)=>void;
+export type DropField=(id:string,zone:DragSource,source:DragSource,options?:DropOptions)=>void;
+
+export function fieldDropTarget(x:number,y:number) {
+  return document.elementFromPoint(x,y)?.closest<HTMLElement>('[data-library-zone]')??null;
+}
 
 export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:(field:string|null)=>void) {
   const stop=useRef<(notify?:boolean)=>void>(()=>{});
@@ -39,8 +43,8 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
       return scroller.scrollTop!==before;
     }
     function paint(x:number,y:number) {
-      const target=document.elementFromPoint(x,y)?.closest<HTMLElement>('[data-library-zone]')??null;
-      const hit=dragSource==='filters' && target?.dataset.libraryZone==='filters'?null:target;
+      const target=fieldDropTarget(x,y);
+      const hit=dragSource!=='fields' && target?.dataset.libraryZone===dragSource?null:target;
       if(hit!==zone){
         leave(false);zone=hit;
         const list=zone?.dataset.libraryZone==='fields'?zone.querySelector<HTMLElement>('.field-stack'):null;
@@ -100,6 +104,7 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
       const dropIntoColumns=name==='fields' && (!motion || slot || dragSource==='filters');
       cleanup(false);
       try {
+        if(name==='objects')drop(id,'objects',dragSource,{filterIndex});
         if(name==='filters')drop(id,'filters',dragSource,{copy:p.ctrlKey && dragSource==='fields'});
         if(dropIntoColumns)drop(id,'fields',dragSource,{...slot,copy:p.ctrlKey && dragSource==='filters',filterIndex});
         if(name==='preview')drop(id,name,dragSource,{...position,copy:p.ctrlKey && dragSource==='filters',filterIndex});

@@ -134,7 +134,8 @@
   border-color: var(--accent);
 }
 .builder-rail [data-field-target] { outline: 1px solid var(--accent); outline-offset: 1px; }
-.builder-rail .library-drop-hover { outline-width: 2px; }
+.builder-rail .library-drop-hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+.library-wrap.library-drop-hover { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-subtle); }
 .query-help { flex: none; color: var(--accent-hover); }
 .pane-resize {
   position: absolute;

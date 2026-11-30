@@ -125,7 +125,7 @@ export function EditorLayout({library,newReport,editorSession,panels,openPanels,
     <div ref={rail} className="builder-rail" role="group" aria-label="Builder sidebar">
       <button type="button" className="secondary-btn" aria-expanded={!objectsCollapsed}
         aria-controls="objects-pane" aria-label={objectsCollapsed?'Expand Objects':'Collapse Objects'}
-        title={objectsCollapsed?'Expand Objects':'Collapse Objects'} onClick={toggleObjects}>
+        data-library-zone="objects" title={objectsCollapsed?'Expand Objects':'Collapse Objects'} onClick={toggleObjects}>
         <Icon name="layers" size={16}/>
       </button>
       {destinations.map(panel=>{
@@ -144,7 +144,7 @@ export function EditorLayout({library,newReport,editorSession,panels,openPanels,
         aria-haspopup="dialog" title={builderHelp.title} onClick={()=>setHelpOpen(true)}><Icon name="help" size={16}/></button>
     </div>
     <aside ref={objects} id="objects-pane" className="builder-pane library-wrap" hidden={objectsCollapsed}
-      aria-label="Objects" style={{'--pane-width':objectsWidth+'px'} as React.CSSProperties}>
+      aria-label="Objects" data-library-zone="objects" style={{'--pane-width':objectsWidth+'px'} as React.CSSProperties}>
       <div id="library-contents" className="library-contents">{library}</div>
       {!objectsCollapsed && <PaneDivider value={objectsWidth} max={maxObjects} onResize={resizeObjects}/>}
     </aside>

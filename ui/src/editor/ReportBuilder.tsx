@@ -377,6 +377,13 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   }
   const dropField:DropField=(id,zone,source,{anchor,after,copy=false,filterIndex}={})=>{
     if(!byId[id] || id===anchor || id===pendingMove)return;
+    if(zone==='objects'){
+      if(source==='filters'){
+        const rules=definition.filters??[];
+        if(filterIndex!==undefined && rules[filterIndex]?.field===id)changeFilters(rules.filter((_,i)=>i!==filterIndex));
+      }else if(source!=='objects' && definition.fields.includes(id))toggle(id);
+      return;
+    }
     if(zone==='filters'){startFilter(id,source,copy);return;}
     if(source==='filters'){
       changeDefinition(prev=>{
@@ -526,7 +533,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           timeout={previewStartedAt!==null && previewTimeout!==undefined && previewTimeout>0?
             <PreviewTimeout startedAt={previewStartedAt} seconds={previewTimeout}/>:undefined}
           catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
-          rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}/>
+          rename={renameColumn} drop={dropField} busy={busy} hasFields={Boolean(definition.fields.length)}/>
         <div id="report-data-model" className="builder-model" role="tabpanel" aria-labelledby="view-tab-data-model"
           hidden={view!=='data-model'} tabIndex={0}>
           <SchemaViewer catalog={sourceCatalog}/>

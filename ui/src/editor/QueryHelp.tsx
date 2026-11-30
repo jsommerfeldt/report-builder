@@ -6,7 +6,7 @@ export const builderHelp={
   body:<div className="query-help-content">
     <ol className="query-help-list">
       <li>Choose fields in <strong>Objects</strong>. Open <strong>Fields</strong> to reorder or summarize them.</li>
-      <li>Drag a field to <strong>Filters</strong> to choose which rows to keep.</li>
+      <li>Drag a field to <strong>Filters</strong> to choose which rows to keep. Drag a column or filter back onto <strong>Objects</strong> to remove it.</li>
       <li>Use <strong>Run preview</strong> under the <strong>Preview Dataset</strong> tab to see results. The same bar shows how much time is left during a timed preview.</li>
       <li>Open the <strong>Save Dataset</strong> tab to name and save your setup.</li>
     </ol>
