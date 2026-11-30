@@ -8,12 +8,18 @@
       "fields": [
         { "column": "sales", "label": "Sales", "kind": "currency" },
         { "column": "creditsales", "label": "Credit Sales", "kind": "currency" },
-        { "column": "shipquantitycseq", "label": "Shipped Case Equivalents", "kind": "quantity" }
+        { "column": "shipquantitycseq", "label": "Shipped Case Equivalents", "kind": "quantity" },
+        { "column": "actualcost", "label": "Actual Cost", "kind": "currency" },
+        { "column": "orderquantitycseq", "label": "Ordered Case Equivalents", "kind": "quantity" },
+        { "column": "drayage", "label": "Drayage", "kind": "currency" }
       ],
       "labels": {
         "sales": "Sales",
         "creditsales": "Credit Sales",
         "shipquantitycseq": "Shipped Case Equivalents",
+        "actualcost": "Actual Cost",
+        "orderquantitycseq": "Ordered Case Equivalents",
+        "drayage": "Drayage",
         "it_key": "Transaction Key"
       }
     },

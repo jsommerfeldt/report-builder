@@ -52,6 +52,7 @@ CREATE TABLE fact_sales (
     shipdate_key smallint REFERENCES dim_time, actualshipdate_key smallint REFERENCES dim_time,
     deliverydate_key smallint REFERENCES dim_time, headercreatedate_key smallint REFERENCES dim_time,
     linecreatedate_key smallint REFERENCES dim_time, sales double precision, creditsales double precision, shipquantitycseq double precision,
+    actualcost double precision, orderquantitycseq double precision, drayage double precision,
     PRIMARY KEY (time_key, company_key, it_key, lot_key));
 CREATE TABLE fact_purchasing (
     order_date_key smallint REFERENCES dim_time, company_key smallint, po_key int REFERENCES dim_po,
@@ -77,10 +78,10 @@ INSERT INTO dim_trips VALUES
   (1,'0007','Route 7','2026-11-10T01:00:00'), (5,'~NONE','~NONE',NULL), (6,'~ERROR','ERROR - MISSING DATA',NULL);
 INSERT INTO dim_po VALUES (1,'00012','01','Open'), (2,'00013','02','Closed');
 INSERT INTO fact_sales VALUES
-  (1,30,7,1,1,2,1,1,5,6,2,3,-1,1,1,100,-10,2),
-  (1,1,8,1,2,1,1,1,1,5,2,3,3,1,1,50,0,1),
-  (1,30,7,2,1,2,1,1,6,1,-1,2,3,1,1,25,-5,1),
-  (4,30,9,1,3,1,1,1,1,1,4,4,4,4,4,999,0,1);
+  (1,30,7,1,1,2,1,1,5,6,2,3,-1,1,1,100,-10,2,70.75,2.5,3.75),
+  (1,1,8,1,2,1,1,1,1,5,2,3,3,1,1,50,0,1,32.5,1.25,0),
+  (1,30,7,2,1,2,1,1,6,1,-1,2,3,1,1,25,-5,1,NULL,1.5,NULL),
+  (4,30,9,1,3,1,1,1,1,1,4,4,4,4,4,999,0,1,555.125,1.5,10);
 INSERT INTO fact_purchasing VALUES (1,1,1,1,1,3,2,1,10,8,12.30), (1,1,2,1,1,-1,3,1,7,0,8.00);
 """
 
@@ -156,6 +157,18 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(sales["entityIcons"]["ship_to_customer"], "customer")
         self.assertEqual(sales["entityIcons"]["second_trip"], "trip")
         self.assertNotIn("company_lookup", {t["id"] for t in sales["tables"]})
+        sales_metrics = {
+            "sales.actualcost": ("Actual Cost", "currency"),
+            "sales.orderquantitycseq": ("Ordered Case Equivalents", "quantity"),
+            "sales.drayage": ("Drayage", "currency"),
+        }
+        self.assertEqual({f["id"]: (f["label"], f["kind"]) for f in sales["fields"] if f["id"] in sales_metrics},
+                         sales_metrics)
+        details = self.definition("sales", list(sales_metrics), mode="detail")
+        self.assertEqual(self.preview(details)["rows"], [
+            ["32.5", "1.25", "0"], ["70.75", "2.5", "3.75"],
+            [None, "1.5", None], ["555.125", "1.5", "10"],
+        ])
         report = self.definition("purchasing", ["purchase_order.ponumber", "receive_date.date", "measure.qty"],
                                  measures={"measure.qty": measure("purchasing.orderquantity")})
         self.assertEqual(self.preview(report)["rows"], [["00012", "2026-11-11", "10"], ["00013", special_token(-1), "7"]])
