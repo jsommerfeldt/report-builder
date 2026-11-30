@@ -24,7 +24,12 @@ export type MeasureFormat = 'currency' | 'quantity' | 'percent';
 export type Measure = {name:string; format:MeasureFormat; left:AggregateTerm} & (
   {operator?:undefined;right?:undefined} | {operator:MeasureOperator;right:AggregateTerm | {constant:string}}
 );
-export type Measures = Record<string,Measure>;
+export type CustomField = {name:string; format:Field['kind']; expression:string; aggregate:boolean};
+export type Formula = Measure | CustomField;
+export type Measures = Record<string,Formula>;
+export function summarizes(formula:Formula|undefined) {
+  return !!formula && (!('expression' in formula) || formula.aggregate);
+}
 export type Aggregations = Partial<Record<string, Aggregation>>;
 export type ColumnNames = Partial<Record<string,string>>;
 export const aggregationLabels:Record<Aggregation,string>={
@@ -54,10 +59,13 @@ export interface Field {
   valueLabels?:Record<string,string>; valueSources?:Record<string,string>;
   valueSuggestions?:boolean;
   technical?:{schema:string;table:string;column:string};
+  sqlReference?:string; custom?:boolean;
 }
 export function datasetFields(fields:Field[],measures?:Measures):Field[] {
   if(!measures)return fields;
-  return fields.concat(Object.entries(measures).map(([id,m])=>({id,entity:'measure',label:m.name,kind:m.format,measure:true})));
+  return fields.concat(Object.entries(measures).map(([id,m])=>({id,entity:'measure',label:m.name,kind:m.format,
+    measure:m.format==='quantity' || m.format==='currency' || m.format==='percent',custom:'expression' in m,
+    valueSuggestions:false})));
 }
 export interface Catalog {
   id?:string; label?:string; root?:TableId; revision?:string;

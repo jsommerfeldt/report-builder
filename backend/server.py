@@ -151,6 +151,13 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
     def catalog():
         return jsonify(snapshot.catalog(request.args.get("model")))
 
+    @api.post("/custom-field")
+    def custom_field():
+        body = request.get_json()
+        if not isinstance(body, dict) or not hasattr(snapshot, "validate_custom"):
+            raise InvalidDefinition("Custom SQL is available for PostgreSQL datasets.")
+        return jsonify(snapshot.validate_custom(body))
+
     @api.get("/workspace")
     def workspace():
         return jsonify(sourceLabel=snapshot.source_label)

@@ -7,11 +7,12 @@ from decimal import Decimal
 from psycopg import sql
 
 from report_builder.dataset_definition import (
-    InvalidDefinition, ModelChanged, dataset_fields, filter_operand, relative_range, summary_fields,
+    InvalidDefinition, ModelChanged, dataset_fields, filter_operand, measure_summarizes, relative_range, summary_fields,
 )
 from report_builder.postgres.catalog import (
     CatalogError, database_scope, key_check, read_inventory, special_token, unique_key,
 )
+from report_builder.postgres.custom_sql import OUTPUT_TYPES, custom_expression
 from report_builder.postgres.preview_range import date_range
 
 
@@ -322,12 +323,21 @@ class Query:
         aggregations = definition.get("aggregations", {}) if not detail else {}
         groups = set(definition.get("groupBy", ()))
         output_ids = definition["fields"] if detail else summary_fields(definition, source_fields)
-        ids = ([key for key in output_ids if key in all_measures or aggregations.get(key) not in (None, "none")]
+        ids = ([key for key in output_ids if (key in all_measures and measure_summarizes(all_measures[key]))
+                                            or aggregations.get(key) not in (None, "none")]
                if totals else output_ids)
         expressions, grouped = {}, {}
         for key in ids:
             if key in all_measures:
-                expressions[key] = self.measure(all_measures[key])
+                formula = all_measures[key]
+                if "expression" in formula:
+                    expression, aggregate, _ = custom_expression(self.catalog, self.model, formula["expression"], self)
+                    expressions[key] = sql.SQL("({})::pg_catalog.{}").format(
+                        expression, sql.Identifier(OUTPUT_TYPES[formula["format"]]))
+                    if not aggregate:
+                        grouped[key] = expressions[key]
+                else:
+                    expressions[key] = self.measure(formula)
             elif method := aggregations.get(key):
                 expressions[key] = self.aggregate(key, method)
             elif not detail and source_fields[key].measure and key not in groups:
@@ -337,6 +347,8 @@ class Query:
                 grouped[key] = expressions[key]
         membership = {}
         for key in grouped:
+            if key in all_measures:
+                continue
             role = self.fields[key]["via"]
             if self.groups[role].get("kind") == "membership":
                 membership.setdefault(role, []).append(key)
@@ -348,7 +360,7 @@ class Query:
             if not rule["enabled"]:
                 continue
             key = rule["field"]
-            if rule.get("scope") == "output" and not detail:
+            if rule.get("scope") == "output" and (not detail or key in all_measures):
                 if not totals:
                     output_filters.append(self.predicate(aliases[key], fields[key], rule))
             else:
@@ -402,7 +414,8 @@ class Query:
         # Return the displayed page and totals in one read.
         total_keys = []
         grand = sql.SQL("NULL::text[]")
-        if membership and definition["mode"] == "summary" and (result.get("measures") or result.get("aggregations")):
+        has_aggregates = any(measure_summarizes(m) for m in result.get("measures", {}).values()) or result.get("aggregations")
+        if membership and definition["mode"] == "summary" and has_aggregates:
             totals = Query(self.catalog, self.model, self.now)
             totals.params = self.params
             statement, total_keys, _, _ = totals.select(definition, fields, totals=True)

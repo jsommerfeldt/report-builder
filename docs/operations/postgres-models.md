@@ -53,6 +53,7 @@ Filter suggestions come directly from the field’s dimension table and can incl
 
 ## Query behavior
 
+- In **Fields**, **Add Custom** adds a PostgreSQL expression to the dataset. Use **Insert a column** for the correct relationship when a table is joined in several roles. For example, `"sales"."sales" * 2` calculates a value per input row and `SUM("sales"."sales")` summarizes the selected rows. Expressions use the model's published fields and supported built-in functions. [PostgreSQL value expressions](https://www.postgresql.org/docs/14/sql-expressions.html)
 - Category filters select facts through customer membership. Grouping by categories shows every category of a qualifying fact, including groups that overlap. A report can group through one category relationship at a time. **Total before output filters** counts each input fact once and appears when the page contains groups.
 - Special trip and date labels resolve by key. Hover over a labelled value to see its source value and key. Date ranges and relative periods exclude the missing-date placeholder. Include it explicitly with **is**. The shipping ZIP, warehouse code, and purchase order number remain character values when PostgreSQL supplies them as text.
 - Saved dataset runs use declared keys and configured sorts for stable pagination. The server applies row and column access through the reporting connection. It reports model changes or connection failures through the existing Preview and library workflow.

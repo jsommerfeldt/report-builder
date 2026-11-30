@@ -245,6 +245,29 @@ class ModelTests(unittest.TestCase):
                                 filters=[filter_rule("sales.sales", "lt", "0")])
         self.assertEqual(self.preview(empty)["rows"], [])
 
+    def test_custom_sql_uses_published_columns_and_the_dataset_query(self):
+        def formula(expression, format="quantity"):
+            return self.source.validate_custom({**self.source.catalog("sales")["starter"],
+                                                "name": "Custom field", "format": format, "expression": expression})
+
+        key = "measure.custom"
+        total = formula('SUM("sales"."sales") FILTER (WHERE sales < 500)')
+        self.assertTrue(total["aggregate"])
+        draft = self.definition("sales", ["customer.shippingstate", key], measures={key: total},
+                                filters=[filter_rule(key, "gte", "80", scope="output")])
+        saved = self.source.definition(draft)
+        self.assertIn("sales.sales", saved["fieldBindings"])
+        self.assertEqual(self.preview(saved)["rows"], [["MN", "125"]])
+
+        row = formula('UPPER("customer"."customername") || \' 100%\'', format="text")
+        self.assertFalse(row["aggregate"])
+        draft = self.definition("sales", [key], mode="detail", measures={key: row},
+                                filters=[filter_rule(key, "contains", "% STORE", scope="output")])
+        self.assertEqual(self.preview(draft)["rows"], [["A% STORE 100%"]])
+        for expression in ("SELECT 1", "1, 2", "version()", "time_key", "dim_time.date"):
+            with self.subTest(expression=expression), self.assertRaises(InvalidDefinition):
+                formula(expression)
+
     def test_preview_runtime_limit_and_on_demand_count(self):
         definition = self.definition("sales", ["reporting_date.date"])
         sample = self.preview(definition, exact_total=False, limit=1, now=datetime(2027, 1, 1))

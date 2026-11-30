@@ -131,8 +131,8 @@
   background: var(--accent);
   border-color: var(--accent);
 }
-.builder-rail [data-field-target], .add-measure[data-field-target] { outline: 1px solid var(--accent); outline-offset: 1px; }
-.builder-rail .library-drop-hover, .add-measure[data-field-target].library-drop-hover { outline-width: 2px; }
+.builder-rail [data-field-target] { outline: 1px solid var(--accent); outline-offset: 1px; }
+.builder-rail .library-drop-hover { outline-width: 2px; }
 .query-help { flex: none; color: var(--accent-hover); }
 .pane-resize {
   position: absolute;
@@ -195,6 +195,7 @@ button.field-row { width: 100%; text-align: left; }
 .query-controls[data-builder-popup=fields] { grid-template-rows: auto minmax(0, 1fr) auto; }
 .field-pane-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px var(--pane-content-gutter); border-top: 1px solid var(--build-line); }
 .field-pane-actions button { min-height: 30px; padding: 4px 8px; justify-content: center; font-size: 12px; }
+.field-pane-actions .add-custom { grid-column: 1 / -1; }
 .query-controls[data-simple=false] .field-pane-actions { padding-inline-end: 24px; }
 .query-controls[data-field-target] { border-color: var(--accent); }
 .query-controls[data-field-target] > .builder-pane-heading { background: var(--accent-subtle); }
@@ -267,6 +268,12 @@ button.field-row { width: 100%; text-align: left; }
 .measure-editor-actions .secondary-btn { flex: none; }
 .measure-editor-actions .primary-btn { min-width: 0; }
 .measure-editor-actions .primary-btn span { overflow: hidden; text-overflow: ellipsis; }
+.custom-field-settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(96px, 36%); gap: 8px; }
+.custom-field-editor label { display: grid; gap: 4px; min-width: 0; font-size: 12px; font-weight: 600; }
+.custom-field-editor :is(input, textarea) { min-width: 0; width: 100%; padding: 6px 8px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--surface); font-weight: 400; }
+.custom-field-editor textarea { resize: vertical; min-height: 84px; font: 13px/1.5 Consolas, ui-monospace, monospace; }
+.custom-field-editor :is(code, .alert) { overflow-wrap: anywhere; }
+.custom-field-editor p { margin: 0; }
 @container measure-pane (max-height: 265px) {
   .measure-workspace { display: block; overflow: auto; }
   .measure-form-body { overflow: visible; }

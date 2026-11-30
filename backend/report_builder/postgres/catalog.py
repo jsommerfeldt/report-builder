@@ -12,6 +12,7 @@ from psycopg import sql
 
 from report_builder.dataset_definition import Field, MEASURE_AGGREGATIONS
 from report_builder.library_store import write_json
+from report_builder.postgres.custom_sql import identifier, published_slots
 
 
 CATALOG_FILE = "postgres-models.json"
@@ -404,6 +405,7 @@ def is_dimension_field(model, field):
 
 
 def client_catalog(catalog, model):
+    sql_references = {key: identifier(role_path) for key, role_path, _ in published_slots(catalog, model)}
     inventory = catalog["tables"]
     tables, fields, relationships = [], [], []
     for table_id in model["tableOrder"]:
@@ -434,6 +436,7 @@ def client_catalog(catalog, model):
             "id": key, "entity": field.entity, "label": field.label, "kind": field.kind, "measure": field.measure,
             "valueSuggestions": is_dimension_field(model, spec),
             "aggregations": spec["aggregations"], "membership": group.get("kind") == "membership",
+            **({"sqlReference": sql_references[key]} if key in sql_references else {}),
             **({"outputLabel": label} if label != field.label else {}),
             **({"aliasOf": spec["aliasOf"]} if "aliasOf" in spec else {}),
             **({"valueLabels": {special_token(item["key"]): item["label"] for item in special_values},

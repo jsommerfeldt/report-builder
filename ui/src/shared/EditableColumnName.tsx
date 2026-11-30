@@ -3,7 +3,7 @@ import {Icon} from './Icon';
 
 interface Props {
   name:string;
-  itemType?:'Column'|'Measure';
+  itemType?:'Column'|'Measure'|'Custom field';
   iconOnly?:boolean;
   source:string;
   onRename(name:string):void;

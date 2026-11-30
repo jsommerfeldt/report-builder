@@ -33,9 +33,9 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,remove,so
       const label=resultLabel(f,undefined,columnNames?.[f.id]);
       const source=sourceColumn(f,entities);
       const isMeasure=f.entity==='measure';
-      const type=isMeasure?'Measure':'Column';
-      const canSummarizeField=measureAggregations(f).length>0;
-      const actionLabel=isMeasure?'Edit measure':'Summarize…';
+      const type=f.custom?'Custom field':isMeasure?'Measure':'Column';
+      const canSummarizeField=f.custom || measureAggregations(f).length>0;
+      const actionLabel=f.custom?'Edit SQL':isMeasure?'Edit measure':'Summarize…';
       return <div className={'field-control-grid field-line '+f.entity} key={f.id} data-column={f.id}
         onPointerDown={e=>beginRow(e,f.id)}>
         <div className="column-order">

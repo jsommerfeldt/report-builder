@@ -8,7 +8,7 @@ export const fieldsHelp={
       <li>Pick fields in <strong>Objects</strong> and choose <strong>Run preview</strong> to see your results.</li>
       <li>Drag a field up or down to change its column <strong>Position</strong> in <strong>Preview Dataset</strong>.</li>
       <li>To sort a saved run, turn off <strong>Simple</strong>. Turn on <strong>Sort</strong> for a field and choose a <strong>Direction</strong>. <strong>Priority 1</strong> sorts first.</li>
-      <li>Click a field name or <strong>Summarize…</strong> to turn it into a measure. Use <strong>Edit measure</strong> to change its formula. <strong>Add Column</strong> creates a separate calculation.</li>
+      <li>Use <strong>Summarize…</strong> to turn a column into a measure. In PostgreSQL datasets, use <strong>Add Custom</strong> to write a SQL expression. Check <strong>Data Model</strong> for table and column names.</li>
     </ul>
     <details className="query-help-more">
       <summary>See an example with sales by state</summary>

@@ -118,7 +118,11 @@ class ModelUnavailable(RuntimeError):
         self.action = action
 
 
-def validate_measures(measures, source_fields=BY_ID):
+def measure_summarizes(measure):
+    return measure.get("aggregate", True)
+
+
+def validate_measures(measures, source_fields=BY_ID, *, allow_sql=False):
     if not isinstance(measures, dict):
         raise InvalidDefinition("Invalid dataset measures.")
 
@@ -138,11 +142,19 @@ def validate_measures(measures, source_fields=BY_ID):
         if not isinstance(key, str) or not re.fullmatch(r"measure\.[a-zA-Z0-9_-]{1,80}", key):
             raise InvalidDefinition("Invalid measure ID.")
         required = {"name", "format", "left"}
-        if not isinstance(measure, dict) or set(measure) not in (required, required | {"operator", "right"}):
+        if not isinstance(measure, dict):
             raise InvalidDefinition("Incomplete measure formula.")
-        name = measure["name"]
+        name = measure.get("name")
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80 or re.search(r"[\x00-\x1f\x7f]", name):
             raise InvalidDefinition("Enter a measure name of 1 to 80 characters.")
+        if "expression" in measure and allow_sql:
+            if (set(measure) != {"name", "format", "expression", "aggregate"}
+                    or measure["format"] not in ("currency", "quantity", "percent", "text", "date", "datetime")
+                    or type(measure["aggregate"]) is not bool):
+                raise InvalidDefinition("Choose a valid name and result format for the custom field.")
+            continue
+        if set(measure) not in (required, required | {"operator", "right"}):
+            raise InvalidDefinition("Incomplete measure formula.")
         if measure["format"] not in ("currency", "quantity", "percent"):
             raise InvalidDefinition("Choose a measure display format.")
         validate_aggregate(measure["left"], numeric_only="operator" in measure)
@@ -235,7 +247,7 @@ def validate_filters(rules, fields=BY_ID):
         scope = rule.get("scope", "input")
         if field.entity == "measure" and scope != "output":
             raise InvalidDefinition("A measure filters Output rows.")
-        if scope not in ("input", "output") or (scope == "output" and not field.measure):
+        if scope not in ("input", "output") or (scope == "output" and not field.measure and field.entity != "measure"):
             raise InvalidDefinition("Choose Input rows or Output rows. Output rows requires a numeric column.")
         if "caseSensitive" in rule and (type(rule["caseSensitive"]) is not bool or
                 field.kind != "text" or op not in ("in", "eq", "neq", "contains", "not_contains", "starts_with", "ends_with")):
@@ -275,7 +287,7 @@ def summary_fields(definition, source_fields=BY_ID):
              else key in aggregations or group_by is None or key in group_by)]
 
 
-def validate_definition(value, source_fields=BY_ID, *, source="sales", versions=(1, 2)):
+def validate_definition(value, source_fields=BY_ID, *, source="sales", versions=(1, 2), allow_sql=False):
     if (not isinstance(value, dict)
             or set(value) - {"filters", "order", "groupBy", "aggregations", "columnNames", "measures"}
             != {"version", "source", "mode", "fields"}):
@@ -284,7 +296,7 @@ def validate_definition(value, source_fields=BY_ID, *, source="sales", versions=
         raise InvalidDefinition("The dataset source or definition version is unavailable.")
     if value["mode"] not in ("detail", "summary"):
         raise InvalidDefinition("Choose a detail or summary preview.")
-    measures = validate_measures(value.get("measures", {}), source_fields)
+    measures = validate_measures(value.get("measures", {}), source_fields, allow_sql=allow_sql)
     fields = dataset_fields(measures, source_fields)
     ids = value["fields"]
     if not isinstance(ids, list) or not 1 <= len(ids) <= len(fields):
@@ -294,7 +306,7 @@ def validate_definition(value, source_fields=BY_ID, *, source="sales", versions=
     result = {"version": value["version"], "source": source, "mode": value["mode"], "fields": list(ids)}
     if measures:
         result["measures"] = measures
-        if value["mode"] == "detail" and any(key in measures for key in ids):
+        if value["mode"] == "detail" and any(key in measures and measure_summarizes(measures[key]) for key in ids):
             raise InvalidDefinition("Select grouped results to display a measure.")
     if "filters" in value:
         result["filters"] = validate_filters(value["filters"], fields)

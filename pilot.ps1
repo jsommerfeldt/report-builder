@@ -60,7 +60,8 @@ if ($Action -eq 'Launch') {
         if ($postgresProfile) {
             $ready = $ready -and
                 (Test-Path -LiteralPath (Join-Path $pilotHome 'venv/Lib/site-packages/psycopg') -PathType Container) -and
-                (Test-Path -LiteralPath (Join-Path $pilotHome 'venv/Lib/site-packages/psycopg_pool') -PathType Container)
+                (Test-Path -LiteralPath (Join-Path $pilotHome 'venv/Lib/site-packages/psycopg_pool') -PathType Container) -and
+                (Test-Path -LiteralPath (Join-Path $pilotHome 'venv/Lib/site-packages/pglast') -PathType Container)
         }
         if (-not $ready) { & $PSCommandPath -Action Build -NoBrowser }
         # Confirm the direct connection before replacing a running pilot.
