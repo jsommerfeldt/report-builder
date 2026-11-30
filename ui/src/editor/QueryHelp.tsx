@@ -7,7 +7,7 @@ export const builderHelp={
     <ol className="query-help-list">
       <li>Choose fields in <strong>Objects</strong>. Open <strong>Fields</strong> to reorder or summarize them.</li>
       <li>Drag a field to <strong>Filters</strong> to choose which rows to keep.</li>
-      <li>Use <strong>Run preview</strong> in the title bar to see results. During a timed preview, the footer shows how much time is left.</li>
+      <li>Use <strong>Run preview</strong> under the <strong>Preview Dataset</strong> tab to see results. The same bar shows how much time is left during a timed preview.</li>
       <li>Open the <strong>Save Dataset</strong> tab to name and save your setup.</li>
     </ol>
   </div>,
@@ -35,7 +35,7 @@ export const filtersHelp={
     <ol className="query-help-list">
       <li>Drag a column or measure from <strong>Objects</strong> or <strong>Fields</strong> into <strong>Filters</strong>. You can also focus the field and press <strong>Shift+Down</strong>.</li>
       <li>Choose a <strong>Condition</strong> and enter its values. Fields such as <strong>Shipping State</strong> also offer suggestions from their source table.</li>
-      <li>Choose <strong>Apply filter</strong>, then <strong>Run preview</strong> in the title bar.</li>
+      <li>Choose <strong>Apply filter</strong>, then <strong>Run preview</strong> under the <strong>Preview Dataset</strong> tab.</li>
     </ol>
     <p className="query-help-example">To keep sales shipped to MN or WI, set <strong>Shipping State</strong> to <strong>is</strong> and select <strong>MN</strong> and <strong>WI</strong>.</p>
     <details className="query-help-more">

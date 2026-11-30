@@ -179,8 +179,6 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     outputIds.every(id=>result.data.fields.includes(id))?result:null;
   const visibleResult=shown??lastCompatible;
   const previewCurrent=Boolean(shown && !error && !previewCancelled);
-  const previewStatus=busy?'Running preview…':previewCancelled?'Preview canceled':previewCurrent?'Up to date':'Needs refresh';
-  const previewAction=busy?'Cancel preview':'Run preview';
   const displayData=useMemo(()=>{
     if(!visibleResult)return null;
     const original=visibleResult.data;
@@ -212,6 +210,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   function cancelPreview() {
     abortPreview();
     setPreviewStartedAt(null);setPreviewCancelled(true);
+    if(view!=='preview')document.getElementById('view-tab-'+view)?.focus({preventScroll:true});
   }
   useEffect(() => {
     if (!dirty) return;
@@ -477,13 +476,6 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           <button type="button" className="secondary-btn" aria-label="Redo" title="Redo"
             disabled={historyLocked || history.index===history.entries.length-1} onClick={()=>moveHistory(1)}><Icon name="redo" size={16}/></button>
         </div>
-        <button type="button" className="primary-btn preview-run" data-current={previewCurrent && !busy}
-          aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
-          title={previewAction+' · '+previewStatus} disabled={!busy && (!hasOutput || !!pendingMove)}
-          onClick={busy?cancelPreview:()=>{setView('preview');void run(definition);}}>
-          <Icon name={busy?'stop':'play'} size={16}/>
-        </button>
-        <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
         <BuilderViewTabs view={view} onViewChange={setView} dirty={dirty} saveStatus={saveStatus}/>
       </div>
     </header>
@@ -527,20 +519,20 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
               selectedFields={definition.fields} mode={definition.mode} groupingNotice={groupingNotice} aggregations={definition.aggregations} onChange={changeFilters}/>},
         }}/>
       <section key={editorSession} ref={canvasRef} className="builder-canvas" aria-label="Dataset workspace">
+        <PreviewPane active={view==='preview'}
+          data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
+          ranAt={result?.data.ranAt} cancelled={previewCancelled}
+          canRun={hasOutput && !pendingMove} run={()=>void run(definition)} cancel={cancelPreview} count={()=>void run(definition,true)}
+          timeout={previewStartedAt!==null && previewTimeout!==undefined && previewTimeout>0?
+            <PreviewTimeout startedAt={previewStartedAt} seconds={previewTimeout}/>:undefined}
+          catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
+          rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}/>
         <div id="report-data-model" className="builder-model" role="tabpanel" aria-labelledby="view-tab-data-model"
           hidden={view!=='data-model'} tabIndex={0}>
           <SchemaViewer catalog={sourceCatalog}/>
         </div>
         <SaveDatasetPane active={view==='save'} title={title} savedName={saved?.name} dirty={dirty}
           saving={saving} blocked={saveBlocked} onSave={saveDataset}/>
-        <PreviewPane active={view==='preview'}
-          data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
-          ranAt={result?.data.ranAt} cancelled={previewCancelled}
-          retry={()=>void run(definition)} count={()=>void run(definition,true)}
-          timeout={previewStartedAt!==null && previewTimeout!==undefined && previewTimeout>0?
-            <PreviewTimeout startedAt={previewStartedAt} seconds={previewTimeout}/>:undefined}
-          catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
-          rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}/>
       </section>
       <p className="sr-only" role="status">{notice}</p>
     </main>

@@ -29,14 +29,14 @@ export function MembershipTotal({values,fields,aggregations}:{values:Record<stri
     </td>)}</tr></tfoot>;
 }
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:Error|null;
-  ranAt?:string;stale:boolean;cancelled:boolean;retry():void;count():void;
+  ranAt?:string;stale:boolean;cancelled:boolean;canRun:boolean;run():void;cancel():void;count():void;
   catalog:Catalog; columnNames?:ColumnNames; active:boolean;
   timeout?:React.ReactNode;
   rename(field:Field,name:string):void;
   move(id:string,anchor:string,after:boolean):void;
   hasFields: boolean; }
 export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,busy,error,hasFields,move,rename,
-  ranAt,stale,cancelled,retry,count,timeout}:Props) {
+  ranAt,stale,cancelled,canRun,run,cancel,count,timeout}:Props) {
   const table=useRef<HTMLTableElement>(null);
   const [widths,setWidths]=useState<Record<string,number>>({});
   const drag=useRef<{pointer:number; x:number; id:string; width:number}|null>(null);
@@ -99,8 +99,10 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
   const showCount=active && data && !stale && (data.hasMore!==undefined || data.total!==undefined);
   const showAutoFit=active && manual;
   const lastRun=active?ranAt:undefined;
+  const previewAction=busy?'Cancel preview':'Run preview';
+  const previewStatus=busy?'Running preview…':cancelled?'Preview canceled':stale?'Needs refresh':'Up to date';
   const preview=<>
-    {error && <RunError error={error} stale={Boolean(data)} retry={retry}/>}
+    {error && <RunError error={error} stale={Boolean(data)} retry={run}/>}
     {cancelled && <p className="muted preview-scope-note">Preview canceled.{data && ' Showing the last successful run.'}</p>}
     {ids.length>0 && !data && !busy && !error && !cancelled &&
       <p className="muted preview-scope-note">Run preview to load rows.</p>}
@@ -161,22 +163,27 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
           'Select a field in Objects or drag it here.'}</span>}</div>}
   </>;
   return <>
-    <div id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
-      hidden={!active} tabIndex={ids.length?undefined:0} data-library-zone="preview">
-      {preview}
-    </div>
-    {(showCount || lastRun || showAutoFit || timeout) && <footer className="preview-footer" aria-label="Preview status">
-      {(showCount || showAutoFit || timeout) && <div className="preview-footer-actions">
+    {(active || busy) && <div className="preview-submenu" role="group" aria-label="Preview controls">
+      <div className="preview-submenu-actions">
+        <button type="button" className="primary-btn preview-run" data-current={!stale && !busy}
+          aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
+          title={previewAction+' · '+previewStatus} disabled={!busy && !canRun} onClick={busy?cancel:run}>
+          <Icon name={busy?'stop':'play'} size={16}/>
+        </button>
+        <span id="preview-run-status" className={busy && !showCount?'muted':'sr-only'} role="status">{previewStatus}</span>
         {showCount && <span className="muted">{data.total===undefined?data.rows.length.toLocaleString()+' rows shown':
           data.rows.length.toLocaleString()+' of '+data.total.toLocaleString()+' rows'}</span>}
         {showCount && data.total===undefined && <button type="button" className="text-action" disabled={busy} onClick={count}>Count results</button>}
         {showAutoFit && <button type="button" className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>}
-        {timeout && !showCount && <span className="muted">Running preview…</span>}
-      </div>}
-      {(lastRun || timeout) && <div className="preview-footer-status">
+      </div>
+      {(lastRun || timeout) && <div className="preview-submenu-status">
         {lastRun && <RunTime ranAt={lastRun} stale={stale}/>}
         {timeout}
       </div>}
-    </footer>}
+    </div>}
+    <div id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
+      hidden={!active} tabIndex={ids.length?undefined:0} data-library-zone="preview">
+      {preview}
+    </div>
   </>;
 }
