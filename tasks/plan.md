@@ -1,6 +1,6 @@
 # Project file reorganization
 
-[Recommendation] Give someone opening the repository two obvious places to start. `README.md` explains how to run the builder, and `Open Report Builder.cmd` launches it on Windows. Keep the product code, shipped data, and operating instructions one directory below those entry points.
+[Recommendation] Keep `README.md` and a Windows launcher for each profile at the root. `Open Report Builder.cmd` opens the snapshot on port 8784. `Open Live PPRODW.cmd` opens the separate live workspace on port 8785. Put the product code, shipped data, and operating instructions one directory below those entry points.
 
 [High Confidence] At `71d1539` on `codex/postgres-model-catalog`, Git tracks 77 files. Of the 24 at the root, 14 are Python files and two are Markdown files. The 35 files in `ui/src/` share one directory. The root `__pycache__/` is an ignored local cache.
 
@@ -10,7 +10,8 @@
 report-builder/
   README.md                      Start here, run the app, find a guide
   AGENTS.md                      Setup and verification for an agent
-  Open Report Builder.cmd        Double-click launcher
+  Open Report Builder.cmd        Double-click snapshot launcher on port 8784
+  Open Live PPRODW.cmd           Double-click live launcher on port 8785
   pilot.ps1                      Windows build and lifecycle commands
   .gitignore
   .gitattributes
@@ -49,7 +50,7 @@ report-builder/
   tasks/                         This plan and its implementation checklist
 ```
 
-[Recommendation] This leaves six tracked files at the root. A person adding another warehouse schema starts in `data/model-definitions/`. A developer changing how PostgreSQL executes a preview starts in `backend/report_builder/postgres/`.
+[Recommendation] This leaves seven tracked files at the root. A person adding another warehouse schema starts in `data/model-definitions/`. A developer changing how PostgreSQL executes a preview starts in `backend/report_builder/postgres/`.
 
 ## Backend and data moves
 
@@ -96,7 +97,7 @@ report-builder/
 ## Documentation moves
 
 - **README and agent handoff.** Keep the platform quick starts, the test entry point, and a short directory map in the root README. Link its existing setup and test headings from `AGENTS.md`. Move the long **Use the builder** walkthrough to `docs/using-the-builder.md`.
-- **Operations.** Move the README’s warehouse snapshot instructions to `docs/operations/snapshots.md` and `docs/postgres-model-catalog.md` to `docs/operations/postgres-models.md`. Identify the default CSV profile on port 8784 and the documented live PPRODW profile on 8785.
+- **Operations.** Move the README’s warehouse snapshot instructions to `docs/operations/snapshots.md` and `docs/postgres-model-catalog.md` to `docs/operations/postgres-models.md`. Document both launchers, the live SSH prerequisite, and the shared commands for rebuilding or republishing a profile.
 - **Superset.** Move `superset-native-ui-reference.md`, `superset-integration.md`, and `superset-source-integration.md` from `docs/` to `docs/superset/` as `ui-screenshots.md`, `integration-checkpoint.md`, and `source-integration.md`. Preserve the screenshot URLs, release references, and links pinned to historical commits. Update local links used for current navigation. Point the README’s integration section to these references.
 
 ## Dependency updates
