@@ -6,10 +6,13 @@ from decimal import Decimal
 
 from psycopg import sql
 
-from model import InvalidDefinition, ModelChanged, dataset_fields, filter_operand, relative_range, summary_fields
-from model_catalog import (CatalogError, database_scope, inventory_request, inventory_response, key_check, read_inventory,
-                           special_token, unique_key)
-from preview_scope import date_range
+from report_builder.dataset_definition import (
+    InvalidDefinition, ModelChanged, dataset_fields, filter_operand, relative_range, summary_fields,
+)
+from report_builder.postgres.catalog import (
+    CatalogError, database_scope, inventory_request, inventory_response, key_check, read_inventory, special_token, unique_key,
+)
+from report_builder.postgres.preview_range import date_range
 
 
 def ident(*names):

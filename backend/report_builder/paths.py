@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+REPO_ROOT = Path(__file__).resolve().parents[2]
 PORT = int(os.environ.get("REPORT_BUILDER_PORT", "8784"))
 if not 1 <= PORT <= 65535:
     raise ValueError("REPORT_BUILDER_PORT must be between 1 and 65535.")
@@ -11,7 +11,7 @@ EXPANDED_SNAPSHOT = "csv-expanded-v2"
 DATETIME_SNAPSHOT = "csv-expanded-v2-datetime"
 WAREHOUSE_SNAPSHOT = "csv-expanded-v2-warehouse"
 SNAPSHOT_POINTER = "active-snapshot"
-BUNDLED_SNAPSHOT = HERE / "bundled-snapshot"
+BUNDLED_SNAPSHOT = REPO_ROOT / "bundled-snapshot"
 
 
 def private_home():

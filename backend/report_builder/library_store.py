@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import RLock
 from uuid import UUID, uuid4
 
-from model import InvalidDefinition, validate_definition
+from report_builder.dataset_definition import InvalidDefinition, validate_definition
 
 
 class RevisionConflict(Exception):

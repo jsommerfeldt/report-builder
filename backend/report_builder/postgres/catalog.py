@@ -10,8 +10,8 @@ import re
 import psycopg
 from psycopg import sql
 
-from model import Field, MEASURE_AGGREGATIONS
-from report_store import write_json
+from report_builder.dataset_definition import Field, MEASURE_AGGREGATIONS
+from report_builder.library_store import write_json
 
 
 CATALOG_FILE = "postgres-models.json"

@@ -33,10 +33,10 @@ pnpm --dir ui install --frozen-lockfile --ignore-scripts
 pnpm --dir ui run build
 mkdir -p "$REPORT_BUILDER_HOME/ui/dist"
 cp ui/dist/builder.js ui/dist/builder.css "$REPORT_BUILDER_HOME/ui/dist/"
-"$REPORT_BUILDER_HOME/venv/bin/python" -B app.py serve
+"$REPORT_BUILDER_HOME/venv/bin/python" -B backend/server.py serve
 ```
 
-Leave the server running. In a second terminal, set the same `REPORT_BUILDER_HOME` and run `"$REPORT_BUILDER_HOME/venv/bin/python" -B app.py open` from the repository root to open the authorized browser tab.
+Leave the server running. In a second terminal, set the same `REPORT_BUILDER_HOME` and run `"$REPORT_BUILDER_HOME/venv/bin/python" -B backend/server.py open` from the repository root to open the authorized browser tab.
 
 ## Use the builder
 
@@ -111,7 +111,7 @@ The server listens on `127.0.0.1:8784`. The private launcher authenticates the l
 Run the offline regression checks from the project directory with the pilot's Python interpreter.
 
 ```powershell
-& "$env:LOCALAPPDATA\RDWDW\ReportBuilderPilot\venv\Scripts\python.exe" -B -m unittest -v test_pilot
+& "$env:LOCALAPPDATA\RDWDW\ReportBuilderPilot\venv\Scripts\python.exe" -B -m unittest discover -s backend/tests -t backend -p test_snapshot_workspace.py -v
 ```
 
 If you set `REPORT_BUILDER_HOME`, use the interpreter in that profile instead. See [AGENTS.md](AGENTS.md) for the setup and verification handoff.
@@ -124,7 +124,7 @@ The [Superset integration checkpoint](docs/superset-integration.md) records the 
 - `ui/src/ReportWorkspace.tsx` connects the library, read-only results and editor. `LibraryClient` covers folder management, Trash and paged results. Existing report JSON without folder metadata appears in the library root.
 
 - `ui/src/ReportBuilder.tsx` renders the editor against the typed `ReportClient` interface in `ui/src/client.ts`. Browser startup, pilot authentication and the standalone mount live in `index.tsx`.
-- `model.py` defines field IDs, types and the four many-to-one relationships from Sales. `csv_source.py` executes selections against CSV data. `report_store.py` stores the ordered definition and revision. `app.py` supplies a Flask API blueprint and a standalone Windows host.
+- `backend/report_builder/dataset_definition.py` defines field IDs, types and the four many-to-one relationships from Sales. `csv_snapshot.py` executes selections against CSV data, and `library_store.py` stores ordered definitions and revisions. `backend/server.py` supplies the standalone Flask host and API.
 - The later Superset integration can supply its catalog and authenticated client, use an authorized query executor and persist Superset dataset IDs with these definitions. Superset-specific publication, Explore, dynamic mapping and row/column policies require testing against the selected fork.
 
 The React baseline follows the upstream [Superset 6.1.0 frontend manifest](https://github.com/apache/superset/blob/6.1.0/superset-frontend/package.json). The standalone host uses the same Python web framework as [Superset's app factory](https://github.com/apache/superset/blob/6.1.0/superset/app.py).

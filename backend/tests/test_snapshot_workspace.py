@@ -11,11 +11,11 @@ from unittest.mock import patch
 
 from itsdangerous import URLSafeTimedSerializer
 
-from app import make_app
-from csv_source import CsvSnapshot, file_hash
-from local_paths import BUNDLED_SNAPSHOT, LEGACY_SNAPSHOT, ORIGIN, SNAPSHOT_POINTER, WAREHOUSE_SNAPSHOT, active_snapshot
-from model import CSV_COLUMNS, CSV_COLUMNS_WITH_DATETIME, CSV_COLUMNS_WITH_WAREHOUSES, LEGACY_COLUMNS, InvalidDefinition
-from report_store import ReportStore
+from server import make_app
+from report_builder.csv_snapshot import CsvSnapshot, file_hash
+from report_builder.paths import BUNDLED_SNAPSHOT, LEGACY_SNAPSHOT, ORIGIN, SNAPSHOT_POINTER, WAREHOUSE_SNAPSHOT, active_snapshot
+from report_builder.dataset_definition import CSV_COLUMNS, CSV_COLUMNS_WITH_DATETIME, CSV_COLUMNS_WITH_WAREHOUSES, LEGACY_COLUMNS, InvalidDefinition
+from report_builder.library_store import ReportStore
 
 
 class PilotTest(unittest.TestCase):
@@ -931,7 +931,7 @@ class PilotTest(unittest.TestCase):
         child = store.change_folder("create", {"name":"West","parentId":parent["id"]})
         report = store.save({"name":"Weekly","definition":self.d,"folderId":parent["id"]})
         moved_at = datetime.fromisoformat(report["updated"]) + timedelta(days=1)
-        with patch("report_store.datetime") as clock:
+        with patch("report_builder.library_store.datetime") as clock:
             clock.now.return_value = moved_at
             store.change_folder("delete", {"revision":1}, parent["id"])
         self.assertEqual(store.library()["folders"], [{**child,"parentId":None,"revision":2}])

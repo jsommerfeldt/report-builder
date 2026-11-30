@@ -19,14 +19,14 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from itsdangerous import URLSafeTimedSerializer
 
-from app import make_app
-from csv_source import CsvSnapshot
-from linked_server import render_select
-from local_paths import BUNDLED_SNAPSHOT, ORIGIN
-from model import InvalidDefinition, ModelChanged, ModelUnavailable
-from model_catalog import CatalogError, build_catalog, read_transaction, special_token
-from postgres_source import DEFAULT_CONFIG, PostgresSources
-from report_store import ReportStore
+from server import make_app
+from report_builder.csv_snapshot import CsvSnapshot
+from report_builder.postgres.linked_server import render_select
+from report_builder.paths import BUNDLED_SNAPSHOT, ORIGIN
+from report_builder.dataset_definition import InvalidDefinition, ModelChanged, ModelUnavailable
+from report_builder.postgres.catalog import CatalogError, build_catalog, read_transaction, special_token
+from report_builder.postgres.source import DEFAULT_CONFIG, PostgresSources
+from report_builder.library_store import ReportStore
 
 
 REFERENCE = """

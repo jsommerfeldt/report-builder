@@ -2,8 +2,8 @@
 
 from datetime import date, timedelta
 
-from model import InvalidDefinition, relative_range
-from model_catalog import field_definition, special_token
+from report_builder.dataset_definition import InvalidDefinition, relative_range
+from report_builder.postgres.catalog import field_definition, special_token
 
 
 DEFAULT_DAYS = 7

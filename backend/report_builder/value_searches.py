@@ -4,7 +4,7 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from threading import BoundedSemaphore, Lock
 
-from model import InvalidDefinition, ModelUnavailable, SearchCancelled
+from report_builder.dataset_definition import InvalidDefinition, ModelUnavailable, SearchCancelled
 
 
 class ValueRead:

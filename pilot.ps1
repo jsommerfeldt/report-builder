@@ -11,7 +11,7 @@ if ($env:REPORT_BUILDER_HOME) {
     $pilotHome = $env:REPORT_BUILDER_HOME
 }
 $python = Join-Path $pilotHome 'venv/Scripts/python.exe'
-$server = Join-Path $PSScriptRoot 'app.py'
+$server = Join-Path (Join-Path $PSScriptRoot 'backend') 'server.py'
 $port = 8784
 if ($env:REPORT_BUILDER_PORT -and (-not [int]::TryParse($env:REPORT_BUILDER_PORT, [ref]$port) -or $port -lt 1 -or $port -gt 65535)) {
     throw 'REPORT_BUILDER_PORT must be between 1 and 65535.'
@@ -121,7 +121,7 @@ if ($Action -eq 'SyncModels') {
 }
 if ($Action -in 'Export','Activate','Rollback') {
     $snapshotAction = @{ Export='stage'; Activate='activate'; Rollback='rollback' }[$Action]
-    & $python -B (Join-Path $PSScriptRoot 'export_csv.py') $snapshotAction
+    & $python -B (Join-Path $PSScriptRoot 'backend/export_snapshot.py') $snapshotAction
     if ($LASTEXITCODE) { throw "The snapshot action $snapshotAction failed." }
     return
 }
@@ -131,7 +131,10 @@ if ($Action -eq 'Stop') {
     if ($state -eq 'Stopped') { return }
     $listener = Get-NetTCPConnection -State Listen -LocalAddress '127.0.0.1' -LocalPort $port
     $owner = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $listener.OwningProcess)
-    if ($owner.Name -ne 'python.exe' -or -not $owner.CommandLine.Contains($server) -or $owner.CommandLine -notmatch '\bserve\s*$') {
+    # Accept the previous entry point for a listener started before the move.
+    $entryPoints = @($server, (Join-Path $PSScriptRoot 'app.py')) | ForEach-Object { [regex]::Escape($_) }
+    $servePattern = '(?:^|\s)(?<quote>"?)(?:' + ($entryPoints -join '|') + ')\k<quote>\s+serve\s*$'
+    if ($owner.Name -ne 'python.exe' -or $owner.CommandLine -notmatch $servePattern) {
         throw 'The listener could not be identified as this pilot.'
     }
     Stop-Process -Id $owner.ProcessId -ErrorAction Stop

@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from psycopg import sql
 
-from model import InvalidDefinition, ModelUnavailable, SearchCancelled
+from report_builder.dataset_definition import InvalidDefinition, ModelUnavailable, SearchCancelled
 
 
 LINKED_DSN = "ssh-openquery://LFSQLPPRO/PPRODW"

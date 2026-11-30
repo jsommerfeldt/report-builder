@@ -16,11 +16,11 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from waitress import serve
 from werkzeug.exceptions import HTTPException
 
-from csv_source import CsvSnapshot
-from local_paths import HERE, ORIGIN, PORT, active_snapshot, private_home
-from model import InvalidDefinition, ModelChanged, ModelUnavailable, SearchCancelled
-from report_store import LibraryConflict, NameConflict, ReportStore, RevisionConflict, check_revision
-from value_reads import ValueReads
+from report_builder.csv_snapshot import CsvSnapshot
+from report_builder.paths import REPO_ROOT, ORIGIN, PORT, active_snapshot, private_home
+from report_builder.dataset_definition import InvalidDefinition, ModelChanged, ModelUnavailable, SearchCancelled
+from report_builder.library_store import LibraryConflict, NameConflict, ReportStore, RevisionConflict, check_revision
+from report_builder.value_searches import ValueReads
 
 
 MAX_DATASET_BYTES = 4 * 1024 * 1024
@@ -254,12 +254,12 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
 
     @app.get("/")
     def index():
-        return send_file(HERE / "ui" / "index.html")
+        return send_file(REPO_ROOT / "ui" / "index.html")
 
     @app.get("/assets/<name>")
     def asset(name):
         if name in ("mark.svg", "superset-logo-horiz.png"):
-            return send_file(HERE / "ui" / name)
+            return send_file(REPO_ROOT / "ui" / name)
         if name in ("builder.js", "builder.css"):
             return send_file(assets / name)
         abort(404)
@@ -279,8 +279,8 @@ def main():
     args = parser.parse_args()
     home = private_home()
     if args.action == "sync-models":
-        from model_catalog import CatalogError
-        from postgres_source import DEFAULT_CONFIG, DSN_VARIABLE, MODEL_VARIABLE, PostgresSources
+        from report_builder.postgres.catalog import CatalogError
+        from report_builder.postgres.source import DEFAULT_CONFIG, DSN_VARIABLE, MODEL_VARIABLE, PostgresSources
 
         dsn = os.environ.get(DSN_VARIABLE, "").strip()
         if not dsn:
@@ -313,7 +313,7 @@ def main():
     if not all((assets / name).is_file() for name in ("builder.js", "builder.css")):
         raise RuntimeError("Build the local frontend first.")
     if dsn := os.environ.get("REPORT_BUILDER_POSTGRES_DSN", "").strip():
-        from postgres_source import PostgresSources
+        from report_builder.postgres.source import PostgresSources
 
         source = PostgresSources(dsn, home)
     else:

@@ -16,7 +16,7 @@ $env:REPORT_BUILDER_POSTGRES_DSN = 'service=report_builder'
 .\pilot.ps1 -Action Start
 ```
 
-For macOS or Linux, use the [manual setup](../README.md#manual-setup-on-macos-or-linux), install `backend/requirements/postgres.txt` into the same virtual environment, set the connection variable, and run `python -B app.py sync-models` with that interpreter before starting the app.
+For macOS or Linux, use the [manual setup](../README.md#manual-setup-on-macos-or-linux), install `backend/requirements/postgres.txt` into the same virtual environment, set the connection variable, and run `python -B backend/server.py sync-models` with that interpreter before starting the app.
 
 `models/cognos.json` targets `pprodw_cognos.public`. Set `REPORT_BUILDER_MODEL_CONFIG` to the path of an approved JSON mapping for another schema or curated reporting views. Use a separate local profile when evaluating another connection. With the connection variable unset, the standard setup uses the bundled CSVs.
 
@@ -57,7 +57,7 @@ Preview and filter suggestions read live rows. Suggestions use the preview range
 Set `REPORT_BUILDER_TEST_POSTGRES_DSN` to a disposable PostgreSQL database login that can create roles and schemas. Install the optional PostgreSQL requirements and run the following with the pilot's Python.
 
 ```text
-python -B -m unittest -v test_pilot test_postgres_models
+python -B -m unittest discover -s backend/tests -t backend -p "test_*.py" -v
 ```
 
 The integration tests use temporary schemas and a separate read-only login. They load the complete bundled Sales snapshot and reconcile row counts and the three measure totals by company and combined. Smaller fixtures cover both starting models, role-specific relationships, category totals, placeholder values, catalog changes, and a composite foreign key in a separate schema.

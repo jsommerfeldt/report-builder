@@ -11,10 +11,11 @@ from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from csv_source import CsvSnapshot, control_amount, file_hash
-from local_paths import (DATETIME_SNAPSHOT, EXPANDED_SNAPSHOT, HERE, LEGACY_SNAPSHOT, SNAPSHOT_POINTER,
-                         WAREHOUSE_SNAPSHOT, private_home)
-from model import COMPANIES, CSV_COLUMNS_WITH_WAREHOUSES, MEASURES
+from report_builder.csv_snapshot import CsvSnapshot, control_amount, file_hash
+from report_builder.dataset_definition import COMPANIES, CSV_COLUMNS_WITH_WAREHOUSES, MEASURES
+from report_builder.paths import (
+    DATETIME_SNAPSHOT, EXPANDED_SNAPSHOT, LEGACY_SNAPSHOT, REPO_ROOT, SNAPSHOT_POINTER, WAREHOUSE_SNAPSHOT, private_home,
+)
 
 SUMMARY_DIMENSIONS = ("sales.company", "product.commoditydescription", "customer.customerregiondescription",
                       "trip.tripnumber", "warehouse.warehousecompany", "warehouse.warehouse", "warehouse.warehousedesc")
@@ -24,7 +25,7 @@ SUMMARY_FIELDS = (*SUMMARY_DIMENSIONS, *(f"sales.{measure}" for measure in MEASU
 def warehouse_environment():
     url = os.environ.get("RDWDW_URL")
     if not url:
-        env_file = Path(os.environ.get("RDWDW_ENV_FILE", HERE.parents[1] / "rdwdw" / ".env"))
+        env_file = Path(os.environ.get("RDWDW_ENV_FILE", REPO_ROOT.parents[1] / "rdwdw" / ".env"))
         if not env_file.is_file():
             raise RuntimeError("Set RDWDW_URL or provide the warehouse .env path in RDWDW_ENV_FILE.")
         for line in env_file.read_text(encoding="utf-8-sig").splitlines():
@@ -48,7 +49,7 @@ def warehouse_environment():
 
 def write_snapshot(folder):
     command = [shutil.which("psql") or "psql", "-X", "-w", "-qAt", "-v", "stream_rows=on",
-               "-f", str(HERE / "sales_pilot.sql")]
+               "-f", str(Path(__file__).with_name("export_sales_snapshot.sql"))]
     controls = None
     source_summary = {}
     with ExitStack() as files:

@@ -10,18 +10,22 @@ from pathlib import Path
 import psycopg
 from psycopg_pool import ConnectionPool
 
-from csv_source import CsvSnapshot
-from linked_server import LINKED_DSN, read_linked_transaction
-from local_paths import HERE, active_snapshot
-from model import (InvalidDefinition, LEGACY_COMPANY, ModelChanged, ModelUnavailable, PREVIEW_LIMIT,
-                   summary_fields, validate_definition, validate_filters)
-from model_catalog import (CATALOG_FILE, DEFINITION_VERSION, CatalogError, build_catalog, client_catalog,
-                           field_signature, publish_catalog, read_transaction, source_fields, special_token)
-from postgres_query import Query
-from preview_scope import date_range, date_window
+from report_builder.csv_snapshot import CsvSnapshot
+from report_builder.dataset_definition import (
+    LEGACY_COMPANY, PREVIEW_LIMIT, InvalidDefinition, ModelChanged, ModelUnavailable,
+    summary_fields, validate_definition, validate_filters,
+)
+from report_builder.paths import REPO_ROOT, active_snapshot
+from report_builder.postgres.catalog import (
+    CATALOG_FILE, DEFINITION_VERSION, CatalogError, build_catalog, client_catalog,
+    field_signature, publish_catalog, read_transaction, source_fields, special_token,
+)
+from report_builder.postgres.linked_server import LINKED_DSN, read_linked_transaction
+from report_builder.postgres.preview_range import date_range, date_window
+from report_builder.postgres.query import Query
 
 
-DEFAULT_CONFIG = HERE / "models" / "cognos.json"
+DEFAULT_CONFIG = REPO_ROOT / "models" / "cognos.json"
 DSN_VARIABLE = "REPORT_BUILDER_POSTGRES_DSN"
 MODEL_VARIABLE = "REPORT_BUILDER_MODEL_CONFIG"
 

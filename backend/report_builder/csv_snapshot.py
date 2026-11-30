@@ -9,9 +9,11 @@ from decimal import Decimal
 from pathlib import Path
 from statistics import median
 
-from model import (BY_ID, COMPANIES, CSV_COLUMNS, CSV_COLUMNS_WITH_DATETIME, CSV_COLUMNS_WITH_WAREHOUSES, ENTITIES, FIELDS,
-                   LEGACY_COLUMNS, LEGACY_COMPANY, MEASURES, PREVIEW_LIMIT, RELATIONSHIPS, SALES_GRAIN, InvalidDefinition,
-                   STARTER, dataset_fields, describe_table, filter_operand, relative_range, summary_fields, validate_definition)
+from report_builder.dataset_definition import (
+    BY_ID, COMPANIES, CSV_COLUMNS, CSV_COLUMNS_WITH_DATETIME, CSV_COLUMNS_WITH_WAREHOUSES, ENTITIES, FIELDS,
+    LEGACY_COLUMNS, LEGACY_COMPANY, MEASURES, PREVIEW_LIMIT, RELATIONSHIPS, SALES_GRAIN, STARTER, InvalidDefinition,
+    dataset_fields, describe_table, filter_operand, relative_range, summary_fields, validate_definition,
+)
 
 
 def matches_filter(actual, field, op, expected, case_sensitive):
