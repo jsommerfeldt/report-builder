@@ -85,7 +85,7 @@ export function SchemaViewer({catalog,title}:{catalog:Catalog;title?:string}) {
           <div className="schema-controls">
             <label className="schema-picker">Table
               <select value={selected.id} title={selected.relation} onChange={e=>select(e.target.value)}>
-                {tables.map(table=><option key={table.id} value={table.id}>{table.label} · {table.relation}</option>)}
+                {tables.map(table=><option key={table.id} value={table.id}>{table.label} ({table.relation})</option>)}
               </select>
             </label>
           </div>
