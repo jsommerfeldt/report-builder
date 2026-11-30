@@ -8,7 +8,7 @@ export const builderHelp={
       <li>Choose fields in <strong>Objects</strong>. Open <strong>Fields</strong> to reorder or summarize them.</li>
       <li>Drag a field to <strong>Filters</strong> to choose which rows to keep.</li>
       <li>Use <strong>Run preview</strong> in the title bar to see results. During a timed preview, the bar shows how much time is left.</li>
-      <li>Use <strong>Save dataset</strong> in the title bar to keep your setup.</li>
+      <li>Open the <strong>Save Dataset</strong> tab to name and save your setup.</li>
     </ol>
   </div>,
 };

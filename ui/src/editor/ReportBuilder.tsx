@@ -1,13 +1,15 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Catalog, Collision, ColumnNames, datasetFields, Definition, Field, Formula, Order, Preview, ReportClient, ReportFilter,
-  RequestError, resultLabel, SavedInfo, SavedReport, summarizes} from '../client';
+import {Catalog, ColumnNames, datasetFields, Definition, Field, Formula, Order, Overwrite, Preview, ReportClient, ReportFilter,
+  resultLabel, SavedInfo, SavedReport, summarizes} from '../client';
 import {Modal} from '../shared/Modal';
 import {ObjectsPane} from './ObjectsPane';
 import {Icon} from '../shared/Icon';
 import {PreviewPane} from '../preview/PreviewPane';
 import {BuilderView,BuilderViewTabs} from '../preview/BuilderViewTabs';
+import {SchemaViewer} from '../data-model/SchemaViewer';
 import {FilterEditor,FiltersPanel,newFilterRule} from './filters/FiltersPanel';
 import {EditorLayout} from './EditorLayout';
+import {SaveDatasetPane} from './SaveDatasetPane';
 import {FieldsPanel} from './fields/FieldsPanel';
 import {MeasureEditor} from './fields/MeasureEditor';
 import {CustomFieldEditor} from './fields/CustomFieldEditor';
@@ -111,8 +113,8 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const fieldsListScroll=useRef(0);
   const [baseTitle,setBaseTitle]=useState(title);
   const [renaming,setRenaming]=useState(false);
-  const [collision,setCollision]=useState<Collision|null>(null);
   const [saved, setSaved] = useState<SavedInfo | null>(initialReport??null);
+  const [saving,setSaving]=useState(false);
   const [baseline, setBaseline] = useState(definitionKey(initial));
   const [result, setResult] = useState<{data:Preview; key:string} | null>(null);
   const [previewStartedAt,setPreviewStartedAt]=useState<number|null>(null);
@@ -120,7 +122,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const previewTimeout=sourceCatalog.previewTimeoutSeconds;
   const [previewCancelled,setPreviewCancelled]=useState(false);
   const [previewFailure,setPreviewFailure]=useState<{key:string;error:Error}|null>(null);
-  const [dialog, setDialog] = useState<'save' | 'open' | null>(null);
+  const [savedListOpen,setSavedListOpen]=useState(false);
   const [name, setName] = useState('');
   const [listing,setListing] = useState<SavedInfo[]>([]);
   const [working,setWorking] = useState(false);
@@ -141,7 +143,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const fieldsTarget=!!pickedField && pickedField.source!=='fields';
   const filtersTarget=!!pickedField && pickedField.source!=='filters';
   const filtersAcceptDrop=!filterEditor;
-  const historyLocked=renaming || !!dialog || !!pickedField || !!measureEditor || (filtersOpen && !!filterEditor);
+  const historyLocked=renaming || saving || savedListOpen || !!pickedField || !!measureEditor || (filtersOpen && !!filterEditor);
   const [notice,setNotice] = useState('');
   const previewRequest=useRef<AbortController|null>(null);
   const selectedFields=definition.fields.filter(id=>id!==pendingMove);
@@ -162,6 +164,8 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const summaryIds=useMemo(()=>summaryFields(definition,byId),[definition,byId]);
   const outputIds=grouped?summaryIds:definition.fields;
   const hasOutput=outputIds.length>0;
+  const saveBlocked=!hasOutput?'Choose a field in Objects before saving.':
+    renaming || pendingMove || measureEditor?'Finish the current edit before saving.':undefined;
   const lookup=useCallback((field:string,query:string,offset:number,signal?:AbortSignal)=>
     client.values(field,query,offset,definition.version,{source:definition.source,catalogRevision:definition.catalogRevision},signal),
   [client,definition.version,definition.source,definition.catalogRevision]);
@@ -411,7 +415,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   }
   function discardOK() { return !dirty || window.confirm('Discard unsaved dataset changes?'); }
   async function openList() {
-    setModalError(''); setListing([]); setDialog('open'); setWorking(true);
+    setModalError(''); setListing([]); setSavedListOpen(true); setWorking(true);
     try { setListing(await client.list()); } catch(e) { setModalError(message(e)); } finally {setWorking(false);}
   }
   async function openReport(id:string) {
@@ -429,21 +433,19 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
       setSaved(r); setBaseTitle(r.name); setRenaming(false); setBaseline(definitionKey(opened));
       abortPreview();
       setPreviewStartedAt(null);setPreviewFailure(null);setPreviewCancelled(false);setResult(null);
-      setDialog(null);setNotice('Dataset opened');
+      setSavedListOpen(false);setNotice('Dataset opened');
     } catch(e) {setModalError(message(e));} finally {setWorking(false);}
   }
-  async function save(e:React.FormEvent) {
-    e.preventDefault(); if (working || !name.trim() || !hasOutput) return;
-    setWorking(true); setModalError('');
-    try { const overwrite=collision?{id:collision.id,revision:collision.revision}:undefined;
-      const r=await client.save(name.trim(),definition,saved,overwrite,folderId);
-      setSaved(r); changeTitle(r.name); setBaseTitle(r.name); setBaseline(definitionKey(r.definition)); setDialog(null); setCollision(null); setNotice('Dataset saved');
-    } catch(e) {
-      setCollision(e instanceof RequestError && e.overwriteTarget ? e.overwriteTarget : null);
-      if (!(e instanceof RequestError && e.overwriteTarget)) setModalError(message(e));
-    } finally {setWorking(false);}
+  async function saveDataset(datasetName:string,overwrite?:Overwrite) {
+    setSaving(true);
+    try {
+      const report=await client.save(datasetName,definition,saved,overwrite,folderId);
+      setSaved(report);
+      changeDraft(draft=>draft.title===title?{...draft,title:report.name}:draft);
+      setBaseTitle(report.name);
+      setBaseline(definitionKey(report.definition));
+    } finally {setSaving(false);}
   }
-  const close=() => {if (!working) setDialog(null);};
   return <div className="shell" onKeyDown={e=>{
     const target=e.target as HTMLElement;
     if(openPanels.length && !pickedField && e.key==='Escape' && !e.defaultPrevented && !target.closest('dialog[open]')){
@@ -471,7 +473,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           <PreviewTimeout startedAt={previewStartedAt} seconds={previewTimeout}/>}
       </div>
       <div className="editor-actions">
-        {!onReports && <button type="button" className="secondary-btn" onClick={openList}>
+        {!onReports && <button type="button" className="secondary-btn" disabled={saving} onClick={openList}>
           <Icon name="folder" size={16}/>Saved datasets</button>}
         <div className="editor-history" role="group" aria-label="Edit history">
           <button type="button" className="secondary-btn" aria-label="Undo" title="Undo"
@@ -479,23 +481,14 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           <button type="button" className="secondary-btn" aria-label="Redo" title="Redo"
             disabled={historyLocked || history.index===history.entries.length-1} onClick={()=>moveHistory(1)}><Icon name="redo" size={16}/></button>
         </div>
-        <div className="editor-dataset-actions" role="group" aria-label="Dataset actions">
-          <button type="button" className="primary-btn save-dataset" data-dirty={dirty}
-            aria-label="Save dataset" title={'Save dataset · '+saveStatus}
-            aria-describedby="dataset-save-status" disabled={!hasOutput || renaming || !!pendingMove || !!measureEditor}
-            onClick={()=>{setCollision(null);setModalError('');setName(title);setDialog('save');}}>
-            <Icon name="save" size={16}/>
-          </button>
-          <span id="dataset-save-status" className="sr-only" role="status">{saveStatus}</span>
-          <button type="button" className="primary-btn preview-run" data-current={previewCurrent && !busy}
-            aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
-            title={previewAction+' · '+previewStatus} disabled={!busy && (!hasOutput || !!pendingMove)}
-            onClick={busy?cancelPreview:()=>{setView('preview');void run(definition);}}>
-            <Icon name={busy?'stop':'play'} size={16}/>
-          </button>
-          <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
-        </div>
-        <BuilderViewTabs view={view} onViewChange={setView}/>
+        <button type="button" className="primary-btn preview-run" data-current={previewCurrent && !busy}
+          aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
+          title={previewAction+' · '+previewStatus} disabled={!busy && (!hasOutput || !!pendingMove)}
+          onClick={busy?cancelPreview:()=>{setView('preview');void run(definition);}}>
+          <Icon name={busy?'stop':'play'} size={16}/>
+        </button>
+        <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
+        <BuilderViewTabs view={view} onViewChange={setView} dirty={dirty} saveStatus={saveStatus}/>
       </div>
     </header>
     </div>
@@ -537,24 +530,23 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
               editor={filterEditor} setEditor={setFilterEditor} drop={dropField} onInteraction={id=>trackField('filters',id)}
               selectedFields={definition.fields} mode={definition.mode} groupingNotice={groupingNotice} aggregations={definition.aggregations} onChange={changeFilters}/>},
         }}/>
-      <PreviewPane key={editorSession} paneRef={canvasRef} view={view}
-        data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
-        ranAt={result?.data.ranAt} cancelled={previewCancelled}
-        retry={()=>void run(definition)} count={()=>void run(definition,true)}
-        catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
-        rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}/>
+      <section key={editorSession} ref={canvasRef} className="builder-canvas" aria-label="Dataset workspace">
+        <PreviewPane active={view==='preview'}
+          data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
+          ranAt={result?.data.ranAt} cancelled={previewCancelled}
+          retry={()=>void run(definition)} count={()=>void run(definition,true)}
+          catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
+          rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}/>
+        <div id="report-data-model" className="builder-model" role="tabpanel" aria-labelledby="view-tab-data-model"
+          hidden={view!=='data-model'} tabIndex={0}>
+          <SchemaViewer catalog={sourceCatalog}/>
+        </div>
+        <SaveDatasetPane active={view==='save'} title={title} savedName={saved?.name} dirty={dirty}
+          saving={saving} blocked={saveBlocked} onSave={saveDataset}/>
+      </section>
       <p className="sr-only" role="status">{notice}</p>
     </main>
-    {dialog==='save' && <Modal title={collision?'Replace saved dataset?':'Save dataset'} close={close}><form onSubmit={save}>
-      {collision ? <p className="modal-note">Replace the saved definition of <strong>{collision.name}</strong> with this dataset?
-        {saved && <> Your previously saved dataset, <strong>{saved.name}</strong>, will keep its own definition.</>}</p> : <>
-      <label className="input-label" htmlFor="report-name">Dataset name</label><input className="name-input" id="report-name" maxLength={80} required autoFocus
-        value={name} onFocus={e => e.target.select()} onChange={e => setName(e.target.value)}/></>}
-      {modalError && <p role="alert" className="alert">{modalError}</p>}
-      <footer><button type="button" className="secondary-btn" onClick={collision?()=>setCollision(null):close} disabled={working}>{collision?'Go back':'Cancel'}</button>
-        <button className="primary-btn" type="submit" disabled={working || !name.trim()}>{working?'Saving…':collision?'Replace dataset':'Save'}</button></footer>
-    </form></Modal>}
-    {dialog==='open' && <Modal title="Saved datasets" close={close}>
+    {savedListOpen && <Modal title="Saved datasets" close={()=>{if(!working)setSavedListOpen(false);}}>
       {working && <p role="status" className="modal-note">Loading…</p>}
       {!!modalError && <p role="alert" className="alert">{modalError}</p>}
       {!working && !modalError && !listing.length && <p className="modal-note">Your saved datasets will appear here.</p>}

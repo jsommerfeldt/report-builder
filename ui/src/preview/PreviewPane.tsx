@@ -4,9 +4,7 @@ import {Icon} from '../shared/Icon';
 import {ReorderMotion} from '../shared/ReorderMotion';
 import {showPreviewInsertionLine} from './previewInsertionLine';
 import {EditableColumnName} from '../shared/EditableColumnName';
-import {SchemaViewer} from '../data-model/SchemaViewer';
 import {RunError,RunTime} from './PreviewControls';
-import type {BuilderView} from './BuilderViewTabs';
 
 const dollars = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD'});
 const quantity = new Intl.NumberFormat('en-US', {maximumFractionDigits:4});
@@ -32,12 +30,11 @@ export function MembershipTotal({values,fields,aggregations}:{values:Record<stri
 }
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:Error|null;
   ranAt?:string;stale:boolean;cancelled:boolean;retry():void;count():void;
-  catalog:Catalog; columnNames?:ColumnNames; paneRef:React.Ref<HTMLElement>;
-  view:BuilderView;
+  catalog:Catalog; columnNames?:ColumnNames; active:boolean;
   rename(field:Field,name:string):void;
   move(id:string,anchor:string,after:boolean):void;
   hasFields: boolean; }
-export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef,view,busy,error,hasFields,move,rename,
+export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,busy,error,hasFields,move,rename,
   ranAt,stale,cancelled,retry,count}:Props) {
   const table=useRef<HTMLTableElement>(null);
   const [widths,setWidths]=useState<Record<string,number>>({});
@@ -45,7 +42,6 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
   const moving=useRef<{pointer:number;x:number;id:string;grip:number;motion:ReorderMotion|null}|null>(null);
   const dragged=useRef(false);
   const insertion=useRef<HTMLDivElement|null>(null);
-  const previewActive=view==='preview';
   const membership=ids.some(id=>byId[id].membership);
   function clearInsertion(){
     insertion.current?.remove();
@@ -168,14 +164,8 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
         {!busy && <span>{hasFields?'Choose a column to group by or add a measure.':
           'Select a field in Objects or drag it here.'}</span>}</div>}
   </>;
-  return <section ref={paneRef} className="builder-canvas" aria-label="Dataset workspace">
-    <div id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
-      hidden={!previewActive} tabIndex={ids.length?undefined:0} data-library-zone="preview">
-      {preview}
-    </div>
-    <div id="report-data-model" className="builder-model" role="tabpanel" aria-labelledby="view-tab-data-model"
-      hidden={previewActive} tabIndex={0}>
-      <SchemaViewer catalog={catalog}/>
-    </div>
-  </section>;
+  return <div id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
+    hidden={!active} tabIndex={ids.length?undefined:0} data-library-zone="preview">
+    {preview}
+  </div>;
 }
