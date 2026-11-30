@@ -38,9 +38,9 @@ $env:REPORT_BUILDER_POSTGRES_DSN = 'service=pprodw_cognos dbname=pprodw_cognos'
 .\pilot.ps1 -Action Start
 ```
 
-Reuse the same profile and port for **Open**, **Status**, and **Stop**. Look for **Live PPRODW** in the workspace header. Preview uses the dataset’s filters. To limit a run to certain dates, add **Reporting Date** or **Order Date** in Filters. Preview displays up to 50 results. **Count results** runs an exact count.
+Reuse the same profile and port for **Open**, **Status**, and **Stop**. Look for **Live PPRODW** in the workspace header. Preview uses the dataset’s filters and displays up to 50 results in the order PostgreSQL returns them. To limit a run to certain dates, add **Reporting Date** or **Order Date** in Filters. **Count results** runs an exact count.
 
-The app uses pooled, read-only PostgreSQL transactions. PostgreSQL cancels preview statements after 30 seconds. **Cancel preview** and **Cancel run** send a cancellation request to PostgreSQL when clicked. Filter lookups have a 10-second statement timeout. [PostgreSQL statement timeout](https://www.postgresql.org/docs/14/runtime-config-client.html#GUC-STATEMENT-TIMEOUT)
+The app uses pooled, read-only PostgreSQL transactions. PostgreSQL cancels preview statements after 30 seconds. **Cancel preview** and **Cancel run** send a cancellation request to PostgreSQL when clicked. Filter value lookups have a 15-second statement timeout. [PostgreSQL statement timeout](https://www.postgresql.org/docs/14/runtime-config-client.html#GUC-STATEMENT-TIMEOUT)
 
 ## Publish and review a model
 
@@ -49,13 +49,13 @@ The app uses pooled, read-only PostgreSQL transactions. PostgreSQL cancels previ
 3. Review the discovered **Purchase Orders** fields, the company lookup, and the trip and date display labels against the approved connection. Cognos uses `purchaseorder`, `purchaseorderline`, and `purchaseorderstatus`. **Product Cost** supports counts pending confirmation of its meaning and additivity.
 4. Run Preview with the same filters in the builder and a reference PostgreSQL query. Include both source and output filters, a missing dimension member, sorted pages, and a saved dataset reopen. Keep a previous copy of the model mapping for rollback. A renamed or retyped field or a changed relationship can require repair before an affected dataset can run.
 
-Preview and filter suggestions read live rows. Suggestions use the other enabled input filters. The local library and editor open from the published catalog during a warehouse outage. After a catalog change, open an affected dataset and choose replacements on **Review dataset fields**. Save from the editor to apply them. Older Sales definitions open with their original company and reporting-date scope as editable filters.
+Filter suggestions come directly from the field’s dimension table and can include values that have no matching transactions. Enter fact filter values manually. The local library and editor open from the published catalog during a warehouse outage. After a catalog change, open an affected dataset and choose replacements on **Review dataset fields**. Save from the editor to apply them. Older Sales definitions open with their original company and reporting-date scope as editable filters.
 
 ## Query behavior
 
 - Category filters select facts through customer membership. Grouping by categories shows every category of a qualifying fact, including groups that overlap. A report can group through one category relationship at a time. **Total before output filters** counts each input fact once and appears when the page contains groups.
 - Special trip and date labels resolve by key. Hover over a labelled value to see its source value and key. Date ranges and relative periods exclude the missing-date placeholder. Include it explicitly with **is**. The shipping ZIP, warehouse code, and purchase order number remain character values when PostgreSQL supplies them as text.
-- PostgreSQL queries use declared keys and explicit sorts for stable ordering. The server applies row and column access through the reporting connection and returns a bounded page. It reports model changes or connection failures through the existing Preview and library workflow.
+- Saved dataset runs use declared keys and configured sorts for stable pagination. The server applies row and column access through the reporting connection. It reports model changes or connection failures through the existing Preview and library workflow.
 
 ## Verify in a disposable database
 

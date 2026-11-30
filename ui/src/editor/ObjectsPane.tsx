@@ -3,11 +3,10 @@ import {Catalog, Entity} from '../client';
 import {DropField, useFieldDrag} from './useFieldDrag';
 import {entityIcon,Icon} from '../shared/Icon';
 
-export function ObjectsPane({catalog,fields,selectField,drop,onInteraction,onPreviewHover}: {
+export function ObjectsPane({catalog,fields,selectField,drop,onInteraction}: {
   catalog:Catalog; fields:string[]; selectField(id:string):void; drop:DropField; onInteraction(field:string|null):void;
-  onPreviewHover(active:boolean):void;
 }) {
-  const {begin,moved}=useFieldDrag(drop,'objects',onInteraction,onPreviewHover);
+  const {begin,moved}=useFieldDrag(drop,'objects',onInteraction);
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<Entity[]>([]);
   const [collapsedMatches,setCollapsedMatches]=useState<Entity[]>([]);

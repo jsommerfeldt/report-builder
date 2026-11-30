@@ -14,12 +14,12 @@ from psycopg_pool import ConnectionPool
 from report_builder.csv_snapshot import CsvSnapshot
 from report_builder.dataset_definition import (
     LEGACY_COMPANY, PREVIEW_LIMIT, InvalidDefinition, ModelChanged, ModelUnavailable,
-    summary_fields, validate_definition, validate_filters,
+    summary_fields, validate_definition,
 )
 from report_builder.paths import REPO_ROOT, active_snapshot
 from report_builder.postgres.catalog import (
     CATALOG_FILE, DEFINITION_VERSION, CatalogError, build_catalog, client_catalog,
-    field_signature, publish_catalog, read_transaction, source_fields, special_token,
+    field_signature, is_dimension_field, publish_catalog, read_transaction, source_fields, special_token,
 )
 from report_builder.postgres.preview_range import date_window
 from report_builder.postgres.query import Query
@@ -284,18 +284,20 @@ class PostgresSources:
         definition = editor_filters(self._resolve(catalog, draft)[1])
         return {"definition": definition}
 
-    def preview(self, raw, *, offset=0, limit=PREVIEW_LIMIT, now=None, range_=None, exact_total=False, read=None):
+    def preview(self, raw, *, offset=0, limit=PREVIEW_LIMIT, now=None, range_=None, exact_total=False, read=None,
+                ordered=True):
         catalog = loaded_catalog(self.path)
         model, definition = self._resolve(catalog, raw)
         if not model:
-            return {**self.snapshot.preview(definition, offset=offset, limit=limit, now=now, read=read), "modelId": "sales"}
+            return {**self.snapshot.preview(definition, offset=offset, limit=limit, now=now, read=read, ordered=ordered),
+                    "modelId": "sales"}
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= PREVIEW_LIMIT:
             raise InvalidDefinition("Invalid dataset page.")
         now = now or datetime.now()
         window = date_window(model, range_)
         with self.connection(timeout=PREVIEW_TIMEOUT, read=read) as connection:
             return Query(catalog, model, now, window, cancellation=read).preview(
-                connection, definition, source_fields(model), offset, limit, exact_total=exact_total)
+                connection, definition, source_fields(model), offset, limit, exact_total=exact_total, ordered=ordered)
 
     def choices(self, payload, *, read=None):
         if not isinstance(payload, dict):
@@ -314,12 +316,7 @@ class PostgresSources:
         if (not isinstance(key, str) or key not in model["fields"] or not isinstance(query, str)
                 or len(query) > 160 or "\x00" in query or type(offset) is not int or not 0 <= offset <= 1_000_000):
             raise InvalidDefinition("Invalid value search.")
-        fields = source_fields(model)
-        filters = payload.get("filters", [])
-        if not isinstance(filters, list) or len(filters) > 64:
-            raise InvalidDefinition("Invalid filters for the value search.")
-        rules = [rule for rule in validate_filters(filters, fields) if rule["enabled"] and rule.get("scope") != "output"]
-        now = datetime.now()
-        window = date_window(model, payload.get("dateRange"))
-        with self.connection(timeout="10s", read=read) as connection:
-            return Query(catalog, model, now, window, cancellation=read).choices(connection, key, query, offset, fields, rules)
+        if not is_dimension_field(model, model["fields"][key]):
+            raise InvalidDefinition("Enter filter values directly for fact columns.")
+        with self.connection(timeout="15s", read=read) as connection:
+            return Query(catalog, model, cancellation=read).choices(connection, key, query, offset)

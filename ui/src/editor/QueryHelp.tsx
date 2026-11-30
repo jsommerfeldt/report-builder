@@ -7,7 +7,7 @@ export const fieldsHelp={
     <ul className="query-help-list">
       <li>Pick fields in <strong>Objects</strong> and choose <strong>Run preview</strong> to see your results.</li>
       <li>Drag a field up or down to change its column <strong>Position</strong> in <strong>Preview Dataset</strong>.</li>
-      <li>To sort the results, turn off <strong>Simple</strong>. Turn on <strong>Sort</strong> for a field and choose a <strong>Direction</strong>. When sorting by several fields, <strong>Priority 1</strong> sorts first.</li>
+      <li>To sort a saved run, turn off <strong>Simple</strong>. Turn on <strong>Sort</strong> for a field and choose a <strong>Direction</strong>. <strong>Priority 1</strong> sorts first.</li>
       <li>Click a <strong>Σ</strong> row to edit its measure formula. Click a column row to turn it into a measure, or choose <strong>Add Measure</strong> to add a separate calculation.</li>
     </ul>
     <details className="query-help-more">
@@ -22,7 +22,7 @@ export const filtersHelp={
   body:<div className="query-help-content">
     <ol className="query-help-list">
       <li>Drag a column or measure from <strong>Objects</strong> or <strong>Fields</strong> into <strong>Filters</strong>. You can also focus the field and press <strong>Shift+Down</strong>.</li>
-      <li>Choose a <strong>Condition</strong>, then select or enter any values it needs.</li>
+      <li>Choose a <strong>Condition</strong> and enter its values. Fields such as <strong>Shipping State</strong> also offer suggestions from their source table.</li>
       <li>Choose <strong>Apply filter</strong>, then <strong>Run preview</strong> above Save.</li>
     </ol>
     <p className="query-help-example">To keep sales shipped to MN or WI, set <strong>Shipping State</strong> to <strong>is</strong> and select <strong>MN</strong> and <strong>WI</strong>.</p>

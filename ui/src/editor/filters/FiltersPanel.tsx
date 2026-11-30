@@ -59,13 +59,13 @@ function changeCondition(rule:ReportFilter,op:FilterOp):ReportFilter {
 export type FilterEditor = {index:number;rule:ReportFilter;moveField?:string}|null;
 interface Props { fields:Field[]; entities:Catalog['entities']; rules:ReportFilter[]; lookup:ValueLookup; onChange(rules:ReportFilter[]):void;
   columnNames?:ColumnNames; rename(field:Field,name:string):void;
-  drop:DropField; onInteraction(field:string|null):void; onPreviewHover(active:boolean):void;
+  drop:DropField; onInteraction(field:string|null):void;
   selectedFields:string[]; mode:Mode; groupingNotice?:string; aggregations?:Definition['aggregations'];
   editor:FilterEditor;setEditor(value:FilterEditor):void;open:boolean }
 export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEditor,open,columnNames,rename,
-  drop,onInteraction,onPreviewHover,selectedFields,mode,groupingNotice,aggregations}:Props) {
+  drop,onInteraction,selectedFields,mode,groupingNotice,aggregations}:Props) {
   const editing = editor && fields.find(f=>f.id===editor.rule.field);
-  const {begin,beginRow,moved}=useFieldDrag(drop,'filters',onInteraction,onPreviewHover);
+  const {begin,beginRow,moved}=useFieldDrag(drop,'filters',onInteraction);
   const overview=useRef<HTMLDivElement>(null);
   const conditionRef=useRef<HTMLSelectElement>(null);
   const editorIndex=editor?.index;
@@ -158,7 +158,8 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
           <input id="filter-value-search" type="text" inputMode={editing.measure?'decimal':undefined}
             maxLength={160} placeholder={editing.measure?'Enter a number':'Enter text'} value={selected[0]??''}
             onChange={e=>updateRule({...editor.rule,value:e.target.value})}/>
-        </div>:<ValuePicker key={editing.id+'-'+editor.rule.op+'-'+outputScope} field={editing} lookup={editing.measure?undefined:lookup}
+        </div>:<ValuePicker key={editing.id+'-'+editor.rule.op+'-'+outputScope} field={editing}
+          lookup={editing.measure || editing.valueSuggestions===false?undefined:lookup}
           selected={selected} multiple={multiple} caseSensitive={editor.rule.caseSensitive}
           change={values=>updateRule({...editor.rule,value:multiple?values:values[0]??''})}/>)}
       </div>

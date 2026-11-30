@@ -52,6 +52,7 @@ export interface Field {
   aliasOf?:string;
   aggregations?:NumericAggregation[]|null; membership?:boolean;
   valueLabels?:Record<string,string>; valueSources?:Record<string,string>;
+  valueSuggestions?:boolean;
   technical?:{schema:string;table:string;column:string};
 }
 export function datasetFields(fields:Field[],measures?:Measures):Field[] {

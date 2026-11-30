@@ -80,6 +80,9 @@ class Query:
 
     def value(self, field_id, *, label_special=True):
         field, raw = self.reference(field_id)
+        return self.format_value(field, raw, label_special=label_special)
+
+    def format_value(self, field, raw, *, label_special=True):
         special, kind = field.get("special", {}), field["kind"]
         if kind == "text":
             value = sql.SQL("{}::text COLLATE pg_catalog.\"C\"").format(raw)
@@ -151,20 +154,24 @@ class Query:
         statement = self.ranged_read(query)
         if order:
             statement += sql.SQL(" ORDER BY {} ").format(sql.SQL(", ").join(order))
-        if self.cancellation:
-            self.cancellation.check()
-        required = self.required_tables(connection)
+        self.check_cancelled()
+        self.check_database(connection)
+        required = self.required_tables()
         tables = {key: self.tables[key] for key in required}
-        if self.cancellation:
-            self.cancellation.check()
+        self.check_cancelled()
         self.check_inventory(connection, required, read_inventory(connection, tables))
-        if self.cancellation:
-            self.cancellation.check()
+        self.check_cancelled()
         return connection.execute(statement, self.params).fetchall()
 
-    def required_tables(self, connection):
+    def check_cancelled(self):
+        if self.cancellation:
+            self.cancellation.check()
+
+    def check_database(self, connection):
         if database_scope(connection) != self.catalog["database"]:
             raise ModelChanged("The PostgreSQL connection changed. Synchronize the data models again.")
+
+    def required_tables(self):
         required = {}
         for role, names in self.required.items():
             required.setdefault(self.groups[role]["table"], set()).update(names)
@@ -173,11 +180,7 @@ class Query:
     def check_inventory(self, connection, required, live):
         for key, names in required.items():
             saved, current = self.tables[key], live.get(key)
-            if (not current or current["kind"] != saved["kind"]
-                    or any(name not in current["columns"] or
-                           any(current["columns"][name][attr] != saved["columns"][name][attr]
-                               for attr in ("type", "base", "required")) for name in names)):
-                raise ModelChanged(f"{saved['label']} changed in PostgreSQL. Synchronize the data models.")
+            self.check_columns(saved, current, names)
             if declared := saved.get("declaredKey"):
                 try:
                     key_check(connection, saved, declared)
@@ -312,7 +315,7 @@ class Query:
             right = sql.SQL("NULLIF({}, 0)").format(right)
         return sql.SQL("({} {} {})").format(left, sql.SQL(operator), right)
 
-    def select(self, definition, source_fields, *, totals=False):
+    def select(self, definition, source_fields, *, totals=False, ordered=True):
         detail = definition["mode"] == "detail"
         all_measures = definition.get("measures", {})
         fields = dataset_fields(all_measures, source_fields)
@@ -354,7 +357,7 @@ class Query:
         cols = [sql.SQL("{} AS {}").format(expressions[key], aliases[key]) for key in ids]
         expansion = next(iter(membership.items()), None)
         order = []
-        if detail:
+        if detail and ordered:
             for number, key in enumerate(self.grain()):
                 name = ident(f"key{number}")
                 cols.append(sql.SQL("{} AS {}").format(key, name))
@@ -369,6 +372,8 @@ class Query:
             statement += sql.SQL(" HAVING count(*) > 0")
         if totals:
             return statement, ids, membership, []
+        if not ordered:
+            return statement, ids, membership, (output_filters, order, aliases)
         for key in sorted(membership[expansion[0]] if detail and expansion else grouped if not detail else {}):
             order.append(sql.SQL("{} ASC NULLS LAST").format(aliases[key]))
         primary_order = [
@@ -377,8 +382,8 @@ class Query:
         ]
         return statement, ids, membership, (output_filters, primary_order + order, aliases)
 
-    def preview(self, connection, definition, fields, offset, limit, *, exact_total=False):
-        select, ids, membership, (filters, order, aliases) = self.select(definition, fields)
+    def preview(self, connection, definition, fields, offset, limit, *, exact_total=False, ordered=True):
+        select, ids, membership, (filters, order, aliases) = self.select(definition, fields, ordered=ordered)
         result = {"fields": ids, "limit": limit, "modelId": self.model["id"], "catalogRevision": self.model["revision"]}
         for key in ("columnNames", "measures"):
             selected = {field: value for field, value in definition.get(key, {}).items() if field in ids}
@@ -419,25 +424,40 @@ class Query:
             result["grandTotal"] = dict(zip(total_keys, rows[0][-1], strict=True))
         return result
 
-    def choices(self, connection, field_id, query, offset, definition_fields, rules):
-        expr = self.value(field_id)
-        role = self.fields[field_id]["via"]
-        expanded = (role, [field_id]) if self.groups[role].get("kind") == "membership" else None
+    @staticmethod
+    def check_columns(saved, current, names):
+        if (not current or current["kind"] != saved["kind"]
+                or any(name not in current["columns"] or
+                       any(current["columns"][name][attr] != saved["columns"][name][attr]
+                           for attr in ("type", "base", "required")) for name in names)):
+            raise ModelChanged(f"{saved['label']} changed in PostgreSQL. Synchronize the data models.")
+
+    def choices(self, connection, field_id, query, offset):
+        field = self.fields[field_id]
+        role = field["via"]
+        table = self.table(role)
+        expr = self.format_value(field, self.column(role, field["column"]))
         search = self.param(query.strip())
         display = sql.SQL("value::text")
         conditions = [sql.SQL("strpos(lower({}), lower({}::text)) > 0").format(display, search)]
-        for special in self.fields[field_id].get("special", {}).get("values", []):
+        for special in field.get("special", {}).get("values", []):
             conditions.append(sql.SQL("(value::text = {} AND (strpos(lower({}::text), lower({}::text)) > 0"
                                       " OR strpos(lower({}::text), lower({}::text)) > 0))")
                               .format(self.param(special_token(special["key"])), self.param(special["label"]), search,
                                       self.param(special["raw"]), search))
-        filters = [self.input_predicate(definition_fields, rule) for rule in rules]
-        source = sql.SQL("WITH choices AS (SELECT DISTINCT {} AS value FROM {} WHERE {}) ").format(
-            expr, self.from_tables(expanded), and_all(filters))
+        source = sql.SQL("WITH choices AS (SELECT DISTINCT {} AS value FROM {} AS {}) ").format(
+            expr, relation(table), ident(self.aliases[role]))
         matched = sql.SQL(" FROM choices WHERE value IS NOT NULL AND value::text <> '' AND ({})").format(sql.SQL(" OR ").join(conditions))
         listing = sql.SQL("SELECT value") + matched + sql.SQL(" ORDER BY value LIMIT 51 OFFSET {}").format(self.param(offset))
-        # The listing already has its own sort. Repeat it only across the date window wrapper.
-        outer_order = (sql.SQL("value ASC"),) if self.window else ()
-        rows = self.read(connection, source + listing, order=outer_order)
+        names = [field["column"]]
+        if special := field.get("special"):
+            names.append(special["key"])
+        self.check_cancelled()
+        self.check_database(connection)
+        self.check_cancelled()
+        current = read_inventory(connection, {table["id"]: table}).get(table["id"])
+        self.check_columns(table, current, names)
+        self.check_cancelled()
+        rows = connection.execute(source + listing, self.params).fetchall()
         values = [display_value(row[0]) for row in rows[:50] if row[0] is not None]
         return {"values": values, "hasMore": len(rows) > 50}

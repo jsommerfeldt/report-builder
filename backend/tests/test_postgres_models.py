@@ -71,7 +71,8 @@ INSERT INTO dim_time VALUES
   (-1,'9999-12-31',9999,'December',53), (1,'2026-11-09',2026,'November',45),
   (2,'2026-11-10',2026,'November',46), (3,'2026-11-11',2026,'November',47), (4,'2026-12-01',2026,'December',50);
 INSERT INTO dim_customers (customer_key, customername, shippingstate, shippingzip)
-  VALUES (1,'Fruit & More','MN','00501'), (2,'Metro Market','WI','01001'), (3,'A% Store',NULL,'00001');
+  VALUES (1,'Fruit & More','MN','00501'), (2,'Metro Market','WI','01001'), (3,'A% Store',NULL,'00001'),
+    (4,'Unreferenced customer','IA','50301');
 INSERT INTO dim_products (product_key, productnumber, productdesc) VALUES (1,'00010','Apples');
 INSERT INTO dim_customer_produce_categories VALUES
   (1,'A','Fruit','N'), (1,'B','Fresh','N'), (1,'C','Fresh','N'), (2,'A','Fruit','N');
@@ -267,13 +268,34 @@ class ModelTests(unittest.TestCase):
                 self.preview(definition)
         self.assertEqual(self.preview(definition)["total"], 2)
 
-    def test_filter_suggestions_follow_date_and_other_filters(self):
+    def test_filter_suggestions_use_the_dimension_without_fact_access(self):
         catalog = self.source.catalog("sales")
+        fields = {field["id"]: field for field in catalog["fields"]}
+        self.assertTrue(fields["customer.shippingstate"]["valueSuggestions"])
+        self.assertTrue(fields["sales.company"]["valueSuggestions"])
+        self.assertFalse(fields["sales.actualcost"]["valueSuggestions"])
         choices = {"source": "sales", "field": "customer.shippingstate", "query": "", "catalogRevision": catalog["revision"],
                    "dateRange": FIXTURE_RANGE, "filters": [filter_rule("sales.company", "in", ["0001"])]}
-        self.assertEqual(self.source.choices(choices), {"values": ["WI"], "hasMore": False})
-        narrow = {"from": "2026-12-01", "through": "2026-12-01"}
-        self.assertEqual(self.source.choices({**choices, "dateRange": narrow})["values"], [])
+        lookup = Query.choices
+
+        def inspect_lookup(query, connection, *args):
+            self.assertEqual(connection.execute("SHOW statement_timeout").fetchone(), ("15s",))
+            return lookup(query, connection, *args)
+
+        fact = sql.Identifier(self.schema, "fact_sales")
+        reader = sql.Identifier(self.reader)
+        with psycopg.connect(DSN) as connection:
+            connection.execute(sql.SQL("REVOKE SELECT ON {} FROM {}").format(fact, reader))
+        try:
+            with patch.object(Query, "choices", inspect_lookup):
+                self.assertEqual(self.source.choices(choices), {"values": ["IA", "MN", "WI"], "hasMore": False})
+                self.assertEqual(self.source.choices({**choices, "field": "sales.company"})["values"], ["0001", "0030"])
+        finally:
+            with psycopg.connect(DSN) as connection:
+                connection.execute(sql.SQL("GRANT SELECT ON {} TO {}").format(fact, reader))
+        with patch.object(self.source, "connection", side_effect=AssertionError("Fact lookups should not connect")):
+            with self.assertRaisesRegex(InvalidDefinition, "fact columns"):
+                self.source.choices({**choices, "field": "sales.actualcost"})
 
     def test_legacy_and_compatible_catalog_refresh(self):
         old = {"version": 1, "source": "sales", "mode": "summary", "fields": ["sales.sales"]}
@@ -313,13 +335,31 @@ class ModelTests(unittest.TestCase):
         token = URLSafeTimedSerializer("a" * 64, salt="pilot-launch-v1").dumps("open")
         headers = {"Origin": ORIGIN}
         self.assertEqual(client.post("/api/session", json={"token": token}, base_url=ORIGIN, headers=headers).status_code, 200)
-        d = client.get("/api/catalog?model=purchasing", base_url=ORIGIN).json["starter"]
-        saved = client.post("/api/reports", json={"name": "Purchase orders", "definition": {
-            **d, "fields": ["purchase_order.ponumber"]}}, base_url=ORIGIN, headers=headers)
+        starter = client.get("/api/catalog?model=purchasing", base_url=ORIGIN).json["starter"]
+        field = "purchase_order.ponumber"
+        definition = {**starter, "fields": [field], "mode": "detail", "order": [{"field": field, "direction": "desc"}]}
+        saved = client.post("/api/reports", json={"name": "Purchase orders", "definition": definition},
+                            base_url=ORIGIN, headers=headers)
         self.assertEqual(saved.status_code, 201, saved.json)
         self.assertEqual(client.get(f"/api/reports/{saved.json['id']}", base_url=ORIGIN).json["definition"]["source"], "purchasing")
         result = client.get(f"/api/reports/{saved.json['id']}/results?revision=1&from=2026-11-09&through=2026-12-01", base_url=ORIGIN)
-        self.assertEqual((result.json["modelId"], result.json["rows"]), ("purchasing", [["00012"], ["00013"]]))
+        self.assertEqual((result.json["modelId"], result.json["rows"]), ("purchasing", [["00013"], ["00012"]]))
+
+        read = Query.read
+
+        def inspect_preview(query, connection, statement, *, order):
+            self.assertFalse(order)
+            sql_text = statement.as_string(connection)
+            self.assertNotIn("ORDER BY", sql_text)
+            self.assertNotIn('"key0"', sql_text)
+            self.assertIn("LIMIT", sql_text)
+            self.assertIn(51, query.params.values())
+            return read(query, connection, statement, order=order)
+
+        with patch.object(Query, "read", inspect_preview):
+            preview = client.post("/api/preview", json={"definition": definition}, base_url=ORIGIN, headers=headers)
+            self.assertEqual(preview.status_code, 200)
+            self.assertCountEqual(preview.json["rows"], [["00012"], ["00013"]])
         search_id = str(uuid4())
         cancel = client.post("/api/values/cancel", json={"requestId": search_id}, base_url=ORIGIN, headers=headers)
         self.assertEqual(cancel.status_code, 200)

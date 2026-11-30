@@ -44,11 +44,12 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
   }
   function search(value:string) {setQuery(value);setOffset(0);setOptions([]);setHasMore(false);}
   const custom=valid && !contains(selected,text) && !contains(options,text) && (!multiple || selected.length<256);
-  const placeholder=field.measure?'Enter a number':field.kind==='date'?'Search or enter YYYY-MM-DD':
-    field.kind==='datetime'?'Search or enter YYYY-MM-DD HH:MM':'Search or enter a value';
+  const valuePrompt=lookup?'Search or enter':'Enter';
+  const placeholder=field.measure?'Enter a number':valuePrompt+' '+(field.kind==='date'?'YYYY-MM-DD':
+    field.kind==='datetime'?'YYYY-MM-DD HH:MM':'a value');
   return <>
     <div className="filter-value-search">
-      <input id="filter-value-search" type={field.measure?'text':'search'} inputMode={field.measure?'decimal':undefined}
+      <input id="filter-value-search" type={lookup?'search':'text'} inputMode={field.measure?'decimal':undefined}
         maxLength={160} value={query} placeholder={placeholder}
         onChange={e=>search(e.target.value)} onKeyDown={e=>{
           if(e.key!=='Enter' || e.nativeEvent.isComposing)return;

@@ -447,7 +447,8 @@ class PilotTest(unittest.TestCase):
         detail["filters"] = [{"field": "trip.tripnumber", "op": "blank", "value": "", "enabled": True}]
         self.assertEqual(snapshot.preview(detail)["rows"], [["0001", "Apples", "North", None, "20"]])
         self.assertEqual(snapshot.choices({"field": "customer.shippingzip"})["values"], ["00501"])
-        self.assertEqual(snapshot.choices({"field": "sales.company", "version": 1})["values"], ["0030"])
+        with self.assertRaisesRegex(InvalidDefinition, "fact columns"):
+            snapshot.choices({"field": "sales.company", "version": 1})
         self.snapshot = snapshot
         client = self.client()
         self.sign_in(client)
@@ -482,7 +483,8 @@ class PilotTest(unittest.TestCase):
         self.assertEqual(catalog["entities"]["warehouse"], "Warehouses")
         self.assertEqual({field["id"] for field in catalog["fields"] if field["entity"] == "warehouse"}, {company, code, name})
         self.assertEqual(self.snapshot.choices({"field": code})["values"], ["01", "02"])
-        self.assertEqual(self.snapshot.choices({"field": name, "version": 1})["values"], ["North Hub", "South Hub"])
+        self.assertEqual(self.snapshot.choices({"field": name, "version": 1})["values"],
+                         ["East Hub", "North Hub", "South Hub"])
         definition = {**self.d, "version": 2, "fields": [company, code, name, sales]}
         self.assertEqual(self.snapshot.preview(definition)["rows"], [
             ["0001", "01", "East Hub", "20"], ["0030", "01", "North Hub", "12.10"], ["0030", "02", "South Hub", None],
@@ -705,22 +707,16 @@ class PilotTest(unittest.TestCase):
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(client.get(route+"/results?revision=2", **opts).json["rows"], [["12.10"]])
 
-    def test_output_value_choices_use_all_group_results_and_other_filters(self):
-        day, sales = "sales.reporting_date", "sales.sales"
-        first = self.snapshot.facts[0]
-        self.snapshot.facts = [{**first, "reporting_date": (date(2025, 1, 1)+timedelta(days=i)).isoformat(),
-                                "sales": Decimal(i)+Decimal("0.25")} for i in range(65) for _ in range(2)]
-        definition = {**self.d, "fields": [day, sales], "order": [{"field": sales, "direction": "desc"}]}
-        payload = {"field": sales, "outputDefinition": definition}
-        self.assertEqual(self.snapshot.choices({**payload, "offset": 60}),
-                         {"total": 65, "values": [f"{2*i}.50" for i in range(60, 65)]})
-        definition["filters"] = [{"field": sales, "op": "gte", "value": "2.25", "enabled": True},
-                                 {"field": sales, "op": "lt", "value": "9", "scope": "output", "enabled": True}]
-        self.assertEqual(self.snapshot.choices(payload), {"total": 3, "values": ["4.50", "6.50", "8.50"]})
-        definition["aggregations"] = {sales: "avg"}
-        self.assertEqual(self.snapshot.choices({**payload, "query": "8.2"}), {"total": 1, "values": ["8.25"]})
-        with self.assertRaises(InvalidDefinition):
-            self.snapshot.choices({**payload, "field": day})
+    def test_value_suggestions_use_dimension_rows_without_scanning_facts(self):
+        fields = {field["id"]: field for field in self.snapshot.catalog()["fields"]}
+        self.assertTrue(fields["customer.shippingstate"]["valueSuggestions"])
+        self.assertFalse(fields["sales.sales"]["valueSuggestions"])
+        self.snapshot.facts = []
+        self.assertEqual(self.snapshot.choices({"field": "customer.shippingstate", "query": "MN",
+                         "filters": [{"field": "sales.sales", "op": "gt", "value": "100", "enabled": True}]}),
+                         {"total": 1, "values": ["MN"]})
+        with self.assertRaisesRegex(InvalidDefinition, "fact columns"):
+            self.snapshot.choices({"field": "sales.sales", "outputDefinition": self.d})
 
     def test_local_boundaries(self):
         client = self.client()

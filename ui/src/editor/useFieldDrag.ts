@@ -7,7 +7,7 @@ export type DragSource='objects'|Destination;
 type DropOptions={anchor?:string;after?:boolean;copy?:boolean;filterIndex?:number};
 export type DropField=(id:string,zone:Destination|'preview'|'add-measure',source:DragSource,options?:DropOptions)=>void;
 
-export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:(field:string|null)=>void,onPreviewHover:(active:boolean)=>void) {
+export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:(field:string|null)=>void) {
   const stop=useRef<(notify?:boolean)=>void>(()=>{});
   const moved=useRef(false);
   useEffect(()=>()=>stop.current(false),[]);
@@ -20,7 +20,6 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
     const grip=origin?y-origin.getBoundingClientRect().top:null;
     let zone:HTMLElement|null=null,motion:ReorderMotion|null=null;
     let scrollFrame=0;
-    let previewHover=false;
     let insertion:HTMLDivElement|null=null;
     let previewSlot:{anchor:string;after:boolean}|undefined;
     function leave(settle:boolean) {
@@ -42,17 +41,6 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
     function paint(x:number,y:number) {
       const target=document.elementFromPoint(x,y)?.closest<HTMLElement>('[data-library-zone]')??null;
       const hit=dragSource==='filters' && target?.dataset.libraryZone==='filters'?null:target;
-      // Leave windows available when crossing Preview on the way from Objects to an open target.
-      const overPreview=dragSource==='objects' && hit?.dataset.libraryZone==='preview';
-      const approachingPopup=overPreview && Array.from(document.querySelectorAll('[data-builder-popup][data-library-zone]:not([hidden])')).some(popup=>{
-        const rect=popup.getBoundingClientRect();
-        return x<=rect.right && y<=rect.bottom && (x<rect.left || y<rect.top);
-      });
-      const nextPreviewHover=overPreview && !approachingPopup;
-      if(nextPreviewHover!==previewHover){
-        previewHover=nextPreviewHover;
-        onPreviewHover(previewHover);
-      }
       if(hit!==zone){
         leave(false);zone=hit;
         const list=zone?.dataset.libraryZone==='fields'?zone.querySelector<HTMLElement>('.field-stack'):null;
@@ -101,10 +89,7 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
       window.removeEventListener('pointercancel',cancelPointer);window.removeEventListener('blur',cancel);
       source.removeEventListener('lostpointercapture',cancelPointer);
       window.removeEventListener('keydown',escape);stop.current=()=>{};
-      if(notify){
-        onInteraction(null);
-        onPreviewHover(false);
-      }
+      if(notify)onInteraction(null);
     }
     function cancel() {moved.current=true;cleanup();}
     function cancelPointer(e:PointerEvent) {if(e.pointerId===pointer)cancel();}
@@ -121,7 +106,6 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
         if(name==='preview' || name==='add-measure')drop(id,name,dragSource,{...position,copy:p.ctrlKey && dragSource==='filters',filterIndex});
       } finally {
         onInteraction(null);
-        onPreviewHover(false);
       }
     }
     stop.current=cleanup;window.addEventListener('pointermove',track);window.addEventListener('pointerup',finish);

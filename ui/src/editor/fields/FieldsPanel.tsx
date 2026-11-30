@@ -8,7 +8,6 @@ import {FieldSortControls} from './FieldSortControls';
 interface Props {
   fields:Field[]; outputIds:string[]; order:Order[]; drop:DropField;
   onInteraction(field:string|null):void;
-  onPreviewHover(active:boolean):void;
   columnNames?:ColumnNames; entities:Catalog['entities']; rename(field:Field,name:string):void;
   remove(id:string):void; sort(setting:Order):void;
   groupBy:string[]; summary:boolean; canSummarize:boolean;
@@ -16,9 +15,9 @@ interface Props {
   onMeasure(id:string):void;
 }
 
-export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onPreviewHover,remove,sort,columnNames,entities,rename,
+export function FieldsPanel({fields,outputIds,order,drop,onInteraction,remove,sort,columnNames,entities,rename,
   groupBy,summary,canSummarize,onSummaryChange,onMeasure}:Props) {
-  const {begin,beginRow,moved}=useFieldDrag(drop,'fields',onInteraction,onPreviewHover);
+  const {begin,beginRow,moved}=useFieldDrag(drop,'fields',onInteraction);
   const settings=new Map(order.map(item=>[item.field,item]));
   const priorities=order.filter(item=>item.enabled!==false).map((_,i)=>i+1);
   return <>

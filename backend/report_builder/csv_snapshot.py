@@ -238,7 +238,8 @@ class CsvSnapshot:
             for key, (_, fk, pk) in RELATIONSHIPS.items() if key in self.dimensions
         ]
         return {"id": "sales", "label": "Sales", "root": "sales", "entities": ENTITIES, "tables": self.tables, "sourceLabel": self.source_label,
-                "fields": [{"id": f.id, "entity": f.entity, "label": f.label, "kind": f.kind, "measure": f.measure}
+                "fields": [{"id": f.id, "entity": f.entity, "label": f.label, "kind": f.kind, "measure": f.measure,
+                            "valueSuggestions": f.entity != "sales"}
                            for f in self.fields], "relationships": relationships, "counts": self.counts,
                 "scope": self.scope, "starter": {**STARTER, "version": self.version}}
 
@@ -279,39 +280,25 @@ class CsvSnapshot:
                 or len(query) > 160 or type(offset) is not int or offset < 0):
             raise InvalidDefinition("Invalid value search.")
         field = BY_ID[key]
-        if "outputDefinition" in payload:
-            definition = self.definition(payload["outputDefinition"])
-            output_ids = definition["fields"] if definition["mode"] == "detail" else summary_fields(definition)
-            if not field.measure or key not in output_ids:
-                raise InvalidDefinition("Choose a numeric output column for calculated values.")
-            result = self._query({**definition, "order": []}, offset=0, limit=None, now=None)
-            column = output_ids.index(key)
-            distinct = {row[column] for row in result["rows"]}
-        elif payload.get("filters"):
-            definition = self.definition({"version": payload.get("version", self.version), "source": "sales",
-                                          "fields": [key], "mode": "summary", "groupBy": [key], "filters": payload["filters"]})
-            result = self._query(definition, offset=0, limit=None, now=None, value_read=read)
-            distinct = {row[0] for row in result["rows"]}
-        else:
-            facts = self.scoped_facts(payload.get("version", self.version))
-            if field.entity == "sales":
-                source = facts
-            elif facts is self.legacy_facts:
-                _, fk, _ = RELATIONSHIPS[field.entity]
-                dimension = self.dimensions[field.entity]
-                source = (dimension[k] for k in {row[fk] for row in facts} if k is not None)
-            else:
-                source = self.dimensions[field.entity].values()
-            distinct = {row[field.column] for row in source}
-        distinct.discard(None)
-        distinct.discard("")
+        if field.entity == "sales":
+            raise InvalidDefinition("Enter filter values directly for fact columns.")
+        distinct = set()
+        for index, row in enumerate(self.dimensions[field.entity].values()):
+            if read and index % 512 == 0:
+                read.check()
+            distinct.add(row[field.column])
+        distinct.difference_update((None, ""))
         values = [format(v, "f") if isinstance(v, Decimal) else cell_value(v) for v in sorted(distinct)]
         term = query.strip().casefold()
         matches = [v for v in values if term in v.casefold()]
         return {"values": matches[offset:offset+50], "total": len(matches)}
 
-    def preview(self, raw, *, offset=0, limit=PREVIEW_LIMIT, now=None, range_=None, exact_total=False, read=None):
-        result = self._query(self.definition(raw), offset=offset, limit=limit, now=now, value_read=read)
+    def preview(self, raw, *, offset=0, limit=PREVIEW_LIMIT, now=None, range_=None, exact_total=False, read=None,
+                ordered=True):
+        definition = self.definition(raw)
+        if not ordered:
+            definition = {**definition, "order": []}
+        result = self._query(definition, offset=offset, limit=limit, now=now, value_read=read)
         result["rows"] = [[cell_value(value) for value in row] for row in result["rows"]]
         return result
 

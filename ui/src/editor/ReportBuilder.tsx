@@ -50,7 +50,7 @@ const message = (e: unknown) => e instanceof Error ? e.message : 'The operation 
 // A presentation change or an inactive rule can reuse the last calculated rows.
 function previewKey(d:Definition,outputIds:string[]) {
   return definitionKey({...d,fields:[...outputIds].sort(),groupBy:d.mode==='summary'?d.groupBy?.filter(id=>outputIds.includes(id)):undefined,columnNames:undefined,
-    filters:d.filters?.filter(rule=>rule.enabled),order:d.order?.filter(item=>item.enabled!==false),
+    filters:d.filters?.filter(rule=>rule.enabled),
     aggregations:d.mode==='summary'?d.aggregations:undefined},true);
 }
 function includesDimension(d:Definition,id:string) {
@@ -128,7 +128,6 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const [view,setView]=useState<BuilderView>('preview');
   const [pickedField,setPickedField]=useState<{source:DragSource;id:string}|null>(null);
   const [fieldsHint,setFieldsHint]=useState('');
-  const [previewDropActive,setPreviewDropActive]=useState(false);
   const fieldsOpen=openPanels.includes('fields');
   const filtersOpen=openPanels.includes('filters');
   const byId = useMemo(() => Object.fromEntries(catalog.fields.map(f => [f.id, f])) as Record<string,Field>, [catalog]);
@@ -156,11 +155,9 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const summaryIds=useMemo(()=>summaryFields(definition,byId),[definition,byId]);
   const outputIds=grouped?summaryIds:definition.fields;
   const hasOutput=outputIds.length>0;
-  const currentFilterIndex=filterEditor?.index;
   const lookup=useCallback((field:string,query:string,offset:number,signal?:AbortSignal)=>
-    client.values(field,query,offset,definition.version,{source:definition.source,catalogRevision:definition.catalogRevision,
-      filters:definition.filters?.filter((rule,i)=>i!==currentFilterIndex && rule.enabled && rule.scope!=='output')},signal),
-  [client,definition.version,definition.source,definition.catalogRevision,definition.filters,currentFilterIndex]);
+    client.values(field,query,offset,definition.version,{source:definition.source,catalogRevision:definition.catalogRevision},signal),
+  [client,definition.version,definition.source,definition.catalogRevision]);
   const key = definitionKey(definition);
   const dirty = key !== baseline || title!==baseTitle || Boolean(initialReport?.repairPending && saved?.revision===initialReport.revision);
   const saveStatus=dirty?'Unsaved changes':saved?'Saved':'Draft';
@@ -418,7 +415,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
       if(r.definition.source!==sourceCatalog.starter.source || (r.definition.catalogRevision &&
           r.definition.catalogRevision!==sourceCatalog.revision))throw new Error('Open this dataset from the Datasets library to load its data model.');
       const opened=editorDefinition(r.definition,sourceCatalog.fields);
-      setEditorSession(n=>n+1);setFilterEditor(null);setPickedField(null);setPreviewDropActive(false);setFieldsHint('');
+      setEditorSession(n=>n+1);setFilterEditor(null);setPickedField(null);setFieldsHint('');
       setOpenPanels([]);
       setMeasureEditor(null);
       setView('preview');
@@ -495,9 +492,9 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
         </>}
         objectsCollapsed={objectsCollapsed} toggleObjects={()=>setObjectsCollapsed(!objectsCollapsed)}
         library={<ObjectsPane key={editorSession} catalog={catalog} fields={selectedFields} selectField={selectObjectField}
-          drop={dropField} onInteraction={id=>trackField('objects',id)} onPreviewHover={setPreviewDropActive}/>}
+          drop={dropField} onInteraction={id=>trackField('objects',id)}/>}
         panels={{
-          fields:{visible:fieldsOpen && !previewDropActive,highlight:fieldsTarget,acceptsDrop:!measureEditor,content:<>
+          fields:{visible:fieldsOpen,highlight:fieldsTarget,acceptsDrop:!measureEditor,content:<>
             {fieldsHint && <p className="query-drag-hint" role="status">{fieldsHint}</p>}
             {measureEditor?
               <MeasureEditor catalog={sourceCatalog}
@@ -508,7 +505,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
                 onApply={applyMeasure} onCancel={()=>closeMeasureEditor()}/>:
               <FieldsPanel fields={columns} outputIds={outputIds}
                 entities={catalog.entities} columnNames={definition.columnNames} rename={renameColumn}
-                order={definition.order??[]} drop={dropField} onInteraction={id=>trackField('fields',id)} onPreviewHover={setPreviewDropActive}
+                order={definition.order??[]} drop={dropField} onInteraction={id=>trackField('fields',id)}
                 remove={toggle} sort={changeSort} onMeasure={openMeasureEditor}
                 groupBy={groupBy} summary={grouped} canSummarize={summaryIds.length>0 && !hasSelectedMeasure} onSummaryChange={setSummary}/>}
           </>,footer:!measureEditor && <div className="field-pane-actions">
@@ -518,10 +515,10 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
             </button>
             <button type="button" className="secondary-btn" disabled><Icon name="plus" size={14}/>Add Custom</button>
           </div>},
-          filters:{visible:filtersOpen && !previewDropActive,highlight:filtersTarget,acceptsDrop:filtersAcceptDrop,content:
+          filters:{visible:filtersOpen,highlight:filtersTarget,acceptsDrop:filtersAcceptDrop,content:
             <FiltersPanel fields={catalog.fields} entities={catalog.entities} lookup={lookup} rules={definition.filters??[]}
               columnNames={definition.columnNames} rename={renameColumn} open={filtersOpen}
-              editor={filterEditor} setEditor={setFilterEditor} drop={dropField} onInteraction={id=>trackField('filters',id)} onPreviewHover={setPreviewDropActive}
+              editor={filterEditor} setEditor={setFilterEditor} drop={dropField} onInteraction={id=>trackField('filters',id)}
               selectedFields={definition.fields} mode={definition.mode} groupingNotice={groupingNotice} aggregations={definition.aggregations} onChange={changeFilters}/>},
         }}/>
       <PreviewPane key={editorSession} paneRef={canvasRef} view={view} onViewChange={setView}

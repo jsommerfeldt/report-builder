@@ -398,6 +398,11 @@ def field_signature(catalog, model, key):
     return fingerprint(binding)
 
 
+def is_dimension_field(model, field):
+    # A displayed group can differ from the physical source of the field.
+    return model["groups"][field["via"]]["table"] != model["root"]
+
+
 def client_catalog(catalog, model):
     inventory = catalog["tables"]
     tables, fields, relationships = [], [], []
@@ -427,6 +432,7 @@ def client_catalog(catalog, model):
         special_values = spec.get("special", {}).get("values", [])
         fields.append({
             "id": key, "entity": field.entity, "label": field.label, "kind": field.kind, "measure": field.measure,
+            "valueSuggestions": is_dimension_field(model, spec),
             "aggregations": spec["aggregations"], "membership": group.get("kind") == "membership",
             **({"outputLabel": label} if label != field.label else {}),
             **({"aliasOf": spec["aliasOf"]} if "aliasOf" in spec else {}),

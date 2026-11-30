@@ -161,7 +161,7 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
         options = payload if isinstance(payload, dict) and "definition" in payload else {"definition": payload}
         with reads.start(read_token(options.get("requestId"))) as read:
             return preview_response(snapshot.preview(options["definition"], range_=options.get("dateRange"),
-                                                     exact_total=options.get("exactTotal") is True, read=read))
+                                                     exact_total=options.get("exactTotal") is True, read=read, ordered=False))
 
     @api.post("/values")
     def field_values():
