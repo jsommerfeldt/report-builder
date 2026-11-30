@@ -1,17 +1,28 @@
 import React,{useRef,useState} from 'react';
-import {Catalog,Relationship,SchemaTable,TableId} from '../client';
+import {Catalog,Field,objectPickerFields,Relationship,SchemaTable,TableId} from '../client';
 import {entityIcon,Icon} from '../shared/Icon';
 import {ModelGraph} from './ModelGraph';
 import './schema.css';
 
-function TableDetails({table,tables,relationships,select}:{
-  table:SchemaTable;tables:SchemaTable[];relationships:Relationship[];select(id:TableId):void;
+function TableDetails({table,tables,fields,relationships,select}:{
+  table:SchemaTable;tables:SchemaTable[];fields:Field[];relationships:Relationship[];select(id:TableId):void;
 }) {
   const heading=useRef<HTMLHeadingElement>(null);
   const name=table.label;
   const nearby=relationships.filter(role=>role.from===table.id || role.to===table.id);
   const foreignKeys=nearby.filter(role=>role.kind==='membership'?role.to===table.id:role.from===table.id);
   const primaryCount=table.columns.filter(column=>column.primaryKey).length;
+  const labelsByColumn=new Map<string,Set<string>>();
+  for(const field of objectPickerFields(fields)){
+    const source=field.technical;
+    if(source ? source.schema!==table.schema || source.table!==table.relation :
+      table.schema!==undefined || field.entity!==table.id)continue;
+    // Snapshot field IDs use the table ID followed by the CSV column name.
+    const name=source?.column??field.id.slice(table.id.length+1);
+    const labels=labelsByColumn.get(name)??new Set<string>();
+    labels.add(field.label);
+    labelsByColumn.set(name,labels);
+  }
   function inspect(id:TableId) {
     select(id);
     heading.current?.focus({preventScroll:true});
@@ -41,8 +52,9 @@ function TableDetails({table,tables,relationships,select}:{
       <tbody>{table.columns.map(column=>{
         const keys=foreignKeys.filter(role=>role.pairs.some(pair=>pair[role.kind==='membership'?1:0]===column.name));
         return <tr key={column.name}>
+          <td>{Array.from(labelsByColumn.get(column.name)??[]).join(', ')}</td>
           <td><div className="schema-column-name">
-            <span className="schema-column-label">{column.label}</span>
+            <code>{column.name}</code>
             {column.primaryKey && <abbr className="schema-key" title={primaryCount>1?'Part of the composite primary key':'Primary key'}>PK</abbr>}
             {column.reportingKey && <abbr className="schema-key" title="Reporting key checked for uniqueness">RK</abbr>}
             {keys.map(role=>{
@@ -57,7 +69,7 @@ function TableDetails({table,tables,relationships,select}:{
               </button>;
             })}
           </div></td>
-          <td><code>{column.name}</code></td><td>{column.type}</td>
+          <td>{column.type}</td>
         </tr>;
       })}</tbody>
     </table>
@@ -93,7 +105,7 @@ export function SchemaViewer({catalog,title}:{catalog:Catalog;title?:string}) {
         <ModelGraph tables={tables} root={root} relationships={relationships} label={label}
           selected={selected.id} select={select}/>
       </section>
-      <TableDetails table={selected} tables={tables} relationships={relationships} select={select}/>
+      <TableDetails table={selected} tables={tables} fields={catalog.fields} relationships={relationships} select={select}/>
     </div>
   </div>;
 }

@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Catalog, Entity} from '../client';
+import {Catalog, Entity, objectPickerFields} from '../client';
 import {DropField, useFieldDrag} from './useFieldDrag';
 import {entityIcon,Icon} from '../shared/Icon';
 
@@ -11,7 +11,7 @@ export function ObjectsPane({catalog,fields,selectField,drop,onInteraction}: {
   const [open, setOpen] = useState<Entity[]>([]);
   const [collapsedMatches,setCollapsedMatches]=useState<Entity[]>([]);
   const query = search.trim().toLowerCase();
-  const visible=catalog.fields.filter(field=>!field.aliasOf);
+  const visible=objectPickerFields(catalog.fields);
   const activeIds=new Map(catalog.fields.flatMap(field=>field.aliasOf && fields.includes(field.id)?[[field.aliasOf,field.id] as const]:[]));
   const found = visible.filter(f => (catalog.entities[f.entity] + ' ' + f.label).toLowerCase().includes(query));
   const groups=[...new Set(visible.map(field=>field.entity))]

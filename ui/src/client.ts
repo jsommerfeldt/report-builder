@@ -58,6 +58,9 @@ export interface Field {
   technical?:{schema:string;table:string;column:string};
   sqlReference?:string; custom?:boolean;
 }
+export function objectPickerFields(fields:Field[]) {
+  return fields.filter(field=>!field.aliasOf);
+}
 export function datasetFields(fields:Field[],measures?:Measures):Field[] {
   if(!measures)return fields;
   return fields.concat(Object.entries(measures).map(([id,m])=>({id,entity:'measure',label:m.name,kind:m.format,

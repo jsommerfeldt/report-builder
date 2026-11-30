@@ -27,7 +27,6 @@
 .schema-columns th { position: static; font-weight: 600; }
 .schema-columns :is(th, td):last-child { width: 72px; color: var(--muted); text-align: end; }
 .schema-column-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
-.schema-column-label { min-width: 0; }
 .schema-key { display: inline-flex; align-items: center; padding: 2px 4px; border-radius: 3px; background: var(--raised); color: var(--muted); text-decoration: none; font-size: 10px; font-weight: 600; }
 button.schema-key { color: var(--accent-hover); background: var(--accent-subtle); }
 button.schema-key:hover { color: var(--surface); background: var(--accent-hover); }
