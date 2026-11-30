@@ -192,14 +192,14 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   },[]);
   useEffect(()=>abortPreview,[abortPreview]);
 
-  async function run(d:Definition,exactTotal=false) {
+  async function run(d:Definition) {
     abortPreview();
     const request=new AbortController();
     previewRequest.current=request;
     const requestedKey=previewKey(d,d.mode==='summary'?summaryFields(d,byId):d.fields);
     setPreviewStartedAt(performance.now());setPreviewFailure(null);setPreviewCancelled(false);
     try {
-      const data=await client.preview(d,{exactTotal},request.signal);
+      const data=await client.preview(d,undefined,request.signal);
       if(!request.signal.aborted)setResult({data,key:previewKey(d,data.fields)});
     } catch(e) {
       if(!request.signal.aborted)setPreviewFailure({key:requestedKey,error:e instanceof Error?e:new Error(message(e))});
@@ -522,7 +522,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
         <PreviewPane active={view==='preview'}
           data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
           ranAt={result?.data.ranAt} cancelled={previewCancelled}
-          canRun={hasOutput && !pendingMove} run={()=>void run(definition)} cancel={cancelPreview} count={()=>void run(definition,true)}
+          canRun={hasOutput && !pendingMove} run={()=>void run(definition)} cancel={cancelPreview}
           timeout={previewStartedAt!==null && previewTimeout!==undefined && previewTimeout>0?
             <PreviewTimeout startedAt={previewStartedAt} seconds={previewTimeout}/>:undefined}
           catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}

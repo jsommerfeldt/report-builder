@@ -20,23 +20,26 @@ export function resultCell(value: string | null, field: Field, aggregation?:Aggr
   if (field.kind === 'quantity') return quantity.format(Number(value));
   return fieldValueLabel(field,value);
 }
-export function MembershipTotal({values,fields,aggregations}:{values:Record<string,string|null>;fields:Field[];aggregations?:Aggregations}) {
+export function MembershipTotal({values,fields,aggregations,numbered=false}:{
+  values:Record<string,string|null>;fields:Field[];aggregations?:Aggregations;numbered?:boolean;
+}) {
   const label=fields.find(f=>f.membership)?.id;
-  return <tfoot className="membership-total"><tr>{fields.map(f=>f.id===label?
+  return <tfoot className="membership-total"><tr>{numbered && <td className="preview-row-number"/>}{fields.map(f=>f.id===label?
     <th key={f.id} scope="row">Total before output filters</th>:
     <td key={f.id} className={numericResult(f,aggregations?.[f.id])?'numeric':''}>
       {Object.prototype.hasOwnProperty.call(values,f.id)?resultCell(values[f.id],f,aggregations?.[f.id]):null}
     </td>)}</tr></tfoot>;
 }
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:Error|null;
-  ranAt?:string;stale:boolean;cancelled:boolean;canRun:boolean;run():void;cancel():void;count():void;
+  ranAt?:string;stale:boolean;cancelled:boolean;canRun:boolean;run():void;cancel():void;
   catalog:Catalog; columnNames?:ColumnNames; active:boolean;
   timeout?:React.ReactNode;
   rename(field:Field,name:string):void;
   move(id:string,anchor:string,after:boolean):void;
   hasFields: boolean; }
 export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,busy,error,hasFields,move,rename,
-  ranAt,stale,cancelled,canRun,run,cancel,count,timeout}:Props) {
+  ranAt,stale,cancelled,canRun,run,cancel,timeout}:Props) {
+  const canvas=useRef<HTMLDivElement>(null);
   const table=useRef<HTMLTableElement>(null);
   const [widths,setWidths]=useState<Record<string,number>>({});
   const drag=useRef<{pointer:number; x:number; id:string; width:number}|null>(null);
@@ -59,14 +62,15 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
     return ()=>{window.removeEventListener('keydown',key);window.removeEventListener('blur',cancelMove);cancelMove();};
   },[ids,canMove]);
   function trackHeader(e:React.PointerEvent,scrollEdges:boolean) {
-    const start=moving.current,t=table.current;
-    if(!start || start.pointer!==e.pointerId || !t?.tHead || !t.parentElement)return;
+    const start=moving.current,t=table.current,scroll=canvas.current;
+    if(!start || start.pointer!==e.pointerId || !t?.tHead || !scroll)return;
     if(!start.motion && Math.abs(e.clientX-start.x)<5)return;
     dragged.current=true;
-    const scroll=t.parentElement,bounds=scroll.getBoundingClientRect();
-    const heads=Array.from(t.tHead.rows[0].cells);
+    const bounds=scroll.getBoundingClientRect();
+    const heads=Array.from(t.tHead.querySelectorAll<HTMLTableCellElement>('th[data-preview-field]'));
     const rect=heads[0].getBoundingClientRect();
-    if(e.clientY<rect.top || e.clientY>rect.bottom || e.clientX<bounds.left || e.clientX>bounds.right){
+    if(e.clientY<Math.max(rect.top,bounds.top) || e.clientY>Math.min(rect.bottom,bounds.bottom) ||
+        e.clientX<bounds.left || e.clientX>bounds.right){
       start.motion?.finish(false);start.motion=null;clearInsertion();return;
     }
     if(scrollEdges){
@@ -74,8 +78,8 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
       else if(e.clientX>bounds.right-24)scroll.scrollLeft+=12;
     }
     if(!start.motion){
-      const rows=Array.from(t.tBodies[0].rows).filter(row=>row.cells.length===heads.length);
-      start.motion=new ReorderMotion(t.tHead,'x',heads,start.id,start.grip,i=>rows.map(row=>row.cells[i]));
+      const rows=Array.from(t.tBodies[0].rows).filter(row=>row.cells.length===heads.length+1);
+      start.motion=new ReorderMotion(t.tHead,'x',heads,start.id,start.grip,i=>rows.map(row=>row.cells[i+1]));
     }
     start.motion.update(e.clientX,e.clientY);
     const slot=start.motion.destination();
@@ -87,8 +91,8 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
   const label=(id:string)=>resultLabel(byId[id],data?.aggregations?.[id],columnNames?.[id]);
   const clamp=(n:number)=>Math.max(72,Math.min(2000,Math.round(n)));
   function measure() {
-    const headers=Array.from(table.current?.tHead?.rows[0]?.cells??[]);
-    return Object.fromEntries(headers.map((th,i)=>[ids[i],Math.round(th.getBoundingClientRect().width)]));
+    const headers=Array.from(table.current?.tHead?.querySelectorAll<HTMLElement>('th[data-preview-field]')??[]);
+    return Object.fromEntries(headers.map(th=>[th.dataset.previewField!,Math.round(th.getBoundingClientRect().width)]));
   }
   function resizeKey(e:React.KeyboardEvent,id:string) {
     if(e.key!=='ArrowRight' && e.key!=='ArrowLeft')return;
@@ -96,8 +100,8 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
     const current=measure();
     setWidths(prev=>({...prev,...current,[id]:clamp(current[id]+(e.key==='ArrowRight'?16:-16))}));
   }
-  const showCount=active && data && !stale && (data.hasMore!==undefined || data.total!==undefined);
   const showAutoFit=active && manual;
+  const showMore=active && !stale && data && (data.hasMore??(data.total!==undefined && data.total>data.rows.length));
   const lastRun=active?ranAt:undefined;
   const previewAction=busy?'Cancel preview':'Run preview';
   const previewStatus=busy?'Running preview…':cancelled?'Preview canceled':stale?'Needs refresh':'Up to date';
@@ -108,9 +112,11 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
       <p className="muted preview-scope-note">Run preview to load rows.</p>}
     {stale && data && !error && !cancelled && <p className="muted preview-scope-note">Showing the last successful run. Run Preview to update.</p>}
     {membership && <p className="membership-note">A source row can appear in multiple categories. Totals count each matching source row once.</p>}
-    {ids.length>0 ? <div className="table-scroll" tabIndex={0} aria-label="Preview table"><table ref={table}
-      className={manual?'manual-widths':undefined} style={manual?{width:ids.reduce((sum,id)=>sum+widths[id],0)}:undefined}>
-      {manual && <colgroup>{ids.map(id=><col key={id} style={{width:widths[id]}}/>)}</colgroup>}<thead><tr>{ids.map(id => {
+    {ids.length>0 ? <div className="preview-table-wrap"><table ref={table} aria-label="Preview table"
+      className={manual?'manual-widths':undefined}
+      style={manual?{width:'calc(var(--preview-row-number-width) + '+ids.reduce((sum,id)=>sum+widths[id],0)+'px)'}:undefined}>
+      {manual && <colgroup><col className="preview-row-number"/>{ids.map(id=><col key={id} style={{width:widths[id]}}/>)}</colgroup>}
+      <thead><tr><th scope="col" className="preview-row-number" aria-label="Row number">#</th>{ids.map(id => {
       const field=byId[id];
       const source=sourceColumn(field,catalog.entities);
       return <th scope="col" key={id} data-preview-field={id} title={source} className={numericResult(field,data?.aggregations?.[id])?'numeric':''}
@@ -152,11 +158,12 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
             const updated=clamp(start.width+e.clientX-start.x);setWidths(prev=>({...prev,[start.id]:updated}));
           }}
           onLostPointerCapture={()=>{drag.current=null;}}/></th>;
-    })}</tr></thead><tbody>{data && !data.rows.length && <tr><td colSpan={ids.length}>
-      No rows match the current filters.</td></tr>}{data?.rows.map((row,i) => <tr key={i}>{row.map((value,j) => {
+    })}</tr></thead><tbody>{data && !data.rows.length && <tr><td colSpan={ids.length+1}>
+      No rows match the current filters.</td></tr>}{data?.rows.map((row,i) => <tr key={i}>
+      <td className="preview-row-number">{i+1}</td>{row.map((value,j) => {
       const f=byId[ids[j]]; return <td key={f.id} title={fieldValueSource(f,value)} className={numericResult(f,data.aggregations?.[f.id])?'numeric':''}>
         {resultCell(value,f,data.aggregations?.[f.id])}</td>;
-    })}</tr>)}</tbody>{data?.grandTotal && <MembershipTotal values={data.grandTotal} fields={ids.map(id=>byId[id])}
+    })}</tr>)}</tbody>{data?.grandTotal && <MembershipTotal numbered values={data.grandTotal} fields={ids.map(id=>byId[id])}
       aggregations={data.aggregations}/>}</table></div> :
       <div className="empty-preview"><span className="empty-icon"><Icon name="grid" size={26}/></span><strong>{busy?'Running preview':hasFields?'No results to display':'Choose your first field'}</strong>
         {!busy && <span>{hasFields?'Choose a column to group by or add a measure.':
@@ -170,19 +177,17 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
           title={previewAction+' · '+previewStatus} disabled={!busy && !canRun} onClick={busy?cancel:run}>
           <Icon name={busy?'stop':'play'} size={16}/>
         </button>
-        <span id="preview-run-status" className={busy && !showCount?'muted':'sr-only'} role="status">{previewStatus}</span>
-        {showCount && <span className="muted">{data.total===undefined?data.rows.length.toLocaleString()+' rows shown':
-          data.rows.length.toLocaleString()+' of '+data.total.toLocaleString()+' rows'}</span>}
-        {showCount && data.total===undefined && <button type="button" className="text-action" disabled={busy} onClick={count}>Count results</button>}
-        {showAutoFit && <button type="button" className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>}
-      </div>
-      {(lastRun || timeout) && <div className="preview-submenu-status">
-        {lastRun && <RunTime ranAt={lastRun} stale={stale}/>}
+        <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
         {timeout}
-      </div>}
+        {showAutoFit && <button type="button" className="secondary-btn" title="Auto-fit columns"
+          aria-label="Auto-fit columns" onClick={()=>setWidths({})}><Icon name="resize" size={16}/></button>}
+        {showMore && <span className="preview-more" role="status"
+          title={'Preview displays up to '+data.limit.toLocaleString()+' rows. Open the saved dataset to see more.'}>More rows available</span>}
+      </div>
+      {lastRun && <div className="preview-submenu-status"><RunTime ranAt={lastRun} stale={stale}/></div>}
     </div>}
-    <div id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
-      hidden={!active} tabIndex={ids.length?undefined:0} data-library-zone="preview">
+    <div ref={canvas} id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
+      hidden={!active} tabIndex={0} data-library-zone="preview">
       {preview}
     </div>
   </>;

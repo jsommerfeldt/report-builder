@@ -49,20 +49,19 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
       }
       motion?.update(x,y);
       if(zone?.dataset.libraryZone==='preview'){
-        const scroller=zone.querySelector('.table-scroll');
-        const headers=Array.from(scroller?.querySelectorAll<HTMLElement>('th[data-preview-field]')??[])
+        const headers=Array.from(zone.querySelectorAll<HTMLElement>('th[data-preview-field]'))
           .filter(header=>header.dataset.previewField!==id);
-        if(!scroller || !headers.length)return;
+        if(!headers.length)return;
         const next=headers.find(header=>{const rect=header.getBoundingClientRect();return x<rect.left+rect.width/2;});
         const anchor=next??headers[headers.length-1];
         previewSlot={anchor:anchor.dataset.previewField!,after:!next};
-        insertion=showPreviewInsertionLine(insertion,scroller,anchor,!next);
+        insertion=showPreviewInsertionLine(insertion,zone,anchor,!next);
       }
     }
     function scrollTargets(x:number,y:number) {
       const columns=motion && zone?.querySelector<HTMLElement>('.configuration-scroll');
       const query=document.elementFromPoint(x,y)?.closest<HTMLElement>('.query-scroll');
-      const preview=zone?.dataset.libraryZone==='preview'?zone.querySelector<HTMLElement>('.table-scroll'):null;
+      const preview=zone?.dataset.libraryZone==='preview'?zone:null;
       let scrolled=false;
       if(preview && preview.scrollWidth>preview.clientWidth){
         const bounds=preview.getBoundingClientRect();
