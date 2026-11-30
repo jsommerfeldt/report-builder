@@ -1,11 +1,11 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {Aggregation,Aggregations,Catalog,ColumnNames,DateRange,Field,fieldValueLabel,fieldValueSource,Preview,resultLabel,sourceColumn} from '../client';
+import {Aggregation,Aggregations,Catalog,ColumnNames,Field,fieldValueLabel,fieldValueSource,Preview,resultLabel,sourceColumn} from '../client';
 import {Icon} from '../shared/Icon';
 import {ReorderMotion} from '../shared/ReorderMotion';
 import {showPreviewInsertionLine} from './previewInsertionLine';
 import {EditableColumnName} from '../shared/EditableColumnName';
 import {SchemaViewer} from '../data-model/SchemaViewer';
-import {PreviewRangeButton,rangeLabel,RunError,RunTime} from './PreviewControls';
+import {RunError,RunTime} from './PreviewControls';
 
 const views=[
   {id:'preview',label:'Preview Dataset',icon:'grid'},
@@ -36,14 +36,14 @@ export function MembershipTotal({values,fields,aggregations}:{values:Record<stri
     </td>)}</tr></tfoot>;
 }
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:Error|null;
-  dateRange?:DateRange;ranAt?:string;stale:boolean;openRange():void;retry():void;count():void;
+  ranAt?:string;stale:boolean;cancelled:boolean;cancel():void;retry():void;count():void;
   catalog:Catalog; columnNames?:ColumnNames; paneRef:React.Ref<HTMLElement>;
   view:BuilderView; onViewChange(view:BuilderView):void;
   rename(field:Field,name:string):void;
   move(id:string,anchor:string,after:boolean):void;
   hasFields: boolean; }
 export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef,view,onViewChange,busy,error,hasFields,move,rename,
-  dateRange,ranAt,stale,openRange,retry,count}:Props) {
+  ranAt,stale,cancelled,cancel,retry,count}:Props) {
   const table=useRef<HTMLTableElement>(null);
   const [widths,setWidths]=useState<Record<string,number>>({});
   const drag=useRef<{pointer:number; x:number; id:string; width:number}|null>(null);
@@ -119,9 +119,9 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
     event.currentTarget.querySelector<HTMLButtonElement>('#view-tab-'+next)?.focus();
   }
   const preview=<>
-    {error && <RunError error={error} stale={Boolean(data)} retry={retry} narrow={dateRange?openRange:undefined}/>}
-    {stale && data && !error && <p className="muted preview-scope-note">Showing the last successful run. Run Preview to update.</p>}
-    {stale && data?.dateRange && <p className="muted preview-scope-note">Displayed rows cover {rangeLabel(data.dateRange)}.</p>}
+    {error && <RunError error={error} stale={Boolean(data)} retry={retry}/>}
+    {cancelled && <p className="muted preview-scope-note">Preview canceled.{data && ' Showing the last successful run.'}</p>}
+    {stale && data && !error && !cancelled && <p className="muted preview-scope-note">Showing the last successful run. Run Preview to update.</p>}
     {membership && <p className="membership-note">A source row can appear in multiple categories. Totals count each matching source row once.</p>}
     {ids.length>0 ? <div className="table-scroll" tabIndex={0} aria-label="Preview table"><table ref={table}
       className={manual?'manual-widths':undefined} style={manual?{width:ids.reduce((sum,id)=>sum+widths[id],0)}:undefined}>
@@ -168,7 +168,7 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
           }}
           onLostPointerCapture={()=>{drag.current=null;}}/></th>;
     })}</tr></thead><tbody>{data && !data.rows.length && <tr><td colSpan={ids.length}>
-      {data.dateRange?'No rows match this run’s filters and date range.':'No rows match the current filters.'}</td></tr>}{data?.rows.map((row,i) => <tr key={i}>{row.map((value,j) => {
+      No rows match the current filters.</td></tr>}{data?.rows.map((row,i) => <tr key={i}>{row.map((value,j) => {
       const f=byId[ids[j]]; return <td key={f.id} title={fieldValueSource(f,value)} className={numericResult(f,data.aggregations?.[f.id])?'numeric':''}>
         {resultCell(value,f,data.aggregations?.[f.id])}</td>;
     })}</tr>)}</tbody>{data?.grandTotal && <MembershipTotal values={data.grandTotal} fields={ids.map(id=>byId[id])}
@@ -185,10 +185,10 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
           <Icon name={icon} size={16}/>{label}
         </button>)}
       </div>
-      {previewActive && <div className="preview-actions">
-        {ranAt && <RunTime ranAt={ranAt} stale={stale}/>}
-        {dateRange && catalog.previewDate && <PreviewRangeButton date={catalog.previewDate} range={dateRange} open={openRange}/>}
-        {manual && <button className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>}
+      {(previewActive || busy) && <div className="preview-actions">
+        {previewActive && ranAt && <RunTime ranAt={ranAt} stale={stale}/>}
+        {busy && <button type="button" className="secondary-btn preview-cancel" onClick={cancel}>Cancel preview</button>}
+        {previewActive && manual && <button className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>}
       </div>}
     </div>
     <div id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"

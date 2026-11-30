@@ -4,7 +4,7 @@ Choose **New dataset** and select **Sales** or **Purchasing**. **Objects** lists
 
 ## Start a PostgreSQL profile
 
-Use a PostgreSQL login with SELECT access to the approved reporting tables or views. Configure a direct PostgreSQL connection in your private service file or environment. The LFSQLPPRO linked-server profile below uses the existing `PPRODW` login mapping.
+Use a PostgreSQL login with SELECT access to the approved reporting tables or views. Configure the connection in your private PostgreSQL service file or environment.
 
 On Windows, run the following from the repository root to give the direct connection its own profile and port. In this example, a private PostgreSQL service named `report_builder` supplies the connection settings.
 
@@ -21,24 +21,26 @@ For macOS or Linux, use the [manual setup](../../README.md#manual-setup-on-macos
 
 `data/model-definitions/cognos.json` targets `pprodw_cognos.public`. Set `REPORT_BUILDER_MODEL_CONFIG` to the path of an approved JSON mapping for another schema or curated reporting views. Use a separate local profile when evaluating another connection. With the connection variable unset, the standard setup uses the bundled CSVs.
 
-### Live PPRODW through LFSQLPPRO
+### Live PPRODW
 
-Double-click [Open Report Builder - Live PPRODW.cmd](<../../Open Report Builder - Live PPRODW.cmd>) to start port 8785 and open the authorized workspace. On first use it builds the profile and publishes the initial catalog.
+Create a `pprodw_cognos` entry in your private libpq service file at `%APPDATA%\postgresql\.pg_service.conf`. Use the host, port, username, and SSL mode from your working VS Code PostgreSQL connection. If your role requires a password, use the private PostgreSQL password file. [Connection service file](https://www.postgresql.org/docs/14/libpq-pgservice.html) · [Password file](https://www.postgresql.org/docs/14/libpq-pgpass.html)
 
-Use the existing trusted LFSQLPPRO OpenSSH entry and a Windows identity that can read through its SQL Server `PPRODW` link. The relay reuses that integrated login. Each PostgreSQL statement checks the linked reporting role and enables transaction read-only mode before reading rows. To rebuild or republish the catalog, use these PowerShell commands.
+Double-click the live launcher to open port 8785. It builds the profile and publishes the initial catalog when needed. When opening a profile previously served by the linked reader, it checks the direct connection and refreshes the build before starting the direct server. [Open Report Builder - Live PPRODW.cmd](<../../Open Report Builder - Live PPRODW.cmd>)
+
+To rebuild or republish manually, run the following from the repository root.
 
 ```powershell
 $env:REPORT_BUILDER_HOME = Join-Path $env:LOCALAPPDATA 'RDWDW/ReportBuilderPPRODW'
 $env:REPORT_BUILDER_PORT = '8785'
-$env:REPORT_BUILDER_POSTGRES_DSN = 'ssh-openquery://LFSQLPPRO/PPRODW'
+$env:REPORT_BUILDER_POSTGRES_DSN = 'service=pprodw_cognos dbname=pprodw_cognos'
 .\pilot.ps1 -Action Build -NoBrowser
 .\pilot.ps1 -Action SyncModels
 .\pilot.ps1 -Action Start
 ```
 
-Reuse the same profile and port for **Open**, **Status**, and **Stop**. Look for **Live PPRODW** in the workspace header. Sales and Purchasing start with the latest seven calendar days in **Preview range**. A saved dataset with explicit Reporting Date or Order Date bounds opens with that range. You can change the range for the current run without editing the saved filters. Use **Count results** for an exact count in the selected range.
+Reuse the same profile and port for **Open**, **Status**, and **Stop**. Look for **Live PPRODW** in the workspace header. Preview uses the dataset’s filters. To limit a run to certain dates, add **Reporting Date** or **Order Date** in Filters. Preview displays up to 50 results. **Count results** runs an exact count.
 
-Preview reads have 15 seconds to run, and filter lookups have 10 seconds. You can retry or narrow the date range when a read times out. The linked reader reuses a single SQL Server connection for the metadata and data statements in each request. It signals the app's tagged PostgreSQL statement when a read times out or a search is superseded. The direct PostgreSQL reader uses pooled connections and a server-side statement timeout. The linked server has an 8 KB query-text limit. [Microsoft OPENQUERY reference](https://learn.microsoft.com/en-us/sql/t-sql/functions/openquery-transact-sql) · [PostgreSQL statement timeout](https://www.postgresql.org/docs/14/runtime-config-client.html)
+The app uses pooled, read-only PostgreSQL transactions. PostgreSQL cancels preview statements after 30 seconds. **Cancel preview** and **Cancel run** send a cancellation request to PostgreSQL when clicked. Filter lookups have a 10-second statement timeout. [PostgreSQL statement timeout](https://www.postgresql.org/docs/14/runtime-config-client.html#GUC-STATEMENT-TIMEOUT)
 
 ## Publish and review a model
 
@@ -47,7 +49,7 @@ Preview reads have 15 seconds to run, and filter lookups have 10 seconds. You ca
 3. Review the discovered **Purchase Orders** fields, the company lookup, and the trip and date display labels against the approved connection. Cognos uses `purchaseorder`, `purchaseorderline`, and `purchaseorderstatus`. **Product Cost** supports counts pending confirmation of its meaning and additivity.
 4. Run Preview with the same filters in the builder and a reference PostgreSQL query. Include both source and output filters, a missing dimension member, sorted pages, and a saved dataset reopen. Keep a previous copy of the model mapping for rollback. A renamed or retyped field or a changed relationship can require repair before an affected dataset can run.
 
-Preview and filter suggestions read live rows. Suggestions use the preview range and other enabled input filters. The local library and editor open from the published catalog during a warehouse outage. After a catalog change, open an affected dataset and choose replacements on **Review dataset fields**. Save from the editor to apply them. Older Sales definitions open with their original company and reporting-date scope as editable filters.
+Preview and filter suggestions read live rows. Suggestions use the other enabled input filters. The local library and editor open from the published catalog during a warehouse outage. After a catalog change, open an affected dataset and choose replacements on **Review dataset fields**. Save from the editor to apply them. Older Sales definitions open with their original company and reporting-date scope as editable filters.
 
 ## Query behavior
 

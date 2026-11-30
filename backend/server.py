@@ -18,13 +18,19 @@ from werkzeug.exceptions import HTTPException
 
 from report_builder.csv_snapshot import CsvSnapshot
 from report_builder.paths import REPO_ROOT, ORIGIN, PORT, active_snapshot, private_home
-from report_builder.dataset_definition import InvalidDefinition, ModelChanged, ModelUnavailable, SearchCancelled
+from report_builder.dataset_definition import InvalidDefinition, ModelChanged, ModelUnavailable
 from report_builder.library_store import LibraryConflict, NameConflict, ReportStore, RevisionConflict, check_revision
-from report_builder.value_searches import ValueReads
+from report_builder.query_reads import QueryCancelled, QueryReads
 
 
 MAX_DATASET_BYTES = 4 * 1024 * 1024
-SEARCH_TOKEN = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+READ_TOKEN = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
+def read_token(token):
+    if token is not None and (not isinstance(token, str) or not READ_TOKEN.fullmatch(token)):
+        raise InvalidDefinition("Invalid read request ID.")
+    return token
 
 
 def dataset_payload():
@@ -57,7 +63,7 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
     sessions = URLSafeTimedSerializer(key, salt="pilot-session-v1")
     port = origin.rsplit(":", 1)[-1]
     session_cookie = "rb_session" if port == "8784" else f"rb_session_{port}"
-    searches = ValueReads()
+    reads = QueryReads()
     api = Blueprint("report_builder", __name__, url_prefix="/api")
 
     @app.before_request
@@ -119,6 +125,10 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
     def missing_item(_exc):
         return jsonify(error="This item is no longer available in the library."), 404
 
+    @api.errorhandler(QueryCancelled)
+    def read_cancelled(_exc):
+        return "", 204
+
     @app.errorhandler(NameConflict)
     def name_conflict(exc):
         return jsonify(error="A different dataset already has that name.", overwriteTarget=exc.target), 409
@@ -148,31 +158,26 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
     @api.post("/preview")
     def preview():
         payload = dataset_payload()
-        if isinstance(payload, dict) and "definition" in payload:
-            return preview_response(snapshot.preview(payload["definition"], range_=payload.get("dateRange"),
-                                                     exact_total=payload.get("exactTotal") is True))
-        return preview_response(snapshot.preview(payload))
+        options = payload if isinstance(payload, dict) and "definition" in payload else {"definition": payload}
+        with reads.start(read_token(options.get("requestId"))) as read:
+            return preview_response(snapshot.preview(options["definition"], range_=options.get("dateRange"),
+                                                     exact_total=options.get("exactTotal") is True, read=read))
 
     @api.post("/values")
     def field_values():
         payload = dataset_payload()
-        token = payload.get("requestId") if isinstance(payload, dict) else None
-        if token is not None and (not isinstance(token, str) or not SEARCH_TOKEN.fullmatch(token)):
-            raise InvalidDefinition("Invalid filter search ID.")
-        try:
-            with searches.start(token) as read:
-                values = snapshot.choices(payload, read=read)
-            return jsonify(values)
-        except SearchCancelled:
-            return "", 204
+        token = read_token(payload.get("requestId")) if isinstance(payload, dict) else None
+        with reads.start(token) as read:
+            return jsonify(snapshot.choices(payload, read=read))
 
+    @api.post("/preview/cancel")
     @api.post("/values/cancel")
-    def cancel_values():
+    def cancel_read():
         payload = request.get_json()
-        token = payload.get("requestId") if isinstance(payload, dict) else None
-        if not isinstance(token, str) or not SEARCH_TOKEN.fullmatch(token):
-            raise InvalidDefinition("Invalid filter search ID.")
-        searches.cancel(token)
+        token = read_token(payload.get("requestId")) if isinstance(payload, dict) else None
+        if token is None:
+            raise InvalidDefinition("Invalid read request ID.")
+        reads.cancel(token)
         return jsonify(ok=True)
 
     @api.get("/reports")
@@ -216,8 +221,9 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
         check_revision(record, int(revision))
         date_range = ({"from": request.args.get("from"), "through": request.args.get("through")}
                       if "from" in request.args or "through" in request.args else None)
-        return preview_response(snapshot.preview(record["definition"], offset=int(raw_offset), range_=date_range,
-                                                 exact_total=request.args.get("exact") == "1"))
+        with reads.start(read_token(request.args.get("requestId"))) as read:
+            return preview_response(snapshot.preview(record["definition"], offset=int(raw_offset), range_=date_range,
+                                                     exact_total=request.args.get("exact") == "1", read=read))
 
     @api.get("/reports/<uuid:rid>")
     def read_report(rid):
@@ -268,7 +274,7 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
     def health():
         challenge = request.args.get("challenge", "")
         proof = hmac.digest(key.encode(), ("host:" + challenge).encode(), "sha256").hex() if re.fullmatch("[0-9a-f]{32}", challenge) else None
-        return jsonify(service="rdwdw-csv-report-builder", version=1, proof=proof)
+        return jsonify(service="rdwdw-csv-report-builder", version=2, proof=proof)
 
     return app
 
@@ -321,7 +327,7 @@ def main():
     app = make_app(source, ReportStore(home / "reports"), assets, key)
     try:
         serve(app, host="127.0.0.1", port=PORT, threads=4, max_request_body_size=MAX_DATASET_BYTES,
-              connection_limit=32, channel_timeout=30, expose_tracebacks=False, ident="report-builder")
+              connection_limit=32, channel_timeout=45, expose_tracebacks=False, ident="report-builder")
     finally:
         if dsn:
             source.close()

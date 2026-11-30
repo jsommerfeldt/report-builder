@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Catalog, Collision, ColumnNames, datasetFields, DateRange, Definition, Field, Measure, Order, Preview, ReportClient, ReportFilter,
+import {Catalog, Collision, ColumnNames, datasetFields, Definition, Field, Measure, Order, Preview, ReportClient, ReportFilter,
   RequestError, resultLabel, SavedInfo, SavedReport} from '../client';
 import {Modal} from '../shared/Modal';
 import {ObjectsPane} from './ObjectsPane';
@@ -12,7 +12,6 @@ import {MeasureEditor} from './fields/MeasureEditor';
 import {convertColumn,editorDefinition,measureAggregations} from './fields/measureConversion';
 import {Destination,DragSource,DropField} from './useFieldDrag';
 import {WorkspaceBar} from '../workspace/WorkspaceBar';
-import {PreviewRangeDialog} from '../preview/PreviewControls';
 
 function numberSorts(order:Order[]):Order[] {
   let rank=0;
@@ -111,10 +110,9 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const [saved, setSaved] = useState<SavedInfo | null>(initialReport??null);
   const [baseline, setBaseline] = useState(definitionKey(initial));
   const [result, setResult] = useState<{data:Preview; key:string} | null>(null);
-  const [pendingPreview,setPendingPreview]=useState<string|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [previewCancelled,setPreviewCancelled]=useState(false);
   const [previewFailure,setPreviewFailure]=useState<{key:string;error:Error}|null>(null);
-  const [dateRange,setDateRange]=useState(initialReport?.previewRange??sourceCatalog.previewDate?.defaultRange);
-  const [rangeOpen,setRangeOpen]=useState(false);
   const [dialog, setDialog] = useState<'save' | 'open' | null>(null);
   const [name, setName] = useState('');
   const [listing,setListing] = useState<SavedInfo[]>([]);
@@ -141,7 +139,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const filtersAcceptDrop=!filterEditor;
   const historyLocked=renaming || !!dialog || !!pickedField || !!measureEditor || (filtersOpen && !!filterEditor);
   const [notice,setNotice] = useState('');
-  const generation = useRef(0);
+  const previewRequest=useRef<AbortController|null>(null);
   const selectedFields=definition.fields.filter(id=>id!==pendingMove);
   const columns=selectedFields.map(id=>byId[id]);
   const hasSelectedMeasure=definition.fields.some(id=>definition.measures?.[id]);
@@ -161,21 +159,19 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const currentFilterIndex=filterEditor?.index;
   const lookup=useCallback((field:string,query:string,offset:number,signal?:AbortSignal)=>
     client.values(field,query,offset,definition.version,{source:definition.source,catalogRevision:definition.catalogRevision,
-      dateRange,filters:definition.filters?.filter((rule,i)=>i!==currentFilterIndex && rule.enabled && rule.scope!=='output')},signal),
-  [client,definition.version,definition.source,definition.catalogRevision,definition.filters,dateRange,currentFilterIndex]);
+      filters:definition.filters?.filter((rule,i)=>i!==currentFilterIndex && rule.enabled && rule.scope!=='output')},signal),
+  [client,definition.version,definition.source,definition.catalogRevision,definition.filters,currentFilterIndex]);
   const key = definitionKey(definition);
   const dirty = key !== baseline || title!==baseTitle || Boolean(initialReport?.repairPending && saved?.revision===initialReport.revision);
   const saveStatus=dirty?'Unsaved changes':saved?'Saved':'Draft';
-  const runKey=(d:Definition,ids:string[])=>JSON.stringify([previewKey(d,ids),dateRange?.from,dateRange?.through]);
-  const queryKey=runKey(definition,outputIds);
-  const busy=pendingPreview===queryKey;
+  const queryKey=previewKey(definition,outputIds);
   const error=previewFailure?.key===queryKey?previewFailure.error:null;
   const shown = hasOutput && result?.key===queryKey ? result : null;
   const lastCompatible=hasOutput && result && result.data.fields.length===outputIds.length &&
     outputIds.every(id=>result.data.fields.includes(id))?result:null;
   const visibleResult=shown??lastCompatible;
-  const previewCurrent=Boolean(shown && !error);
-  const previewStatus=busy?'Running preview…':previewCurrent?'Up to date':'Needs refresh';
+  const previewCurrent=Boolean(shown && !error && !previewCancelled);
+  const previewStatus=busy?'Running preview…':previewCancelled?'Preview canceled':previewCurrent?'Up to date':'Needs refresh';
   const displayData=useMemo(()=>{
     if(!visibleResult)return null;
     const original=visibleResult.data;
@@ -184,15 +180,30 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   },[visibleResult,outputIds]);
 
   async function run(d:Definition,exactTotal=false) {
-    const ticket = ++generation.current;
-    const requestedKey=runKey(d,d.mode==='summary'?summaryFields(d,byId):d.fields);
-    setPendingPreview(requestedKey);setPreviewFailure(null);
-    try { const data = await client.preview(d,{dateRange,exactTotal});
-      if (ticket === generation.current) setResult({data, key:runKey(d,data.fields)});
-    } catch (e) { if (ticket === generation.current) setPreviewFailure({key:requestedKey,error:e instanceof Error?e:new Error(message(e))}); }
-    finally { if (ticket === generation.current) setPendingPreview(null); }
+    previewRequest.current?.abort();
+    const request=new AbortController();
+    previewRequest.current=request;
+    const requestedKey=previewKey(d,d.mode==='summary'?summaryFields(d,byId):d.fields);
+    setBusy(true);setPreviewFailure(null);setPreviewCancelled(false);
+    try {
+      const data=await client.preview(d,{exactTotal},request.signal);
+      if(!request.signal.aborted)setResult({data,key:previewKey(d,data.fields)});
+    } catch(e) {
+      if(!request.signal.aborted)setPreviewFailure({key:requestedKey,error:e instanceof Error?e:new Error(message(e))});
+    } finally {
+      if(previewRequest.current===request){previewRequest.current=null;setBusy(false);}
+    }
   }
-  useEffect(() => { if(initial.fields.length)void run(initial); return () => { generation.current++; }; }, [initial,client]);
+  function cancelPreview() {
+    previewRequest.current?.abort();
+    previewRequest.current=null;
+    setBusy(false);setPreviewCancelled(true);
+  }
+  useEffect(() => {
+    if(initial.fields.length)void run(initial);
+    else setBusy(false);
+    return ()=>{previewRequest.current?.abort();previewRequest.current=null;};
+  }, [initial,client]);
   useEffect(() => {
     if (!dirty) return;
     const warn=(e:BeforeUnloadEvent) => { e.preventDefault(); e.returnValue=''; };
@@ -515,14 +526,12 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
         }}/>
       <PreviewPane key={editorSession} paneRef={canvasRef} view={view} onViewChange={setView}
         data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
-        dateRange={dateRange} ranAt={result?.data.ranAt} openRange={()=>setRangeOpen(true)}
+        ranAt={result?.data.ranAt} cancelled={previewCancelled} cancel={cancelPreview}
         retry={()=>void run(definition)} count={()=>void run(definition,true)}
         catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
         rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}/>
       <p className="sr-only" role="status">{notice}</p>
     </main>
-    {rangeOpen && sourceCatalog.previewDate && dateRange && <PreviewRangeDialog date={sourceCatalog.previewDate} range={dateRange}
-      change={(range:DateRange)=>{setDateRange(range);setRangeOpen(false);}} close={()=>setRangeOpen(false)}/>}
     {dialog==='save' && <Modal title={collision?'Replace saved dataset?':'Save dataset'} close={close}><form onSubmit={save}>
       {collision ? <p className="modal-note">Replace the saved definition of <strong>{collision.name}</strong> with this dataset?
         {saved && <> Your previously saved dataset, <strong>{saved.name}</strong>, will keep its own definition.</>}</p> : <>

@@ -25,7 +25,7 @@ report-builder/
       dataset_definition.py
       library_store.py
       paths.py
-      value_searches.py
+      query_reads.py
       csv_snapshot.py
       postgres/                  Live model catalog, queries, and connections
     tests/                       Offline and disposable PostgreSQL suites
@@ -61,15 +61,15 @@ report-builder/
 | `requirements.txt`, `requirements-postgres.txt` | `backend/requirements/base.txt`, `backend/requirements/postgres.txt` |
 | `model.py` | `backend/report_builder/dataset_definition.py` |
 | `report_store.py` | `backend/report_builder/library_store.py` |
-| `local_paths.py`, `value_reads.py` | `backend/report_builder/paths.py`, `backend/report_builder/value_searches.py` |
+| `local_paths.py`, `value_reads.py` | `backend/report_builder/paths.py`, `backend/report_builder/query_reads.py` |
 | `csv_source.py` | `backend/report_builder/csv_snapshot.py` |
 | `postgres_source.py`, `postgres_query.py` | `backend/report_builder/postgres/source.py`, `backend/report_builder/postgres/query.py` |
 | `model_catalog.py`, `preview_scope.py` | `backend/report_builder/postgres/catalog.py`, `backend/report_builder/postgres/preview_range.py` |
-| `linked_server.py`, `linked_reader.ps1` | Both beside each other under `backend/report_builder/postgres/` |
+| `linked_server.py`, `linked_reader.ps1` | Removed when the live launcher switched to direct PostgreSQL |
 | `test_pilot.py`, `test_postgres_models.py` | `backend/tests/test_snapshot_workspace.py`, `backend/tests/test_postgres_models.py` |
 | `bundled-snapshot/`, `models/cognos.json` | `data/bundled-snapshot/`, `data/model-definitions/cognos.json` |
 
-[Recommendation] Use `report_builder` package imports and small `__init__.py` files in the package, its PostgreSQL subpackage, and the discoverable tests directory. Running the absolute `backend/server.py` or `backend/export_snapshot.py` places their sibling package on Python’s import path. Derive the checkout root once in `paths.py`. Resolve the export SQL beside its entry script and the relay PowerShell beside its Python reader.
+[Recommendation] Use `report_builder` package imports and small `__init__.py` files in the package, its PostgreSQL subpackage, and the discoverable tests directory. Running the absolute `backend/server.py` or `backend/export_snapshot.py` places their sibling package on Python’s import path. Derive the checkout root once in `paths.py`. Resolve the export SQL beside its entry script.
 
 [High Confidence] The PostgreSQL source also calls the CSV source for older Sales datasets. Catalog publication uses the store’s atomic JSON writer. Include both imports when moving the backend and exercise legacy reopen and catalog publication in its first test run.
 
@@ -97,7 +97,7 @@ report-builder/
 ## Documentation moves
 
 - **README and agent handoff.** Keep the platform quick starts, the test entry point, and a short directory map in the root README. Link its existing setup and test headings from `AGENTS.md`. Move the long **Use the builder** walkthrough to `docs/using-the-builder.md`.
-- **Operations.** Move the README’s warehouse snapshot instructions to `docs/operations/snapshots.md` and `docs/postgres-model-catalog.md` to `docs/operations/postgres-models.md`. Document both launchers, the live SSH prerequisite, and the shared commands for rebuilding or republishing a profile.
+- **Operations.** Move the README’s warehouse snapshot instructions to `docs/operations/snapshots.md` and `docs/postgres-model-catalog.md` to `docs/operations/postgres-models.md`. Document both launchers, the live PostgreSQL connection, and the shared commands for rebuilding or republishing a profile.
 - **Superset.** Move `superset-native-ui-reference.md`, `superset-integration.md`, and `superset-source-integration.md` from `docs/` to `docs/superset/` as `ui-screenshots.md`, `integration-checkpoint.md`, and `source-integration.md`. Preserve the screenshot URLs, release references, and links pinned to historical commits. Update local links used for current navigation. Point the README’s integration section to these references.
 
 ## Dependency updates

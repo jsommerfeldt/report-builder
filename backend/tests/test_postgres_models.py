@@ -1,11 +1,14 @@
 """Integration tests against an explicitly supplied disposable PostgreSQL database."""
 
 import copy
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 import json
 import os
 from pathlib import Path
 from secrets import token_hex
 from tempfile import TemporaryDirectory
+from time import monotonic, sleep
 import unittest
 from uuid import uuid4
 from unittest.mock import patch
@@ -21,10 +24,10 @@ from itsdangerous import URLSafeTimedSerializer
 
 from server import make_app
 from report_builder.csv_snapshot import CsvSnapshot
-from report_builder.postgres.linked_server import render_select
 from report_builder.paths import BUNDLED_SNAPSHOT, ORIGIN
 from report_builder.dataset_definition import InvalidDefinition, ModelChanged, ModelUnavailable
 from report_builder.postgres.catalog import CatalogError, build_catalog, read_transaction, special_token
+from report_builder.postgres.query import Query
 from report_builder.postgres.source import DEFAULT_CONFIG, PostgresSources
 from report_builder.library_store import ReportStore
 
@@ -137,7 +140,7 @@ class ModelTests(unittest.TestCase):
         return {**self.source.catalog(model)["starter"], "fields": fields, **extra}
 
     def preview(self, definition, **options):
-        return self.source.preview(definition, **{"range_": FIXTURE_RANGE, "exact_total": True, **options})
+        return self.source.preview(definition, **{"exact_total": True, **options})
 
     def test_catalog_and_orders(self):
         inventory = [table for table in self.published["tables"].values() if not table.get("internal")]
@@ -176,23 +179,16 @@ class ModelTests(unittest.TestCase):
         with self.assertRaisesRegex(InvalidDefinition, "aggregation"):
             self.preview(cost)
 
-    def test_linked_read_guard_and_chunked_unicode_result(self):
-        value = "Café d'O'Brien"
-        with psycopg.connect(self.reader_dsn, autocommit=True) as connection:
-            database = connection.info.dbname
-            # The deployed transport restricts live requests to the exact
-            # Cognos database and linked reporting role. Use the fixture equivalents.
-            query = render_select(
-                "SELECT current_setting('transaction_read_only') AS read_only, repeat(%s::text, 250) AS label",
-                (value,)
-            ).replace("'pprodw_cognos'", sql.Literal(database).as_string()).replace(
-                "'readuser'", sql.Literal(self.reader).as_string())
-            rows = connection.execute(query + " ORDER BY rn, part").fetchall()
-            self.assertEqual(rows[0], (0, 0, "on"))
-            self.assertGreater(len(rows), 2)
-            payload = bytes.fromhex("".join(row[2] for row in rows[1:])).decode("utf-8")
-            self.assertEqual(json.loads(payload), {"read_only": "on", "label": value * 250})
-            self.assertEqual(connection.execute("SHOW transaction_read_only").fetchone(), ("off",))
+    def test_native_preview_runs_read_only_with_a_thirty_second_statement_timeout(self):
+        preview = Query.preview
+
+        def check_settings(query, connection, *args, **options):
+            self.assertEqual(connection.execute("SHOW transaction_read_only").fetchone(), ("on",))
+            self.assertEqual(connection.execute("SHOW statement_timeout").fetchone(), ("30s",))
+            return preview(query, connection, *args, **options)
+
+        with patch.object(Query, "preview", check_settings):
+            self.assertEqual(self.preview(self.definition("sales", ["reporting_date.date"]))["total"], 2)
 
     def test_role_choices_and_special_values(self):
         cols = ["customer.shippingzip", "ship_to_customer.shippingzip", "trip.tripnumber", "second_trip.tripnumber",
@@ -249,20 +245,27 @@ class ModelTests(unittest.TestCase):
 
     def test_preview_runtime_limit_and_on_demand_count(self):
         definition = self.definition("sales", ["reporting_date.date"])
-        sample = self.preview(definition, exact_total=False, limit=1)
+        sample = self.preview(definition, exact_total=False, limit=1, now=datetime(2027, 1, 1))
         self.assertEqual(sample["rows"], [["2026-11-09"]])
-        self.assertEqual(sample["dateRange"], FIXTURE_RANGE)
+        self.assertNotIn("dateRange", sample)
+        self.assertNotIn("previewDate", self.source.catalog("sales"))
         self.assertTrue(sample["hasMore"])
         self.assertNotIn("total", sample)
         self.assertEqual(self.preview(definition, limit=1)["total"], 2)
         long = {"from": "2026-01-01", "through": "2026-12-31"}
-        self.assertEqual(self.preview(definition, range_=long)["total"], 2)
+        scoped = self.preview(definition, range_=long)
+        self.assertEqual(scoped["dateRange"], long)
+        self.assertEqual(scoped["total"], 2)
         with patch.object(self.source, "connection", side_effect=AssertionError("An invalid range opened a connection")):
             with self.assertRaisesRegex(InvalidDefinition, "start date"):
                 self.source.preview(definition, range_={"from": long["through"], "through": long["from"]})
-        with self.assertRaisesRegex(ModelUnavailable, "time limit"):
-            with self.source.connection(timeout="100ms") as connection:
-                connection.execute("SELECT pg_sleep(1)")
+        def slow_preview(_query, connection, *_args, **_options):
+            connection.execute("SELECT pg_sleep(5)")
+
+        with patch("report_builder.postgres.source.PREVIEW_TIMEOUT", "100ms"), patch.object(Query, "preview", slow_preview):
+            with self.assertRaisesRegex(ModelUnavailable, "time limit"):
+                self.preview(definition)
+        self.assertEqual(self.preview(definition)["total"], 2)
 
     def test_filter_suggestions_follow_date_and_other_filters(self):
         catalog = self.source.catalog("sales")
@@ -322,6 +325,48 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(cancel.status_code, 200)
         search = client.post("/api/values", json={"requestId": search_id}, base_url=ORIGIN, headers=headers)
         self.assertEqual(search.status_code, 204)
+
+    def test_http_cancel_interrupts_postgres_and_a_new_preview_can_run(self):
+        key = "c" * 64
+        app = make_app(self.source, ReportStore(self.profile_path / "cancel-reports"), self.profile_path, key)
+        headers = {"Origin": ORIGIN}
+
+        def signed_client():
+            client = app.test_client()
+            token = URLSafeTimedSerializer(key, salt="pilot-launch-v1").dumps("open")
+            self.assertEqual(client.post("/api/session", json={"token": token}, base_url=ORIGIN, headers=headers).status_code, 200)
+            return client
+
+        client = signed_client()
+        definition = self.definition("sales", ["reporting_date.date"])
+        request_id = str(uuid4())
+        payload = {"definition": definition, "requestId": request_id}
+        statement = "SELECT pg_sleep(12) /* builder_preview_cancel_test */"
+
+        def slow_preview(_query, connection, *_args, **_options):
+            connection.execute(statement)
+
+        def run_preview():
+            return signed_client().post("/api/preview", json=payload, base_url=ORIGIN, headers=headers)
+
+        def postgres_is_running(monitor):
+            return monitor.execute("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE state = 'active' AND query = %s)",
+                                   (statement,)).fetchone()[0]
+
+        with patch.object(Query, "preview", slow_preview), ThreadPoolExecutor(max_workers=1) as executor:
+            running = executor.submit(run_preview)
+            with psycopg.connect(DSN, autocommit=True) as monitor:
+                deadline = monotonic() + 4
+                while not postgres_is_running(monitor) and not running.done() and monotonic() < deadline:
+                    sleep(0.025)
+                self.assertTrue(postgres_is_running(monitor))
+                response = client.post("/api/preview/cancel", json={"requestId": request_id}, base_url=ORIGIN, headers=headers)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(running.result(timeout=4).status_code, 204)
+                self.assertFalse(postgres_is_running(monitor))
+        retry = client.post("/api/preview", json={"definition": definition}, base_url=ORIGIN, headers=headers)
+        self.assertEqual(retry.status_code, 200)
+        self.assertEqual(retry.json["rows"], [["2026-11-09"], ["2026-12-01"]])
 
     def test_reopen_offline_and_replace_removed_field(self):
         store = ReportStore(self.profile_path / "repair-reports")

@@ -8,6 +8,7 @@ from functools import cached_property
 from pathlib import Path
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 from psycopg_pool import ConnectionPool
 
 from report_builder.csv_snapshot import CsvSnapshot
@@ -20,14 +21,14 @@ from report_builder.postgres.catalog import (
     CATALOG_FILE, DEFINITION_VERSION, CatalogError, build_catalog, client_catalog,
     field_signature, publish_catalog, read_transaction, source_fields, special_token,
 )
-from report_builder.postgres.linked_server import LINKED_DSN, read_linked_transaction
-from report_builder.postgres.preview_range import date_range, date_window
+from report_builder.postgres.preview_range import date_window
 from report_builder.postgres.query import Query
 
 
 DEFAULT_CONFIG = REPO_ROOT / "data" / "model-definitions" / "cognos.json"
 DSN_VARIABLE = "REPORT_BUILDER_POSTGRES_DSN"
 MODEL_VARIABLE = "REPORT_BUILDER_MODEL_CONFIG"
+PREVIEW_TIMEOUT = "30s"
 
 
 def loaded_catalog(path):
@@ -71,16 +72,15 @@ def editor_filters(definition):
 class PostgresSources:
     def __init__(self, dsn, profile, snapshot=None):
         self.dsn = dsn
-        self.source_label = "Live PPRODW" if dsn == LINKED_DSN else "Live PostgreSQL"
+        self.source_label = "Live PPRODW" if conninfo_to_dict(dsn).get("dbname") == "pprodw_cognos" else "Live PostgreSQL"
         self._snapshot = snapshot
         self.path = profile / CATALOG_FILE
-        self.pool = None if dsn == LINKED_DSN else ConnectionPool(
+        self.pool = ConnectionPool(
             dsn, kwargs={"connect_timeout": 5, "application_name": "report_builder"},
             min_size=0, max_size=2, timeout=6, open=True, check=ConnectionPool.check_connection)
 
     def close(self):
-        if self.pool:
-            self.pool.close()
+        self.pool.close()
 
     @cached_property
     def snapshot(self):
@@ -88,10 +88,8 @@ class PostgresSources:
 
     @contextmanager
     def connection(self, *, timeout="15s", read=None):
-        if self.dsn == LINKED_DSN:
-            with read_linked_transaction(timeout=int(timeout.removesuffix("s")), value_read=read) as connection:
-                yield connection
-            return
+        if read:
+            read.check()
         try:
             with read_transaction(self.dsn, timeout=timeout, pool=self.pool) as connection:
                 def stop():
@@ -100,10 +98,14 @@ class PostgresSources:
 
                 with read.watch(stop) if read else nullcontext():
                     yield connection
-        except (psycopg.errors.QueryCanceled, psycopg.errors.LockNotAvailable):
+        except psycopg.errors.QueryCanceled:
             if read:
                 read.check()
-            raise ModelUnavailable("The PostgreSQL read exceeded its time limit.", action="range") from None
+            raise ModelUnavailable(f"The PostgreSQL read exceeded its time limit ({timeout}).") from None
+        except psycopg.errors.LockNotAvailable:
+            if read:
+                read.check()
+            raise ModelUnavailable("PostgreSQL was waiting for a lock. Try again in a moment.") from None
         except (psycopg.errors.UndefinedColumn, psycopg.errors.UndefinedTable, psycopg.errors.InsufficientPrivilege):
             raise ModelChanged("The PostgreSQL schema or its permissions changed. Synchronize the data models.") from None
         except (psycopg.Error, psycopg.Warning):
@@ -147,11 +149,7 @@ class PostgresSources:
         if model_id not in models:
             raise ModelChanged("That data model is unavailable. Choose another data model.")
         model = models[model_id]
-        preview_date = model.get("previewDate")
-        return {**client_catalog(catalog, model), "sourceLabel": self.source_label, "models": summaries, **({"previewDate": {
-            "label": model["groups"][model["fields"][preview_date]["via"]]["label"],
-            "defaultRange": date_range(date_window(model, [], None, datetime.now())),
-        }} if preview_date else {})}
+        return {**client_catalog(catalog, model), "sourceLabel": self.source_label, "models": summaries}
 
     def _upgrade_sales(self, raw, model):
         if not model["legacySales"]:
@@ -242,10 +240,9 @@ class PostgresSources:
     def open_definition(self, raw):
         try:
             definition = self.editable_definition(raw)
-            window = self.saved_preview_range(definition)
         except (ModelChanged, ModelUnavailable) as error:
             return {"definition": raw, "repair": {"message": str(error), "fields": getattr(error, "fields", [])}}
-        return {"definition": definition, **({"previewRange": window} if window else {})}
+        return {"definition": definition}
 
     def repair_definition(self, raw, replacements):
         catalog = loaded_catalog(self.path)
@@ -285,30 +282,20 @@ class PostgresSources:
         draft["catalogRevision"] = model["revision"]
         draft["fieldBindings"] = {key: value for key, value in draft.get("fieldBindings", {}).items() if key not in affected}
         definition = editor_filters(self._resolve(catalog, draft)[1])
-        return {"definition": definition, "previewRange": self.saved_preview_range(definition)}
+        return {"definition": definition}
 
-    def saved_preview_range(self, definition):
-        model = loaded_catalog(self.path)["models"].get(definition["source"], {})
-        window = date_window(model, definition.get("filters", []), None, datetime.now())
-        return date_range(window) if window else None
-
-    def preview(self, raw, *, offset=0, limit=PREVIEW_LIMIT, now=None, range_=None, exact_total=False):
+    def preview(self, raw, *, offset=0, limit=PREVIEW_LIMIT, now=None, range_=None, exact_total=False, read=None):
         catalog = loaded_catalog(self.path)
         model, definition = self._resolve(catalog, raw)
         if not model:
-            return {**self.snapshot.preview(definition, offset=offset, limit=limit, now=now), "modelId": "sales"}
+            return {**self.snapshot.preview(definition, offset=offset, limit=limit, now=now, read=read), "modelId": "sales"}
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= PREVIEW_LIMIT:
             raise InvalidDefinition("Invalid dataset page.")
         now = now or datetime.now()
-        window = self._window(model, definition.get("filters", []), range_, now)
-        with self.connection() as connection:
-            return Query(catalog, model, now, window).preview(connection, definition, source_fields(model), offset, limit,
-                                                              exact_total=exact_total)
-
-    def _window(self, model, filters, requested, now):
-        if self.dsn == LINKED_DSN and "previewDate" not in model:
-            raise ModelUnavailable("Synchronize the live models to enable bounded previews.")
-        return date_window(model, filters, requested, now)
+        window = date_window(model, range_)
+        with self.connection(timeout=PREVIEW_TIMEOUT, read=read) as connection:
+            return Query(catalog, model, now, window, cancellation=read).preview(
+                connection, definition, source_fields(model), offset, limit, exact_total=exact_total)
 
     def choices(self, payload, *, read=None):
         if not isinstance(payload, dict):
@@ -333,6 +320,6 @@ class PostgresSources:
             raise InvalidDefinition("Invalid filters for the value search.")
         rules = [rule for rule in validate_filters(filters, fields) if rule["enabled"] and rule.get("scope") != "output"]
         now = datetime.now()
-        window = self._window(model, rules, payload.get("dateRange"), now)
+        window = date_window(model, payload.get("dateRange"))
         with self.connection(timeout="10s", read=read) as connection:
-            return Query(catalog, model, now, window).choices(connection, key, query, offset, fields, rules)
+            return Query(catalog, model, now, window, cancellation=read).choices(connection, key, query, offset, fields, rules)

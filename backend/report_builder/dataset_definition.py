@@ -118,10 +118,6 @@ class ModelUnavailable(RuntimeError):
         self.action = action
 
 
-class SearchCancelled(Exception):
-    """The filter editor has moved on to another search."""
-
-
 def validate_measures(measures, source_fields=BY_ID):
     if not isinstance(measures, dict):
         raise InvalidDefinition("Invalid dataset measures.")

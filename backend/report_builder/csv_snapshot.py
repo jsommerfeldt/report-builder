@@ -310,8 +310,8 @@ class CsvSnapshot:
         matches = [v for v in values if term in v.casefold()]
         return {"values": matches[offset:offset+50], "total": len(matches)}
 
-    def preview(self, raw, *, offset=0, limit=PREVIEW_LIMIT, now=None, range_=None, exact_total=False):
-        result = self._query(self.definition(raw), offset=offset, limit=limit, now=now)
+    def preview(self, raw, *, offset=0, limit=PREVIEW_LIMIT, now=None, range_=None, exact_total=False, read=None):
+        result = self._query(self.definition(raw), offset=offset, limit=limit, now=now, value_read=read)
         result["rows"] = [[cell_value(value) for value in row] for row in result["rows"]]
         return result
 

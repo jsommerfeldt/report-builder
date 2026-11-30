@@ -132,8 +132,6 @@ def physical_name(table):
 
 
 def database_scope(connection):
-    if scope := getattr(connection, "scope", None):
-        return scope
     return list(connection.execute(
         "SELECT current_database(), current_user, host(inet_server_addr()), inet_server_port()").fetchone())
 

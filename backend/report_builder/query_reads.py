@@ -1,60 +1,70 @@
-"""Track browser value searches so a superseded request can interrupt its read."""
+"""Track browser reads and interrupt a running query when its caller cancels."""
 
 from collections import OrderedDict
 from contextlib import contextmanager
-from threading import BoundedSemaphore, Lock
+from threading import BoundedSemaphore, Condition, Lock
 
-from report_builder.dataset_definition import InvalidDefinition, ModelUnavailable, SearchCancelled
+from report_builder.dataset_definition import InvalidDefinition, ModelUnavailable
 
 
-class ValueRead:
+class QueryCancelled(Exception):
+    """The caller abandoned its read."""
+
+
+class QueryRead:
     def __init__(self):
-        self.lock = Lock()
+        self.watcher = Condition()
         self.cancelled = False
         self.interrupt = None
 
     def check(self):
         if self.cancelled:
-            raise SearchCancelled()
+            raise QueryCancelled()
 
     @contextmanager
     def watch(self, interrupt):
-        with self.lock:
+        with self.watcher:
             self.check()
             self.interrupt = interrupt
         try:
             yield
         finally:
-            with self.lock:
+            with self.watcher:
                 self.interrupt = None
+                self.watcher.notify_all()
         self.check()
 
     def cancel(self):
-        with self.lock:
+        with self.watcher:
+            if self.cancelled:
+                return
             self.cancelled = True
             if self.interrupt:
                 self.interrupt()
+                # A cancel can cross the first SQL statement on the wire.
+                if not self.watcher.wait_for(lambda: self.interrupt is None, timeout=0.05):
+                    self.interrupt()
 
 
-class ValueReads:
+class QueryReads:
     def __init__(self):
         self.lock = Lock()
-        self.slots = BoundedSemaphore(2)
+        self.slots = BoundedSemaphore(2)  # Reserve HTTP workers for cancellation and other requests.
         self.active = {}
         self.cancelled = OrderedDict()
 
     @contextmanager
     def start(self, token):
-        read = ValueRead()
+        read = QueryRead()
         if not self.slots.acquire(blocking=False):
-            raise ModelUnavailable("Two filter searches are already running. Retry in a moment.")
+            raise ModelUnavailable("Two reads are already running. Try again in a moment.")
         try:
             if token:
                 with self.lock:
                     if token in self.cancelled:
-                        raise SearchCancelled()
+                        raise QueryCancelled()
                     if token in self.active:
-                        raise InvalidDefinition("Duplicate filter search.")
+                        raise InvalidDefinition("Duplicate read request.")
                     self.active[token] = read
             try:
                 yield read

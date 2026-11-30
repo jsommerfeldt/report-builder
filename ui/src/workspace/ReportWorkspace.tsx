@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Catalog,CatalogLoader,datasetFields,DateRange,fieldValueSource,LibraryClient,Preview,ReportClient,RequestError,resultLabel,SavedInfo,SavedReport,sourceColumn} from '../client';
+import {Catalog,CatalogLoader,datasetFields,fieldValueSource,LibraryClient,Preview,ReportClient,RequestError,resultLabel,SavedInfo,SavedReport,sourceColumn} from '../client';
 import {ReportBuilder} from '../editor/ReportBuilder';
 import {MembershipTotal,numericResult,resultCell} from '../preview/PreviewPane';
 import {Icon} from '../shared/Icon';
@@ -7,7 +7,7 @@ import {ReportLibrary} from '../library/ReportLibrary';
 import {WorkspaceBar} from './WorkspaceBar';
 import {ScheduleDraftStore} from '../library/scheduleDrafts';
 import {Modal} from '../shared/Modal';
-import {PreviewRangeButton,PreviewRangeDialog,rangeLabel,RunError,RunTime} from '../preview/PreviewControls';
+import {RunError,RunTime} from '../preview/PreviewControls';
 import {FieldRepair} from './FieldRepair';
 
 type View={page:'reports'}|{page:'edit';modelId:string;report?:SavedReport}|{page:'run';report:SavedInfo};
@@ -98,13 +98,14 @@ function ReportResults({report,catalog,loadCatalog,client,library,onReports,onEd
 }) {
   const [activeCatalog,setActiveCatalog]=useState(catalog);
   const [saved,setSaved]=useState<SavedReport|null>(null);
-  const [run,setRun]=useState<{offset:number;dateRange?:DateRange;exactTotal?:boolean}|null>(null);
+  const [run,setRun]=useState<{offset:number;exactTotal?:boolean}|null>(null);
   const [page,setPage]=useState<{offset:number;result:Preview}|null>(null);
-  const [rangeOpen,setRangeOpen]=useState(false);
   const [busy,setBusy]=useState(true);
+  const [cancelled,setCancelled]=useState(false);
   const [error,setError]=useState<Error|null>(null);
   const [retry,setRetry]=useState(0);
   const title=useRef<HTMLHeadingElement>(null);
+  const runRequest=useRef<AbortController|null>(null);
   useEffect(()=>{title.current?.focus();},[]);
   useEffect(()=>{
     let active=true;
@@ -117,27 +118,32 @@ function ReportResults({report,catalog,loadCatalog,client,library,onReports,onEd
       const current=loadCatalog?await loadCatalog(model):catalog;
       if(!active)return;
       setActiveCatalog(current);
-      setRun({offset:0,dateRange:record.previewRange??current?.previewDate?.defaultRange});
+      setRun({offset:0});
     }).catch(e=>{if(active){setBusy(false);setError(e instanceof Error?e:new Error('The dataset could not be opened.'));}});
     return ()=>{active=false;};
   },[report,client,catalog,loadCatalog,retry]);
   useEffect(()=>{
     if(!run)return;
-    let active=true;
-    setBusy(true);setError(null);
-    library.results(report,run.offset,run).then(result=>{
+    const request=new AbortController();
+    runRequest.current=request;
+    setBusy(true);setError(null);setCancelled(false);
+    library.results(report,run.offset,{exactTotal:run.exactTotal},request.signal).then(result=>{
+      if(request.signal.aborted)return;
       if(result.catalogRevision && result.catalogRevision!==activeCatalog?.revision)
         throw new RequestError(409,'The data model was refreshed. Reopen the saved dataset.',undefined,undefined,'model_changed');
-      if(active)setPage({offset:run.offset,result});
-    }).catch(e=>{if(active)setError(e instanceof Error?e:new Error('The dataset could not be run.'));})
-    .finally(()=>{if(active)setBusy(false);});
-    return ()=>{active=false;};
+      setPage({offset:run.offset,result});
+    }).catch(e=>{if(!request.signal.aborted)setError(e instanceof Error?e:new Error('The dataset could not be run.'));})
+    .finally(()=>{if(runRequest.current===request){runRequest.current=null;setBusy(false);}});
+    return ()=>{if(runRequest.current===request)runRequest.current=null;request.abort();};
   },[report,library,run,activeCatalog]);
+  function cancelRun() {
+    runRequest.current?.abort();
+    runRequest.current=null;
+    setBusy(false);setCancelled(true);
+  }
   const data=page?.result;
   const offset=page?.offset??0;
-  const date=activeCatalog?.previewDate;
-  const range=run?.dateRange;
-  const nextPage=(offset:number)=>setRun({offset,dateRange:range});
+  const nextPage=(offset:number)=>setRun({offset});
   const entities=activeCatalog?.entities??{};
   const available=datasetFields(activeCatalog?.fields??[],data?.measures);
   const fields=data?.fields.map(id=>available.find(field=>field.id===id)!)??[];
@@ -145,19 +151,22 @@ function ReportResults({report,catalog,loadCatalog,client,library,onReports,onEd
     <div className="doc-status"><Icon name="grid" size={15}/>Dataset results</div>
     <h1 ref={title} tabIndex={-1}>{report.name}</h1>
     <div className="saved-result-actions">
-      {date && range && <PreviewRangeButton date={date} range={range} open={()=>setRangeOpen(true)}/>}
-      {data?.ranAt && <RunTime ranAt={data.ranAt} stale={!!error || busy}/>}
+      {data?.ranAt && <RunTime ranAt={data.ranAt} stale={!!error || busy || cancelled}/>}
+      {busy && run && <button type="button" className="secondary-btn preview-cancel" onClick={cancelRun}>Cancel run</button>}
     </div>
     {error && <RunError error={error} stale={!!data}
-      retry={()=>run?setRun({...run}):setRetry(n=>n+1)} narrow={date && range?()=>setRangeOpen(true):undefined}
+      retry={()=>run?setRun({...run}):setRetry(n=>n+1)}
       edit={saved?()=>onEdit(saved):undefined}/>}
     {busy && <p role="status" className="muted">Running saved dataset…</p>}
-    {(busy || error) && data?.dateRange && <p className="muted">Displayed rows cover {rangeLabel(data.dateRange)}.</p>}
+    {cancelled && run && <div className="saved-result-actions"><span role="status" className="muted">
+      Dataset run canceled.{data && ' Showing the last successful run.'}</span>
+      <button type="button" className="text-action" onClick={()=>setRun({...run})}>Run again</button>
+    </div>}
     {data && <section className="panel results-panel" aria-label="Dataset results">
         <div className="results-bar"><div className="pages"><strong>{data.total===undefined?`${data.rows.length.toLocaleString()} rows shown`:
           `${data.total.toLocaleString()} ${data.total===1?'result':'results'}`}</strong>
           {data.total===undefined && <button type="button" className="text-action" disabled={busy || !!error}
-            onClick={()=>setRun({offset,dateRange:range,exactTotal:true})}>Count results</button>}</div>
+            onClick={()=>setRun({offset,exactTotal:true})}>Count results</button>}</div>
           {(offset>0 || data.rows.length>0) && <div className="pages">{data.rows.length>0 && <span role="status">
             {(offset+1).toLocaleString()}–{(offset+data.rows.length).toLocaleString()}{data.total!==undefined && ` of ${data.total.toLocaleString()}`}</span>}
             <button className="icon-button" aria-label="Previous page" disabled={busy || !!error || offset===0} onClick={()=>nextPage(Math.max(0,offset-data.limit))}><Icon name="back" size={16}/></button>
@@ -168,12 +177,9 @@ function ReportResults({report,catalog,loadCatalog,client,library,onReports,onEd
           {resultLabel(f,data.aggregations?.[f.id],data.columnNames?.[f.id])}</th>)}</tr></thead>
           <tbody>{data.rows.map((values,i)=><tr key={offset+i}>{values.map((v,j)=><td key={fields[j].id} title={fieldValueSource(fields[j],v)}
             className={numericResult(fields[j],data.aggregations?.[fields[j].id])?'numeric':''}>{resultCell(v,fields[j],data.aggregations?.[fields[j].id])}</td>)}</tr>)}
-            {!data.rows.length && <tr><td colSpan={fields.length}>{offset?'No rows on this page.':
-              data.dateRange?'No rows match this run’s filters and date range.':'No rows match the saved filters.'}</td></tr>}</tbody>
+            {!data.rows.length && <tr><td colSpan={fields.length}>{offset?'No rows on this page.':'No rows match the saved filters.'}</td></tr>}</tbody>
           {data.grandTotal && <MembershipTotal values={data.grandTotal} fields={fields} aggregations={data.aggregations}/>}
         </table></div>
       </section>}
-    {rangeOpen && date && range && <PreviewRangeDialog date={date} range={range} close={()=>setRangeOpen(false)}
-      change={dateRange=>{setRangeOpen(false);setRun({offset:0,dateRange});}}/>}
   </main></div>;
 }

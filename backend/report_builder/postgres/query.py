@@ -10,7 +10,7 @@ from report_builder.dataset_definition import (
     InvalidDefinition, ModelChanged, dataset_fields, filter_operand, relative_range, summary_fields,
 )
 from report_builder.postgres.catalog import (
-    CatalogError, database_scope, inventory_request, inventory_response, key_check, read_inventory, special_token, unique_key,
+    CatalogError, database_scope, key_check, read_inventory, special_token, unique_key,
 )
 from report_builder.postgres.preview_range import date_range
 
@@ -39,7 +39,7 @@ def and_all(expressions):
 
 
 class Query:
-    def __init__(self, catalog, model, now=None, window=None):
+    def __init__(self, catalog, model, now=None, window=None, *, cancellation=None):
         self.catalog, self.model = catalog, model
         self.tables, self.groups, self.fields = catalog["tables"], model["groups"], model["fields"]
         self.root = model["root"]
@@ -49,6 +49,7 @@ class Query:
         self.required = {self.root: set(model["grain"])}
         self.now = now or datetime.now()
         self.window = window
+        self.cancellation = cancellation
 
     def param(self, value):
         key = f"p{len(self.params)}"
@@ -150,16 +151,15 @@ class Query:
         statement = self.ranged_read(query)
         if order:
             statement += sql.SQL(" ORDER BY {} ").format(sql.SQL(", ").join(order))
+        if self.cancellation:
+            self.cancellation.check()
         required = self.required_tables(connection)
         tables = {key: self.tables[key] for key in required}
-        if hasattr(connection, "execute_many") and not any(table.get("declaredKey") for table in tables.values()):
-            # The linked provider runs separate PostgreSQL statements through one
-            # SQL Server connection. Validate the live bindings before releasing its results.
-            responses = connection.execute_many((inventory_request(tables), (statement, self.params)))
-            inventory = inventory_response(next(responses).fetchall(), tables)
-            self.check_inventory(connection, required, inventory)
-            return next(responses).fetchall()
+        if self.cancellation:
+            self.cancellation.check()
         self.check_inventory(connection, required, read_inventory(connection, tables))
+        if self.cancellation:
+            self.cancellation.check()
         return connection.execute(statement, self.params).fetchall()
 
     def required_tables(self, connection):
@@ -394,8 +394,7 @@ class Query:
             "WITH results AS ({}), matched AS {} (SELECT * FROM results WHERE {}), "
             "page AS (SELECT TRUE AS present, * FROM matched {} LIMIT {} OFFSET {})"
         ).format(select, matched, and_all(filters), sort, self.param(limit + 1), self.param(offset))
-        # OPENQUERY gives each statement its own snapshot. Keep all totals and the
-        # displayed page in one statement so they see the same PostgreSQL rows.
+        # Return the displayed page and totals in one read.
         total_keys = []
         grand = sql.SQL("NULL::text[]")
         if membership and definition["mode"] == "summary" and (result.get("measures") or result.get("aggregations")):

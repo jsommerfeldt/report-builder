@@ -13,7 +13,6 @@ export interface Relationship {
 }
 export interface ModelChoice {id:string;label:string}
 export interface DateRange {from:string;through:string}
-export interface PreviewDate {label:string;defaultRange:DateRange}
 export interface RunOptions {dateRange?:DateRange;exactTotal?:boolean}
 export type Mode = 'summary' | 'detail';
 export const numericAggregations = ['sum','avg','median','min','max','count','unique'] as const;
@@ -62,7 +61,6 @@ export function datasetFields(fields:Field[],measures?:Measures):Field[] {
 export interface Catalog {
   id?:string; label?:string; root?:TableId; revision?:string;
   sourceLabel?:string;
-  previewDate?:PreviewDate;
   entityIcons?:Record<Entity,string>;
   models?:ModelChoice[]; relationships?:Relationship[];
   entities: Record<Entity, string>; tables: SchemaTable[]; fields: Field[]; counts?: Partial<Record<Entity, number>>;
@@ -95,7 +93,7 @@ export interface Preview {
 }
 export interface SavedInfo { id: string; name: string; updated: string; revision: number; folderId?:string|null; deletedAt?:string }
 export interface SavedReport extends SavedInfo {
-  definition:Definition; previewRange?:DateRange|null; repair?:{message:string;fields:string[]}; repairPending?:boolean;
+  definition:Definition; repair?:{message:string;fields:string[]}; repairPending?:boolean;
 }
 export type Overwrite = Pick<SavedInfo,'id'|'revision'>;
 export type Collision = Overwrite & {name:string};
@@ -104,7 +102,7 @@ export type ValueLookup=(field:string,query:string,offset:number,signal?:AbortSi
 export interface ReportClient {
   values(field:string, query:string, offset:number, version?:Definition['version'],
     model?:Pick<Definition,'source'|'catalogRevision'|'filters'> & Pick<RunOptions,'dateRange'>,signal?:AbortSignal):Promise<Choices>;
-  preview(d: Definition,options?:RunOptions): Promise<Preview>;
+  preview(d: Definition,options?:RunOptions,signal?:AbortSignal): Promise<Preview>;
   list(): Promise<SavedInfo[]>;
   open(id: string): Promise<SavedReport>;
   repair(report:SavedReport,replacements:Record<string,string>):Promise<SavedReport>;
@@ -114,9 +112,9 @@ export class RequestError extends Error {
   constructor(public status: number, message: string, public overwriteTarget?:Collision,
     public action?:'retry'|'range',public code?:string) { super(message); }
 }
-export async function request<T>(path: string, method = 'GET', body?: unknown,signal?:AbortSignal): Promise<T> {
+export async function request<T>(path: string, method = 'GET', body?: unknown,signal?:AbortSignal,keepalive=false): Promise<T> {
   const res = await fetch('/api/' + path, {
-    method, credentials: 'same-origin', cache: 'no-store',signal,
+    method, credentials: 'same-origin', cache: 'no-store',signal,keepalive,
     headers: body === undefined ? {} : {'Content-Type': 'application/json'},
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -126,15 +124,19 @@ export async function request<T>(path: string, method = 'GET', body?: unknown,si
   }
   return res.json();
 }
+async function cancellableRead<T>(cancelPath:string,send:(id:string)=>Promise<T>,signal?:AbortSignal):Promise<T> {
+  signal?.throwIfAborted();
+  const requestId=crypto.randomUUID();
+  const cancel=()=>{void request(cancelPath,'POST',{requestId},undefined,true).catch(()=>{});};
+  signal?.addEventListener('abort',cancel,{once:true});
+  try{return await send(requestId);}
+  finally{signal?.removeEventListener('abort',cancel);}
+}
 export const pilotClient: ReportClient = {
-  values: async (field,query,offset,version,model,signal) => {
-    const requestId=crypto.randomUUID();
-    const cancel=()=>{void request('values/cancel','POST',{requestId}).catch(()=>{});};
-    signal?.addEventListener('abort',cancel,{once:true});
-    try{return await request<Choices>('values','POST',{field,query,offset,version,requestId,...model},signal);}
-    finally{signal?.removeEventListener('abort',cancel);}
-  },
-  preview: (definition,options) => request('preview', 'POST', {definition,...options}),
+  values: (field,query,offset,version,model,signal) => cancellableRead('values/cancel',
+    requestId=>request<Choices>('values','POST',{field,query,offset,version,requestId,...model},signal),signal),
+  preview: (definition,options,signal) => cancellableRead('preview/cancel',
+    requestId=>request<Preview>('preview','POST',{definition,...options,requestId},signal),signal),
   list: async () => (await request<{reports: SavedInfo[]}>('reports')).reports,
   open: id => request('reports/' + id),
   repair: (report,replacements) => request('reports/'+report.id+'/repair','POST',{revision:report.revision,replacements}),
@@ -156,7 +158,7 @@ export interface LibraryClient {
   trash(report:SavedInfo):Promise<SavedInfo>;
   restore(report:SavedInfo):Promise<SavedInfo>;
   deleteTrashedReport(report:SavedInfo):Promise<{ok:boolean}>;
-  results(report:SavedInfo, offset:number, options?:RunOptions):Promise<Preview>;
+  results(report:SavedInfo, offset:number, options?:RunOptions,signal?:AbortSignal):Promise<Preview>;
 }
 export const pilotLibrary:LibraryClient = {
   load:()=>request('library'),
@@ -167,10 +169,10 @@ export const pilotLibrary:LibraryClient = {
   trash:r=>request('reports/'+r.id,'DELETE',{revision:r.revision}),
   restore:r=>request('reports/'+r.id+'/restore','POST',{revision:r.revision}),
   deleteTrashedReport:r=>request('trash/'+r.id,'DELETE',{revision:r.revision}),
-  results:(r,offset,options)=>{
-    const params=new URLSearchParams({revision:String(r.revision),offset:String(offset)});
+  results:(r,offset,options,signal)=>cancellableRead('preview/cancel',requestId=>{
+    const params=new URLSearchParams({revision:String(r.revision),offset:String(offset),requestId});
     if(options?.dateRange)for(const [key,value] of Object.entries(options.dateRange))params.set(key,value);
     if(options?.exactTotal)params.set('exact','1');
-    return request('reports/'+r.id+'/results?'+params);
-  },
+    return request<Preview>('reports/'+r.id+'/results?'+params,'GET',undefined,signal);
+  },signal),
 };

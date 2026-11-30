@@ -19,6 +19,7 @@ if ($env:REPORT_BUILDER_PORT -and (-not [int]::TryParse($env:REPORT_BUILDER_PORT
 $origin = "http://127.0.0.1:$port"
 
 function Get-PilotState {
+    param([switch] $RequireUpdatedServer)
     $challenge = [guid]::NewGuid().ToString('N')
     try {
         $health = Invoke-RestMethod -Uri "$origin/health?challenge=$challenge" -TimeoutSec 2
@@ -35,28 +36,37 @@ function Get-PilotState {
     try {
         $hash = $signer.ComputeHash($encoding.GetBytes("host:$challenge"))
         $expected = [BitConverter]::ToString($hash).Replace('-', '').ToLowerInvariant()
-        if ($health.proof -ceq $expected) { return 'Running' }
+        if ($health.proof -ceq $expected) {
+            if ($RequireUpdatedServer -and $health.version -lt 2) { return 'Legacy' }
+            return 'Running'
+        }
         return 'Occupied'
     } finally { $signer.Dispose() }
 }
 
 if ($Action -eq 'Launch') {
-    $state = Get-PilotState
+    $postgresProfile = [bool]$env:REPORT_BUILDER_POSTGRES_DSN
+    $state = Get-PilotState -RequireUpdatedServer:$postgresProfile
     if ($state -eq 'Occupied') { throw "Another profile or application is using $origin." }
-    if ($state -eq 'Stopped') {
+    $catalogFile = Join-Path $pilotHome 'postgres-models.json'
+    $catalogExists = $postgresProfile -and (Test-Path -LiteralPath $catalogFile -PathType Leaf)
+    $legacyCatalog = $catalogExists -and
+        ((Get-Content -LiteralPath $catalogFile -Raw | ConvertFrom-Json).database -contains 'LFSQLPPRO/PPRODW')
+    $publish = $postgresProfile -and (-not $catalogExists -or $legacyCatalog)
+    if ($state -ne 'Running' -or $publish) {
         $ready = (Test-Path -LiteralPath $python -PathType Leaf) -and
             (Test-Path -LiteralPath (Join-Path $pilotHome 'ui/dist/builder.js') -PathType Leaf) -and
             (Test-Path -LiteralPath (Join-Path $pilotHome 'ui/dist/builder.css') -PathType Leaf)
-        if ($env:REPORT_BUILDER_POSTGRES_DSN) {
+        if ($postgresProfile) {
             $ready = $ready -and
                 (Test-Path -LiteralPath (Join-Path $pilotHome 'venv/Lib/site-packages/psycopg') -PathType Container) -and
                 (Test-Path -LiteralPath (Join-Path $pilotHome 'venv/Lib/site-packages/psycopg_pool') -PathType Container)
         }
         if (-not $ready) { & $PSCommandPath -Action Build -NoBrowser }
-        if ($env:REPORT_BUILDER_POSTGRES_DSN -and
-            -not (Test-Path -LiteralPath (Join-Path $pilotHome 'postgres-models.json') -PathType Leaf)) {
-            & $PSCommandPath -Action SyncModels -NoBrowser
-        }
+        # Confirm the direct connection before replacing a running pilot.
+        if ($publish) { & $PSCommandPath -Action SyncModels -NoBrowser }
+        if ($ready -and ($legacyCatalog -or $state -eq 'Legacy')) { & $PSCommandPath -Action Build -NoBrowser }
+        if ($state -eq 'Legacy') { & $PSCommandPath -Action Stop -NoBrowser }
     }
     $Action = 'Start'
 }
