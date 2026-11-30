@@ -484,7 +484,6 @@ button.field-row { width: 100%; text-align: left; }
 }
 .preview-submenu-actions, .preview-submenu-status { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .preview-submenu-status { justify-content: flex-end; margin-inline-start: auto; }
-.preview-more { color: var(--accent-hover); font-weight: 600; }
 .preview-timeout-countdown {
   display: grid;
   place-items: center;
@@ -532,6 +531,21 @@ button.field-row { width: 100%; text-align: left; }
   color: var(--muted);
   text-align: right;
 }
+.preview-table-wrap :is(thead, tbody) .preview-row-number { position: sticky; inset-inline-start: 0; }
+.preview-table-wrap tbody .preview-row-number { z-index: 2; background: var(--surface); }
+.preview-table-wrap tbody tr:nth-child(even) > .preview-row-number { background: var(--sidebar); }
+.preview-table-wrap tbody tr:hover > .preview-row-number { background: var(--accent-subtle); }
+.preview-table-wrap thead th { z-index: 3; }
+.preview-table-wrap thead .preview-row-number { z-index: 6; }
+.preview-more-rows td {
+  border-bottom: 0;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.preview-more-rows span { position: sticky; inset-inline-start: 14px; display: inline-block; }
 .empty-preview {
   display: grid;
   justify-items: center;
@@ -560,9 +574,10 @@ th[data-preview-field] { user-select: none; touch-action: pan-y; cursor: grab; }
 
 .reorder-position { position: fixed; z-index: 10; padding: 4px 8px; pointer-events: none; border-radius: var(--radius); background: var(--accent-hover); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
 .field-line.reorder-lifted, th.reorder-lifted, td.reorder-lifted { background: var(--field-fill, var(--accent-subtle)); box-shadow: 0 2px 8px #20283030; cursor: grabbing; }
-.field-line.reorder-lifted, .preview-table-wrap th.reorder-neighbor { z-index: 2; }
+.field-line.reorder-lifted { z-index: 2; }
+.preview-table-wrap th.reorder-neighbor { z-index: 4; }
 .preview-table-wrap td.reorder-lifted { position: relative; z-index: 1; }
-.preview-table-wrap th.reorder-lifted { z-index: 3; }
+.preview-table-wrap th.reorder-lifted { z-index: 5; }
 .reorder-neighbor { transition: transform 140ms cubic-bezier(.2, .8, .2, 1); }
 
 @media (max-width: 700px) {

@@ -6,8 +6,10 @@ export function showPreviewInsertionLine(line:HTMLDivElement|null,scroller:Eleme
     document.body.append(line);
   }
   const bounds=scroller.getBoundingClientRect(), rect=header.getBoundingClientRect();
+  const gutter=scroller.querySelector('thead .preview-row-number')?.getBoundingClientRect();
+  const left=Math.max(bounds.left,gutter?.right??bounds.left);
   const top=Math.max(bounds.top,rect.top);
-  line.style.left=Math.max(bounds.left+1,Math.min(bounds.right-1,after?rect.right:rect.left))+'px';
+  line.style.left=Math.min(bounds.right-2,Math.max(left+2,after?rect.right:rect.left))+'px';
   line.style.top=top+'px';
   line.style.height=Math.max(0,Math.min(bounds.bottom,rect.bottom)-top)+'px';
   return line;

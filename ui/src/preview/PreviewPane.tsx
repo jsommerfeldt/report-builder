@@ -20,15 +20,19 @@ export function resultCell(value: string | null, field: Field, aggregation?:Aggr
   if (field.kind === 'quantity') return quantity.format(Number(value));
   return fieldValueLabel(field,value);
 }
-export function MembershipTotal({values,fields,aggregations,numbered=false}:{
+interface MembershipTotalProps {
   values:Record<string,string|null>;fields:Field[];aggregations?:Aggregations;numbered?:boolean;
-}) {
+}
+function MembershipTotalRow({values,fields,aggregations,numbered=false}:MembershipTotalProps) {
   const label=fields.find(f=>f.membership)?.id;
-  return <tfoot className="membership-total"><tr>{numbered && <td className="preview-row-number"/>}{fields.map(f=>f.id===label?
+  return <tr className="membership-total">{numbered && <td className="preview-row-number"/>}{fields.map(f=>f.id===label?
     <th key={f.id} scope="row">Total before output filters</th>:
     <td key={f.id} className={numericResult(f,aggregations?.[f.id])?'numeric':''}>
       {Object.prototype.hasOwnProperty.call(values,f.id)?resultCell(values[f.id],f,aggregations?.[f.id]):null}
-    </td>)}</tr></tfoot>;
+    </td>)}</tr>;
+}
+export function MembershipTotal(props:MembershipTotalProps) {
+  return <tfoot><MembershipTotalRow {...props}/></tfoot>;
 }
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:Error|null;
   ranAt?:string;stale:boolean;cancelled:boolean;canRun:boolean;run():void;cancel():void;
@@ -101,7 +105,7 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
     setWidths(prev=>({...prev,...current,[id]:clamp(current[id]+(e.key==='ArrowRight'?16:-16))}));
   }
   const showAutoFit=active && manual;
-  const showMore=active && !stale && data && (data.hasMore??(data.total!==undefined && data.total>data.rows.length));
+  const hasMore=data && (data.hasMore??((data.total??0)>data.rows.length));
   const lastRun=active?ranAt:undefined;
   const previewAction=busy?'Cancel preview':'Run preview';
   const previewStatus=busy?'Running preview…':cancelled?'Preview canceled':stale?'Needs refresh':'Up to date';
@@ -163,8 +167,13 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
       <td className="preview-row-number">{i+1}</td>{row.map((value,j) => {
       const f=byId[ids[j]]; return <td key={f.id} title={fieldValueSource(f,value)} className={numericResult(f,data.aggregations?.[f.id])?'numeric':''}>
         {resultCell(value,f,data.aggregations?.[f.id])}</td>;
-    })}</tr>)}</tbody>{data?.grandTotal && <MembershipTotal numbered values={data.grandTotal} fields={ids.map(id=>byId[id])}
-      aggregations={data.aggregations}/>}</table></div> :
+    })}</tr>)}</tbody>{data && (data.grandTotal || hasMore) && <tfoot>
+      {data.grandTotal && <MembershipTotalRow numbered values={data.grandTotal} fields={ids.map(id=>byId[id])}
+        aggregations={data.aggregations}/>}
+      {hasMore && <tr className="preview-more-rows"><td colSpan={ids.length+1}>
+        <span role="status">{data.rows.length.toLocaleString()}+ rows</span>
+      </td></tr>}
+    </tfoot>}</table></div> :
       <div className="empty-preview"><span className="empty-icon"><Icon name="grid" size={26}/></span><strong>{busy?'Running preview':hasFields?'No results to display':'Choose your first field'}</strong>
         {!busy && <span>{hasFields?'Choose a column to group by or add a measure.':
           'Select a field in Objects or drag it here.'}</span>}</div>}
@@ -181,8 +190,6 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
         {timeout}
         {showAutoFit && <button type="button" className="secondary-btn" title="Auto-fit columns"
           aria-label="Auto-fit columns" onClick={()=>setWidths({})}><Icon name="resize" size={16}/></button>}
-        {showMore && <span className="preview-more" role="status"
-          title={'Preview displays up to '+data.limit.toLocaleString()+' rows. Open the saved dataset to see more.'}>More rows available</span>}
       </div>
       {lastRun && <div className="preview-submenu-status"><RunTime ranAt={lastRun} stale={stale}/></div>}
     </div>}
