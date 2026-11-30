@@ -1,6 +1,6 @@
 # Project file reorganization
 
-[Recommendation] Keep `README.md` and a Windows launcher for each profile at the root. `Open Report Builder.cmd` opens the snapshot on port 8784. `Open Live PPRODW.cmd` opens the separate live workspace on port 8785. Put the product code, shipped data, and operating instructions one directory below those entry points.
+[Recommendation] Keep `README.md` and a Windows launcher for each profile at the root. `Open Report Builder - CSV Snapshot.cmd` opens the snapshot on port 8784. `Open Report Builder - Live PPRODW.cmd` opens the separate live workspace on port 8785. Put the product code, shipped data, and operating instructions one directory below those entry points.
 
 [High Confidence] At `71d1539` on `codex/postgres-model-catalog`, Git tracks 77 files. Of the 24 at the root, 14 are Python files and two are Markdown files. The 35 files in `ui/src/` share one directory. The root `__pycache__/` is an ignored local cache.
 
@@ -10,8 +10,8 @@
 report-builder/
   README.md                      Start here, run the app, find a guide
   AGENTS.md                      Setup and verification for an agent
-  Open Report Builder.cmd        Double-click snapshot launcher on port 8784
-  Open Live PPRODW.cmd           Double-click live launcher on port 8785
+  Open Report Builder - CSV Snapshot.cmd        Double-click snapshot launcher on port 8784
+  Open Report Builder - Live PPRODW.cmd           Double-click live launcher on port 8785
   pilot.ps1                      Windows build and lifecycle commands
   .gitignore
   .gitattributes

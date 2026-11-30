@@ -23,7 +23,7 @@ For macOS or Linux, use the [manual setup](../../README.md#manual-setup-on-macos
 
 ### Live PPRODW through LFSQLPPRO
 
-Double-click [Open Live PPRODW.cmd](<../../Open Live PPRODW.cmd>) to start port 8785 and open the authorized workspace. On first use it builds the profile and publishes the initial catalog.
+Double-click [Open Report Builder - Live PPRODW.cmd](<../../Open Report Builder - Live PPRODW.cmd>) to start port 8785 and open the authorized workspace. On first use it builds the profile and publishes the initial catalog.
 
 Use the existing trusted LFSQLPPRO OpenSSH entry and a Windows identity that can read through its SQL Server `PPRODW` link. The relay reuses that integrated login. Each PostgreSQL statement checks the linked reporting role and enables transaction read-only mode before reading rows. To rebuild or republish the catalog, use these PowerShell commands.
 

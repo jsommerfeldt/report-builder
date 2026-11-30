@@ -8,8 +8,8 @@ Install Python 3.13 through the Windows Python launcher, Node.js 24, and pnpm 11
 
 | Launcher | Port | Local profile under %LOCALAPPDATA% |
 | --- | --- | --- |
-| [Open Report Builder.cmd](<Open Report Builder.cmd>) | 8784 | `RDWDW/ReportBuilderPilot` for the CSV snapshot and saved datasets |
-| [Open Live PPRODW.cmd](<Open Live PPRODW.cmd>) | 8785 | `RDWDW/ReportBuilderPPRODW` for live reads from `pprodw_cognos` |
+| [Open Report Builder - CSV Snapshot.cmd](<Open Report Builder - CSV Snapshot.cmd>) | 8784 | `RDWDW/ReportBuilderPilot` for the CSV snapshot and saved datasets |
+| [Open Report Builder - Live PPRODW.cmd](<Open Report Builder - Live PPRODW.cmd>) | 8785 | `RDWDW/ReportBuilderPPRODW` for live reads from `pprodw_cognos` |
 
 The launchers build missing assets and open an authorized browser tab. The live launcher publishes its initial catalog through the configured Windows SSH access to LFSQLPPRO. [Live PPRODW setup and troubleshooting](docs/operations/postgres-models.md#live-pprodw-through-lfsqlppro)
 
