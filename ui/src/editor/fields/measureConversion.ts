@@ -1,4 +1,4 @@
-import {Definition,Field,Measure,MeasureFormat,numericAggregations,NumericAggregation,resultLabel} from './client';
+import {Definition,Field,Measure,MeasureFormat,numericAggregations,NumericAggregation,resultLabel} from '../../client';
 
 export function measureAggregations(field:Field):readonly NumericAggregation[] {
   return field.aggregations??(field.measure?numericAggregations:['unique']);

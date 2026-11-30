@@ -1,8 +1,8 @@
 import React from 'react';
-import {Catalog,ColumnNames,Field,Order,resultLabel,sourceColumn} from './client';
-import {Icon} from './shared/Icon';
-import {DropField,useFieldDrag} from './useFieldDrag';
-import {EditableColumnName} from './shared/EditableColumnName';
+import {Catalog,ColumnNames,Field,Order,resultLabel,sourceColumn} from '../../client';
+import {Icon} from '../../shared/Icon';
+import {DropField,useFieldDrag} from '../useFieldDrag';
+import {EditableColumnName} from '../../shared/EditableColumnName';
 import {FieldSortControls} from './FieldSortControls';
 
 interface Props {

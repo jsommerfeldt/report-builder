@@ -1,6 +1,6 @@
 import React,{useRef,useState} from 'react';
-import {Icon,IconName} from './shared/Icon';
-import {Modal} from './shared/Modal';
+import {Icon,IconName} from '../shared/Icon';
+import {Modal} from '../shared/Modal';
 import {Destination} from './useFieldDrag';
 
 export type PopupRect={x:number;y:number;width:number;height:number};
@@ -23,7 +23,7 @@ interface Props {
   closeRef:React.Ref<HTMLButtonElement>; onClose():void; onActivate():void;
 }
 
-export function QueryPopup({panel,id,title,icon,visible,active,initial,bounds,minimumWidth,highlight,acceptsDrop,children,footer,
+export function FloatingPane({panel,id,title,icon,visible,active,initial,bounds,minimumWidth,highlight,acceptsDrop,children,footer,
   simpleHeightLimit,help,closeRef,onClose,onActivate}:Props) {
   const [custom,setCustom]=useState<PopupRect|null>(null);
   const [helpOpen,setHelpOpen]=useState(false);

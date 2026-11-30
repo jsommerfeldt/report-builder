@@ -1,5 +1,5 @@
 import React from 'react';
-import {Order} from './client';
+import {Order} from '../../client';
 
 interface Props {
   id:string;

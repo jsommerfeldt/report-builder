@@ -1,13 +1,13 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Catalog,CatalogLoader,datasetFields,DateRange,fieldValueSource,LibraryClient,Preview,ReportClient,RequestError,resultLabel,SavedInfo,SavedReport,sourceColumn} from '../client';
-import {ReportBuilder} from '../ReportBuilder';
-import {MembershipTotal,numericResult,resultCell} from '../PreviewPane';
+import {ReportBuilder} from '../editor/ReportBuilder';
+import {MembershipTotal,numericResult,resultCell} from '../preview/PreviewPane';
 import {Icon} from '../shared/Icon';
 import {ReportLibrary} from '../library/ReportLibrary';
 import {WorkspaceBar} from './WorkspaceBar';
 import {ScheduleDraftStore} from '../library/scheduleDrafts';
 import {Modal} from '../shared/Modal';
-import {PreviewRangeButton,PreviewRangeDialog,rangeLabel,RunError,RunTime} from '../PreviewControls';
+import {PreviewRangeButton,PreviewRangeDialog,rangeLabel,RunError,RunTime} from '../preview/PreviewControls';
 import {FieldRepair} from './FieldRepair';
 
 type View={page:'reports'}|{page:'edit';modelId:string;report?:SavedReport}|{page:'run';report:SavedInfo};

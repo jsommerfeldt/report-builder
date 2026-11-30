@@ -1,18 +1,18 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Catalog, Collision, ColumnNames, datasetFields, DateRange, Definition, Field, Measure, Order, Preview, ReportClient, ReportFilter,
-  RequestError, resultLabel, SavedInfo, SavedReport} from './client';
-import {Modal} from './shared/Modal';
-import {FieldLibrary} from './FieldLibrary';
-import {Icon} from './shared/Icon';
-import {BuilderView,PreviewPane} from './PreviewPane';
-import {FilterEditor,FiltersPanel,newFilterRule} from './FiltersPanel';
-import {LibraryLayout} from './LibraryLayout';
-import {FieldsPanel} from './FieldsPanel';
-import {MeasureEditor} from './MeasureEditor';
-import {convertColumn,editorDefinition,measureAggregations} from './measureConversion';
+  RequestError, resultLabel, SavedInfo, SavedReport} from '../client';
+import {Modal} from '../shared/Modal';
+import {ObjectsPane} from './ObjectsPane';
+import {Icon} from '../shared/Icon';
+import {BuilderView,PreviewPane} from '../preview/PreviewPane';
+import {FilterEditor,FiltersPanel,newFilterRule} from './filters/FiltersPanel';
+import {EditorLayout} from './EditorLayout';
+import {FieldsPanel} from './fields/FieldsPanel';
+import {MeasureEditor} from './fields/MeasureEditor';
+import {convertColumn,editorDefinition,measureAggregations} from './fields/measureConversion';
 import {Destination,DragSource,DropField} from './useFieldDrag';
-import {WorkspaceBar} from './workspace/WorkspaceBar';
-import {PreviewRangeDialog} from './PreviewControls';
+import {WorkspaceBar} from '../workspace/WorkspaceBar';
+import {PreviewRangeDialog} from '../preview/PreviewControls';
 
 function numberSorts(order:Order[]):Order[] {
   let rank=0;
@@ -465,7 +465,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
         closePanel(panel??openPanels[openPanels.length-1]);
       }
     }}>
-      <LibraryLayout newReport={newReport} editorSession={editorSession} openPanels={openPanels}
+      <EditorLayout newReport={newReport} editorSession={editorSession} openPanels={openPanels}
         togglePanel={togglePanel} closePanel={closePanel} activatePanel={activatePanel} panelButtons={panelButtons}
         canvasRef={canvasRef}
         sidebarActions={<>
@@ -483,7 +483,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           <span id="dataset-save-status" className="sr-only" role="status">{saveStatus}</span>
         </>}
         objectsCollapsed={objectsCollapsed} toggleObjects={()=>setObjectsCollapsed(!objectsCollapsed)}
-        library={<FieldLibrary key={editorSession} catalog={catalog} fields={selectedFields} selectField={selectObjectField}
+        library={<ObjectsPane key={editorSession} catalog={catalog} fields={selectedFields} selectField={selectObjectField}
           drop={dropField} onInteraction={id=>trackField('objects',id)} onPreviewHover={setPreviewDropActive}/>}
         panels={{
           fields:{visible:fieldsOpen && !previewDropActive,highlight:fieldsTarget,acceptsDrop:!measureEditor,content:<>

@@ -1,6 +1,6 @@
 import {PointerEvent as ReactPointerEvent,useEffect,useRef} from 'react';
-import {ReorderMotion} from './shared/ReorderMotion';
-import {showPreviewInsertionLine} from './previewInsertionLine';
+import {ReorderMotion} from '../shared/ReorderMotion';
+import {showPreviewInsertionLine} from '../preview/previewInsertionLine';
 
 export type Destination='fields'|'filters';
 export type DragSource='objects'|Destination;

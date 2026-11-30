@@ -1,9 +1,9 @@
 import React, {useLayoutEffect,useRef} from 'react';
-import {Catalog,ColumnNames,Definition,Field,fieldValueLabel,FilterOp,Mode,RelativePeriod,ReportFilter,resultLabel,sourceColumn,ValueLookup} from './client';
-import {Icon} from './shared/Icon';
-import {EditableColumnName} from './shared/EditableColumnName';
+import {Catalog,ColumnNames,Definition,Field,fieldValueLabel,FilterOp,Mode,RelativePeriod,ReportFilter,resultLabel,sourceColumn,ValueLookup} from '../../client';
+import {Icon} from '../../shared/Icon';
+import {EditableColumnName} from '../../shared/EditableColumnName';
 import {isNumericFilterValue,MatchCaseButton,ValuePicker} from './ValuePicker';
-import {DropField,useFieldDrag} from './useFieldDrag';
+import {DropField,useFieldDrag} from '../useFieldDrag';
 
 const labels:Record<FilterOp,string> = {
   in:'is',neq:'is not',contains:'contains',not_contains:'does not contain',starts_with:'starts with',ends_with:'ends with',

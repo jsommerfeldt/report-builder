@@ -1,10 +1,10 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {Aggregation,Aggregations,Catalog,ColumnNames,DateRange,Field,fieldValueLabel,fieldValueSource,Preview,resultLabel,sourceColumn} from './client';
-import {Icon} from './shared/Icon';
-import {ReorderMotion} from './shared/ReorderMotion';
+import {Aggregation,Aggregations,Catalog,ColumnNames,DateRange,Field,fieldValueLabel,fieldValueSource,Preview,resultLabel,sourceColumn} from '../client';
+import {Icon} from '../shared/Icon';
+import {ReorderMotion} from '../shared/ReorderMotion';
 import {showPreviewInsertionLine} from './previewInsertionLine';
-import {EditableColumnName} from './shared/EditableColumnName';
-import {SchemaViewer} from './data-model/SchemaViewer';
+import {EditableColumnName} from '../shared/EditableColumnName';
+import {SchemaViewer} from '../data-model/SchemaViewer';
 import {PreviewRangeButton,rangeLabel,RunError,RunTime} from './PreviewControls';
 
 const views=[

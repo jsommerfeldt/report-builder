@@ -6,7 +6,7 @@ import {SchemaViewer} from './data-model/SchemaViewer';
 import {WorkspaceBar,WorkspaceSource} from './workspace/WorkspaceBar';
 import {browserScheduleDrafts} from './library/scheduleDrafts';
 import './theme.css';
-import './builder.css';
+import './editor/builder.css';
 import './workspace/workspace.css';
 
 const root=document.getElementById('root');

@@ -1,7 +1,7 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {Icon} from './shared/Icon';
+import {Icon} from '../shared/Icon';
 import {fieldsHelp,filtersHelp} from './QueryHelp';
-import {clamp,PopupRect,popupGap,popupMinHeight,QueryPopup} from './QueryPopup';
+import {clamp,PopupRect,popupGap,popupMinHeight,FloatingPane} from './FloatingPane';
 import {Destination} from './useFieldDrag';
 
 const objectMinWidth=240;
@@ -79,7 +79,7 @@ interface LayoutProps {
   panelButtons:React.MutableRefObject<Partial<Record<Destination,HTMLButtonElement|null>>>;
   canvasRef:React.RefObject<HTMLElement>;
 }
-export function LibraryLayout({library,newReport,editorSession,panels,openPanels,togglePanel,closePanel,activatePanel,objectsCollapsed,
+export function EditorLayout({library,newReport,editorSession,panels,openPanels,togglePanel,closePanel,activatePanel,objectsCollapsed,
   toggleObjects,panelButtons,canvasRef,sidebarActions}:LayoutProps) {
   const key='report-builder.library.'+(newReport?'new-report-':'')+'objects-width';
   const [preferredWidth,setPreferredWidth]=useState(()=>readObjectWidth(key));
@@ -148,12 +148,12 @@ export function LibraryLayout({library,newReport,editorSession,panels,openPanels
     {destinations.map(panel=>{
       const {id,title,icon,minWidth,help}=popups[panel];
       const {content,footer,visible,acceptsDrop,highlight}=panels[panel];
-      return <QueryPopup key={panel+'-'+editorSession} panel={panel} id={id} title={title} icon={icon}
+      return <FloatingPane key={panel+'-'+editorSession} panel={panel} id={id} title={title} icon={icon}
         visible={visible} active={active===panel} initial={initial[panel]} bounds={bounds} minimumWidth={minWidth}
         simpleHeightLimit={simpleHeightLimit}
         acceptsDrop={acceptsDrop} highlight={acceptsDrop && highlight} help={help} footer={footer}
         closeRef={button=>{closeButtons.current[panel]=button;}}
-        onClose={()=>closePanel(panel)} onActivate={()=>activatePanel(panel)}>{content}</QueryPopup>;
+        onClose={()=>closePanel(panel)} onActivate={()=>activatePanel(panel)}>{content}</FloatingPane>;
     })}
   </section>;
 }
