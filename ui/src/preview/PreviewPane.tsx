@@ -36,14 +36,14 @@ export function MembershipTotal({values,fields,aggregations}:{values:Record<stri
     </td>)}</tr></tfoot>;
 }
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:Error|null;
-  ranAt?:string;stale:boolean;cancelled:boolean;cancel():void;retry():void;count():void;
+  ranAt?:string;stale:boolean;cancelled:boolean;retry():void;count():void;
   catalog:Catalog; columnNames?:ColumnNames; paneRef:React.Ref<HTMLElement>;
   view:BuilderView; onViewChange(view:BuilderView):void;
   rename(field:Field,name:string):void;
   move(id:string,anchor:string,after:boolean):void;
   hasFields: boolean; }
 export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef,view,onViewChange,busy,error,hasFields,move,rename,
-  ranAt,stale,cancelled,cancel,retry,count}:Props) {
+  ranAt,stale,cancelled,retry,count}:Props) {
   const table=useRef<HTMLTableElement>(null);
   const [widths,setWidths]=useState<Record<string,number>>({});
   const drag=useRef<{pointer:number; x:number; id:string; width:number}|null>(null);
@@ -185,10 +185,9 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
           <Icon name={icon} size={16}/>{label}
         </button>)}
       </div>
-      {(previewActive || busy) && <div className="preview-actions">
-        {previewActive && ranAt && <RunTime ranAt={ranAt} stale={stale}/>}
-        {busy && <button type="button" className="secondary-btn preview-cancel" onClick={cancel}>Cancel preview</button>}
-        {previewActive && manual && <button className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>}
+      {previewActive && <div className="preview-actions">
+        {ranAt && <RunTime ranAt={ranAt} stale={stale}/>}
+        {manual && <button className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>}
       </div>}
     </div>
     <div id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"

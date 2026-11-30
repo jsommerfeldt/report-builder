@@ -28,6 +28,7 @@ const paths = {
   help: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM9.5 9a2.5 2.5 0 1 1 4.3 1.7c-1 1-1.8 1.2-1.8 2.8m0 3h.01',
   collapse: 'M4 5v14m16-7H8m4-4-4 4 4 4',
   play: 'M7 4.5v15l12-7.5z', layers: 'M3 8l9-5 9 5-9 5z M3 12l9 5 9-5 M3 16l9 5 9-5',
+  stop: 'M6 6h12v12H6z',
   device: 'M3 5h18v12H3z M8 21h8 M12 17v4',
   date: 'M4 7h16v13H4z M4 11h16 M8 4v5 M16 4v5',
   document: 'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6',

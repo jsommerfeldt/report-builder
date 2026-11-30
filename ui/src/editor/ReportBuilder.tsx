@@ -477,6 +477,9 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
         togglePanel={togglePanel} closePanel={closePanel} activatePanel={activatePanel} panelButtons={panelButtons}
         canvasRef={canvasRef}
         sidebarActions={<>
+          {busy && <button type="button" className="secondary-btn"
+            aria-label="Cancel preview" aria-controls="report-preview" title="Cancel preview"
+            onClick={cancelPreview}><Icon name="stop" size={16}/></button>}
           <button type="button" className="primary-btn preview-run" data-current={previewCurrent}
             aria-label="Run preview" aria-describedby="preview-run-status" aria-controls="report-preview"
             aria-busy={busy} title={'Run preview · '+previewStatus} disabled={busy || !hasOutput || !!pendingMove}
@@ -524,7 +527,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
         }}/>
       <PreviewPane key={editorSession} paneRef={canvasRef} view={view} onViewChange={setView}
         data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
-        ranAt={result?.data.ranAt} cancelled={previewCancelled} cancel={cancelPreview}
+        ranAt={result?.data.ranAt} cancelled={previewCancelled}
         retry={()=>void run(definition)} count={()=>void run(definition,true)}
         catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
         rename={renameColumn} busy={busy} hasFields={Boolean(definition.fields.length)}/>
