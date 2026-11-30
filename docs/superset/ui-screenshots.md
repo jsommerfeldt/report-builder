@@ -48,5 +48,5 @@ Reviewed November 23, 2026.
 
 ## Related project references
 
-- [Superset integration checkpoint](superset-integration.md)
-- [Superset source integration notes](superset-source-integration.md)
+- [Superset integration checkpoint](integration-checkpoint.md)
+- [Superset source integration notes](source-integration.md)

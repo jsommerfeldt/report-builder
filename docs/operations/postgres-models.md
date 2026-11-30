@@ -6,23 +6,26 @@ Choose **New dataset** and select **Sales** or **Purchasing**. **Objects** lists
 
 Use a PostgreSQL login with SELECT access to the approved reporting tables or views. Configure a direct PostgreSQL connection in your private service file or environment. The LFSQLPPRO linked-server profile below uses the existing `PPRODW` login mapping.
 
-On Windows, stop the existing pilot first if it occupies port 8784. Then, from this checkout, set the profile and connection. In this example, a private PostgreSQL service named `report_builder` supplies the connection settings.
+On Windows, run the following from the repository root to give the direct connection its own profile and port. In this example, a private PostgreSQL service named `report_builder` supplies the connection settings.
 
 ```powershell
 $env:REPORT_BUILDER_HOME = Join-Path $env:LOCALAPPDATA 'RDWDW/ReportBuilderPostgres'
+$env:REPORT_BUILDER_PORT = '8786'
 $env:REPORT_BUILDER_POSTGRES_DSN = 'service=report_builder'
 .\pilot.ps1 -Action Build -NoBrowser
 .\pilot.ps1 -Action SyncModels
 .\pilot.ps1 -Action Start
 ```
 
-For macOS or Linux, use the [manual setup](../README.md#manual-setup-on-macos-or-linux), install `backend/requirements/postgres.txt` into the same virtual environment, set the connection variable, and run `python -B backend/server.py sync-models` with that interpreter before starting the app.
+For macOS or Linux, use the [manual setup](../../README.md#manual-setup-on-macos-or-linux), install `backend/requirements/postgres.txt` into the same virtual environment, set the connection variable, and run `python -B backend/server.py sync-models` with that interpreter before starting the app.
 
 `data/model-definitions/cognos.json` targets `pprodw_cognos.public`. Set `REPORT_BUILDER_MODEL_CONFIG` to the path of an approved JSON mapping for another schema or curated reporting views. Use a separate local profile when evaluating another connection. With the connection variable unset, the standard setup uses the bundled CSVs.
 
 ### Live PPRODW through LFSQLPPRO
 
-Use the existing trusted LFSQLPPRO OpenSSH entry and a Windows identity that can read through its SQL Server `PPRODW` link. The relay reuses that integrated login. Each PostgreSQL statement checks the linked reporting role and enables transaction read-only mode before reading rows.
+Double-click [Open Live PPRODW.cmd](<../../Open Live PPRODW.cmd>) to start port 8785 and open the authorized workspace. On first use it builds the profile and publishes the initial catalog.
+
+Use the existing trusted LFSQLPPRO OpenSSH entry and a Windows identity that can read through its SQL Server `PPRODW` link. The relay reuses that integrated login. Each PostgreSQL statement checks the linked reporting role and enables transaction read-only mode before reading rows. To rebuild or republish the catalog, use these PowerShell commands.
 
 ```powershell
 $env:REPORT_BUILDER_HOME = Join-Path $env:LOCALAPPDATA 'RDWDW/ReportBuilderPPRODW'

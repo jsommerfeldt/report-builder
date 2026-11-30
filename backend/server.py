@@ -259,7 +259,7 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
     @app.get("/assets/<name>")
     def asset(name):
         if name in ("mark.svg", "superset-logo-horiz.png"):
-            return send_file(REPO_ROOT / "ui" / name)
+            return send_file(REPO_ROOT / "ui" / "assets" / name)
         if name in ("builder.js", "builder.css"):
             return send_file(assets / name)
         abort(404)

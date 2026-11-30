@@ -6,4 +6,6 @@
 
 Keep runtime files, credentials, saved dataset JSON, and new warehouse exports in the local profile. The checked-in testing data is the full pilot snapshot in `data/bundled-snapshot/`.
 
-For work on PostgreSQL models, use a disposable local PostgreSQL database and the [model catalog setup](docs/postgres-model-catalog.md). Run `test_postgres_models` with the disposable database connection. Verify a second schema through the same API and GUI when changing metadata discovery or query compilation.
+On Windows, `Open Report Builder.cmd` opens the snapshot profile on port 8784. `Open Live PPRODW.cmd` opens the separate live profile on port 8785 when the task calls for it.
+
+For work on PostgreSQL models, use a disposable local PostgreSQL database and the [model catalog setup](docs/operations/postgres-models.md). Run the PostgreSQL discovery command in that guide with the disposable database connection. Verify a second schema through the same API and GUI when changing metadata discovery or query compilation.
