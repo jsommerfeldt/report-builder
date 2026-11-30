@@ -460,7 +460,11 @@ button.field-row { width: 100%; text-align: left; }
 .dataset-save-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .preview.library-drop-hover { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-subtle); }
 .preview-insertion-line { position: fixed; z-index: 10; width: 3px; transform: translateX(-50%); background: var(--accent); border-radius: 2px; pointer-events: none; }
-.preview-run.primary-btn { background-color: var(--preview-run-fill, var(--danger)); }
+.preview-submenu-actions > .preview-run.primary-btn {
+  border-width: 2px;
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--preview-run-fill, var(--danger)) padding-box;
+}
 .preview-run { transition: background-color 160ms ease-out, filter 160ms ease-out; }
 .preview-run[data-current=true] { --preview-run-fill: var(--accent-hover); }
 .preview-run:hover:enabled { filter: brightness(.9); }
@@ -477,6 +481,7 @@ button.field-row { width: 100%; text-align: left; }
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
+  min-height: var(--pane-heading-height);
   padding: 3px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
