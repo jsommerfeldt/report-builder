@@ -47,7 +47,7 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
   const table=useRef<HTMLTableElement>(null);
   const [widths,setWidths]=useState<Record<string,number>>({});
   const drag=useRef<{pointer:number; x:number; id:string; width:number}|null>(null);
-  const moving=useRef<{pointer:number;x:number;id:string;grip:number;motion:ReorderMotion|null}|null>(null);
+  const moving=useRef<{pointer:number;x:number;y:number;id:string;grip:number;motion:ReorderMotion|null}|null>(null);
   const dragged=useRef(false);
   const insertion=useRef<HTMLDivElement|null>(null);
   const membership=ids.some(id=>byId[id].membership);
@@ -61,15 +61,20 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
   }
   const canMove=ids.length>1;
   useEffect(()=>{
-    const key=(e:KeyboardEvent)=>{if(e.key==='Escape')cancelMove();};
-    window.addEventListener('keydown',key);window.addEventListener('blur',cancelMove);
-    return ()=>{window.removeEventListener('keydown',key);window.removeEventListener('blur',cancelMove);cancelMove();};
-  },[ids,canMove]);
+    const abortMove=()=>{
+      if(moving.current)dragged.current=true;
+      cancelMove();
+    };
+    const key=(e:KeyboardEvent)=>{if(e.key==='Escape')abortMove();};
+    window.addEventListener('keydown',key);window.addEventListener('blur',abortMove);
+    return ()=>{window.removeEventListener('keydown',key);window.removeEventListener('blur',abortMove);abortMove();};
+  },[ids]);
   function trackHeader(e:React.PointerEvent,scrollEdges:boolean) {
     const start=moving.current,t=table.current,scroll=canvas.current;
     if(!start || start.pointer!==e.pointerId || !t?.tHead || !scroll)return;
-    if(!start.motion && Math.abs(e.clientX-start.x)<5)return;
-    dragged.current=true;
+    const movedSideways=Math.abs(e.clientX-start.x)>=5;
+    if(movedSideways || Math.abs(e.clientY-start.y)>=5)dragged.current=true;
+    if(!canMove || (!start.motion && !movedSideways))return;
     const bounds=scroll.getBoundingClientRect();
     const heads=Array.from(t.tHead.querySelectorAll<HTMLTableCellElement>('th[data-preview-field]'));
     const rect=heads[0].getBoundingClientRect();
@@ -126,10 +131,11 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
       return <th scope="col" key={id} data-preview-field={id} title={source} className={numericResult(field,data?.aggregations?.[id])?'numeric':''}
         onPointerDown={e=>{
           if(!e.isPrimary || e.button!==0)return;
+          const handle=(e.target as Element).closest('.column-name-button');
+          if(!handle)return;
           dragged.current=false;
-          if(!canMove)return;
-          moving.current={pointer:e.pointerId,x:e.clientX,id,grip:e.clientX-e.currentTarget.getBoundingClientRect().left,motion:null};
-          const handle=(e.target as Element).closest('.column-name-button')??e.currentTarget;
+          moving.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,id,
+            grip:e.clientX-e.currentTarget.getBoundingClientRect().left,motion:null};
           handle.setPointerCapture(e.pointerId);
         }} onPointerMove={e=>trackHeader(e,true)} onPointerUp={e=>{
           const start=moving.current;
@@ -139,7 +145,6 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
           if(canMove && slot?.anchor)move(start.id,slot.anchor,slot.after);
         }} onLostPointerCapture={cancelMove}>
         <div className="preview-column-heading">
-          {canMove && <Icon name="grip" size={12}/>}
           <EditableColumnName name={label(id)} source={source} onRename={name=>rename(field,name)} dragged={dragged}
             onKeyDown={canMove?e=>{
               if(e.key!=='ArrowLeft' && e.key!=='ArrowRight')return;

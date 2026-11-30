@@ -508,7 +508,7 @@ button.field-row { width: 100%; text-align: left; }
   overflow: hidden;
   pointer-events: none;
 }
-.preview-timeout-track > div { height: 100%; background: var(--accent-hover); opacity: .18; transform-origin: left; }
+.preview-timeout-track > div { height: 100%; background: var(--accent-hover); opacity: .18; transform-origin: right; }
 @media (prefers-reduced-motion: no-preference) {
   .preview-timeout-track > div { transition: transform 100ms linear; }
 }
@@ -546,10 +546,11 @@ button.field-row { width: 100%; text-align: left; }
   background: var(--raised);
   color: var(--muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+  text-align: center;
 }
-.preview-more-rows span { position: sticky; inset-inline-start: 14px; display: inline-block; }
+.preview-more-rows span { position: sticky; inset-inline: 14px; display: inline-block; }
 .empty-preview {
   display: grid;
   justify-items: center;
@@ -564,13 +565,14 @@ button.field-row { width: 100%; text-align: left; }
 }
 .empty-preview strong { color: var(--text); font-size: 15px; font-weight: 600; }
 .empty-preview .empty-icon { margin-bottom: 4px; }
-.column-resize { position: absolute; inset: 0 0 0 auto; width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
+.column-resize { position: absolute; z-index: 1; inset: 0 0 0 auto; width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
 .column-resize::after { content: ""; position: absolute; right: 3px; top: 26%; bottom: 26%; border-right: 1px solid var(--line-control); }
 .column-resize:hover::after, .column-resize:focus-visible::after { border-color: var(--accent); }
 .column-resize:focus-visible { outline-offset: -2px; }
-.preview-column-heading { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.preview-column-heading { display: flex; align-items: center; min-width: 0; }
 .numeric .preview-column-heading { justify-content: flex-end; }
-.preview-column-heading > svg { flex: none; color: var(--soft); }
+.preview-column-heading > .column-name-button { cursor: inherit; }
+.preview-column-heading > .column-name-button::after { content: ""; position: absolute; inset: 0; }
 .preview-column-heading input { min-width: 5ch; }
 th[data-preview-field] { user-select: none; touch-action: pan-y; cursor: grab; }
 .manual-widths { table-layout: fixed; }
