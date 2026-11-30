@@ -327,7 +327,7 @@ def main():
     app = make_app(source, ReportStore(home / "reports"), assets, key)
     try:
         serve(app, host="127.0.0.1", port=PORT, threads=4, max_request_body_size=MAX_DATASET_BYTES,
-              connection_limit=32, channel_timeout=45, expose_tracebacks=False, ident="report-builder")
+              connection_limit=32, channel_timeout=60, expose_tracebacks=False, ident="report-builder")
     finally:
         if dsn:
             source.close()

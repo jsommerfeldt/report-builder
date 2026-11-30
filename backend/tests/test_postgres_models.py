@@ -180,13 +180,13 @@ class ModelTests(unittest.TestCase):
         with self.assertRaisesRegex(InvalidDefinition, "aggregation"):
             self.preview(cost)
 
-    def test_native_preview_runs_read_only_with_a_thirty_second_statement_timeout(self):
-        self.assertEqual(self.source.catalog("sales")["previewTimeoutSeconds"], 30)
+    def test_native_preview_runs_read_only_with_a_forty_five_second_statement_timeout(self):
+        self.assertEqual(self.source.catalog("sales")["previewTimeoutSeconds"], 45)
         preview = Query.preview
 
         def check_settings(query, connection, *args, **options):
             self.assertEqual(connection.execute("SHOW transaction_read_only").fetchone(), ("on",))
-            self.assertEqual(connection.execute("SHOW statement_timeout").fetchone(), ("30s",))
+            self.assertEqual(connection.execute("SHOW statement_timeout").fetchone(), ("45s",))
             return preview(query, connection, *args, **options)
 
         with patch.object(Query, "preview", check_settings):
@@ -265,7 +265,7 @@ class ModelTests(unittest.TestCase):
             connection.execute("SELECT pg_sleep(5)")
 
         with patch("report_builder.postgres.source.PREVIEW_TIMEOUT_SECONDS", 1), patch.object(Query, "preview", slow_preview):
-            with self.assertRaisesRegex(ModelUnavailable, "time limit"):
+            with self.assertRaisesRegex(ModelUnavailable, r"^Timeout exceeded \(1s\)\.$"):
                 self.preview(definition)
         self.assertEqual(self.preview(definition)["total"], 2)
 

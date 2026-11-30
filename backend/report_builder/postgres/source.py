@@ -28,7 +28,7 @@ from report_builder.postgres.query import Query
 DEFAULT_CONFIG = REPO_ROOT / "data" / "model-definitions" / "cognos.json"
 DSN_VARIABLE = "REPORT_BUILDER_POSTGRES_DSN"
 MODEL_VARIABLE = "REPORT_BUILDER_MODEL_CONFIG"
-PREVIEW_TIMEOUT_SECONDS = 30
+PREVIEW_TIMEOUT_SECONDS = 45
 
 
 def loaded_catalog(path):
@@ -101,7 +101,7 @@ class PostgresSources:
         except psycopg.errors.QueryCanceled:
             if read:
                 read.check()
-            raise ModelUnavailable(f"The PostgreSQL read exceeded its time limit ({timeout}).") from None
+            raise ModelUnavailable(f"Timeout exceeded ({timeout}).") from None
         except psycopg.errors.LockNotAvailable:
             if read:
                 read.check()
