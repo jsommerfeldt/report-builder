@@ -437,6 +437,8 @@ class Query:
             expr, self.from_tables(expanded), and_all(filters))
         matched = sql.SQL(" FROM choices WHERE value IS NOT NULL AND value::text <> '' AND ({})").format(sql.SQL(" OR ").join(conditions))
         listing = sql.SQL("SELECT value") + matched + sql.SQL(" ORDER BY value LIMIT 51 OFFSET {}").format(self.param(offset))
-        rows = self.read(connection, source + listing, order=(sql.SQL("value ASC"),))
+        # The listing already has its own sort. Repeat it only across the date window wrapper.
+        outer_order = (sql.SQL("value ASC"),) if self.window else ()
+        rows = self.read(connection, source + listing, order=outer_order)
         values = [display_value(row[0]) for row in rows[:50] if row[0] is not None]
         return {"values": values, "hasMore": len(rows) > 50}

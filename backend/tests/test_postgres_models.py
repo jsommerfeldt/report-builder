@@ -403,6 +403,9 @@ class ModelTests(unittest.TestCase):
             definition = {**current["starter"], "mode": "summary",
                           "fields": ["team.description", "measure.sum"], "measures": {"measure.sum": measure("work.units")}}
             self.assertEqual(source.preview(definition)["rows"], [["North", "10"], ["South", "30"]])
+            value_search = {"source": "work", "catalogRevision": current["revision"], "field": "team.description"}
+            self.assertEqual(source.choices(value_search), {"values": ["North", "South"], "hasMore": False})
+            self.assertEqual(source.choices({**value_search, "offset": 1}), {"values": ["South"], "hasMore": False})
             view_definition = {**definition, **source.catalog("projected_work")["starter"], "fields": definition["fields"]}
             self.assertEqual(source.preview(view_definition)["rows"], [["North", "10"], ["South", "30"]])
             with psycopg.connect(DSN) as connection:
