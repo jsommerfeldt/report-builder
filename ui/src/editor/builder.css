@@ -20,8 +20,6 @@
 .bar-title, .editor-actions, .rename-title, .title-edit-actions { display: flex; align-items: center; gap: 8px; }
 .bar-title { min-width: 0; gap: 12px; padding-block: 4px; }
 .bar-title h1 { min-width: 0; font-size: 21px; }
-.dataset-model-label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.dataset-model-label svg { color: var(--accent); flex: none; }
 .membership-note { margin: 0 0 10px; padding: 7px 10px; border-inline-start: 2px solid var(--accent); color: var(--muted); font-size: 12px; }
 .membership-total :is(th,td) { position: static; border-top: 1px solid var(--line-control); background: var(--raised); font-weight: 600; }
 .editor-actions { align-self: flex-end; flex: none; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; padding-block-start: 6px; }

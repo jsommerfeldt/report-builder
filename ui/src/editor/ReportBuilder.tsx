@@ -467,8 +467,6 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           </div>
         </form> : <h1><button className="rename-title" title="Rename dataset" aria-label={'Rename dataset: '+title} onClick={()=>{setName(title);setRenaming(true);}}>
           <span>{title}</span><Icon name="edit" size={15}/></button></h1>}
-        {!renaming && sourceCatalog.revision && <span className="dataset-model-label" title="Data model">
-          <Icon name="schema" size={15}/>{sourceCatalog.label}</span>}
         {previewStartedAt!==null && previewTimeout!==undefined && previewTimeout>0 &&
           <PreviewTimeout startedAt={previewStartedAt} seconds={previewTimeout}/>}
       </div>
