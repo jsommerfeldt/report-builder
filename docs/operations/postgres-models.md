@@ -40,7 +40,7 @@ $env:REPORT_BUILDER_POSTGRES_DSN = 'service=pprodw_cognos dbname=pprodw_cognos'
 
 Reuse the same profile and port for **Open**, **Status**, and **Stop**. Look for **Live PPRODW** in the workspace header. Preview uses the dataset’s filters and displays up to 50 results in the order PostgreSQL returns them. To limit a run to certain dates, add **Reporting Date** or **Order Date** in Filters. **Count results** runs an exact count.
 
-The app uses pooled, read-only PostgreSQL transactions. PostgreSQL cancels preview statements after 30 seconds. **Cancel preview** and **Cancel run** send a cancellation request to PostgreSQL when clicked. Filter value lookups have a 15-second statement timeout. [PostgreSQL statement timeout](https://www.postgresql.org/docs/14/runtime-config-client.html#GUC-STATEMENT-TIMEOUT)
+The app uses pooled, read-only PostgreSQL transactions. PostgreSQL cancels preview statements after 30 seconds. While a preview runs, the sidebar counts down from that limit. **Cancel preview** and **Cancel run** send a cancellation request to PostgreSQL when clicked. Filter value lookups have a 15-second statement timeout. [PostgreSQL statement timeout](https://www.postgresql.org/docs/14/runtime-config-client.html#GUC-STATEMENT-TIMEOUT)
 
 ## Publish and review a model
 

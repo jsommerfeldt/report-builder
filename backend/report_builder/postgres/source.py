@@ -28,7 +28,7 @@ from report_builder.postgres.query import Query
 DEFAULT_CONFIG = REPO_ROOT / "data" / "model-definitions" / "cognos.json"
 DSN_VARIABLE = "REPORT_BUILDER_POSTGRES_DSN"
 MODEL_VARIABLE = "REPORT_BUILDER_MODEL_CONFIG"
-PREVIEW_TIMEOUT = "30s"
+PREVIEW_TIMEOUT_SECONDS = 30
 
 
 def loaded_catalog(path):
@@ -149,7 +149,8 @@ class PostgresSources:
         if model_id not in models:
             raise ModelChanged("That data model is unavailable. Choose another data model.")
         model = models[model_id]
-        return {**client_catalog(catalog, model), "sourceLabel": self.source_label, "models": summaries}
+        return {**client_catalog(catalog, model), "sourceLabel": self.source_label, "models": summaries,
+                "previewTimeoutSeconds": PREVIEW_TIMEOUT_SECONDS}
 
     def _upgrade_sales(self, raw, model):
         if not model["legacySales"]:
@@ -295,7 +296,7 @@ class PostgresSources:
             raise InvalidDefinition("Invalid dataset page.")
         now = now or datetime.now()
         window = date_window(model, range_)
-        with self.connection(timeout=PREVIEW_TIMEOUT, read=read) as connection:
+        with self.connection(timeout=f"{PREVIEW_TIMEOUT_SECONDS}s", read=read) as connection:
             return Query(catalog, model, now, window, cancellation=read).preview(
                 connection, definition, source_fields(model), offset, limit, exact_total=exact_total, ordered=ordered)
 

@@ -62,6 +62,7 @@ export function datasetFields(fields:Field[],measures?:Measures):Field[] {
 export interface Catalog {
   id?:string; label?:string; root?:TableId; revision?:string;
   sourceLabel?:string;
+  previewTimeoutSeconds?:number;
   entityIcons?:Record<Entity,string>;
   models?:ModelChoice[]; relationships?:Relationship[];
   entities: Record<Entity, string>; tables: SchemaTable[]; fields: Field[]; counts?: Partial<Record<Entity, number>>;

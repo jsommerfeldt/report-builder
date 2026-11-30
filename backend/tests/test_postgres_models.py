@@ -181,6 +181,7 @@ class ModelTests(unittest.TestCase):
             self.preview(cost)
 
     def test_native_preview_runs_read_only_with_a_thirty_second_statement_timeout(self):
+        self.assertEqual(self.source.catalog("sales")["previewTimeoutSeconds"], 30)
         preview = Query.preview
 
         def check_settings(query, connection, *args, **options):
@@ -263,7 +264,7 @@ class ModelTests(unittest.TestCase):
         def slow_preview(_query, connection, *_args, **_options):
             connection.execute("SELECT pg_sleep(5)")
 
-        with patch("report_builder.postgres.source.PREVIEW_TIMEOUT", "100ms"), patch.object(Query, "preview", slow_preview):
+        with patch("report_builder.postgres.source.PREVIEW_TIMEOUT_SECONDS", 1), patch.object(Query, "preview", slow_preview):
             with self.assertRaisesRegex(ModelUnavailable, "time limit"):
                 self.preview(definition)
         self.assertEqual(self.preview(definition)["total"], 2)

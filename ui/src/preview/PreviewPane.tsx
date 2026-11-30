@@ -121,6 +121,8 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
   const preview=<>
     {error && <RunError error={error} stale={Boolean(data)} retry={retry}/>}
     {cancelled && <p className="muted preview-scope-note">Preview canceled.{data && ' Showing the last successful run.'}</p>}
+    {ids.length>0 && !data && !busy && !error && !cancelled &&
+      <p className="muted preview-scope-note">Run preview to load rows.</p>}
     {stale && data && !error && !cancelled && <p className="muted preview-scope-note">Showing the last successful run. Run Preview to update.</p>}
     {membership && <p className="membership-note">A source row can appear in multiple categories. Totals count each matching source row once.</p>}
     {ids.length>0 ? <div className="table-scroll" tabIndex={0} aria-label="Preview table"><table ref={table}

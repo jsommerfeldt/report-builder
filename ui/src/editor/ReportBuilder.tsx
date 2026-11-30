@@ -12,6 +12,7 @@ import {MeasureEditor} from './fields/MeasureEditor';
 import {convertColumn,editorDefinition,measureAggregations} from './fields/measureConversion';
 import {Destination,DragSource,DropField} from './useFieldDrag';
 import {WorkspaceBar} from '../workspace/WorkspaceBar';
+import {PreviewTimeout} from '../preview/PreviewControls';
 
 function numberSorts(order:Order[]):Order[] {
   let rank=0;
@@ -110,7 +111,9 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const [saved, setSaved] = useState<SavedInfo | null>(initialReport??null);
   const [baseline, setBaseline] = useState(definitionKey(initial));
   const [result, setResult] = useState<{data:Preview; key:string} | null>(null);
-  const [busy,setBusy]=useState(false);
+  const [previewStartedAt,setPreviewStartedAt]=useState<number|null>(null);
+  const busy=previewStartedAt!==null;
+  const previewTimeout=sourceCatalog.previewTimeoutSeconds;
   const [previewCancelled,setPreviewCancelled]=useState(false);
   const [previewFailure,setPreviewFailure]=useState<{key:string;error:Error}|null>(null);
   const [dialog, setDialog] = useState<'save' | 'open' | null>(null);
@@ -177,31 +180,31 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     return {...original,fields:outputIds,rows:original.rows.map(row=>indexes.map(i=>i<0?null:row[i]))};
   },[visibleResult,outputIds]);
 
-  async function run(d:Definition,exactTotal=false) {
+  const abortPreview=useCallback(()=>{
     previewRequest.current?.abort();
+    previewRequest.current=null;
+  },[]);
+  useEffect(()=>abortPreview,[abortPreview]);
+
+  async function run(d:Definition,exactTotal=false) {
+    abortPreview();
     const request=new AbortController();
     previewRequest.current=request;
     const requestedKey=previewKey(d,d.mode==='summary'?summaryFields(d,byId):d.fields);
-    setBusy(true);setPreviewFailure(null);setPreviewCancelled(false);
+    setPreviewStartedAt(performance.now());setPreviewFailure(null);setPreviewCancelled(false);
     try {
       const data=await client.preview(d,{exactTotal},request.signal);
       if(!request.signal.aborted)setResult({data,key:previewKey(d,data.fields)});
     } catch(e) {
       if(!request.signal.aborted)setPreviewFailure({key:requestedKey,error:e instanceof Error?e:new Error(message(e))});
     } finally {
-      if(previewRequest.current===request){previewRequest.current=null;setBusy(false);}
+      if(previewRequest.current===request){previewRequest.current=null;setPreviewStartedAt(null);}
     }
   }
   function cancelPreview() {
-    previewRequest.current?.abort();
-    previewRequest.current=null;
-    setBusy(false);setPreviewCancelled(true);
+    abortPreview();
+    setPreviewStartedAt(null);setPreviewCancelled(true);
   }
-  useEffect(() => {
-    if(initial.fields.length)void run(initial);
-    else setBusy(false);
-    return ()=>{previewRequest.current?.abort();previewRequest.current=null;};
-  }, [initial,client]);
   useEffect(() => {
     if (!dirty) return;
     const warn=(e:BeforeUnloadEvent) => { e.preventDefault(); e.returnValue=''; };
@@ -422,7 +425,9 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
       setView('preview');
       setHistory({entries:[{definition:opened,title:r.name}],index:0});
       setSaved(r); setBaseTitle(r.name); setRenaming(false); setBaseline(definitionKey(opened));
-      setResult(null); setDialog(null); setNotice('Dataset opened'); void run(opened);
+      abortPreview();
+      setPreviewStartedAt(null);setPreviewFailure(null);setPreviewCancelled(false);setResult(null);
+      setDialog(null);setNotice('Dataset opened');
     } catch(e) {setModalError(message(e));} finally {setWorking(false);}
   }
   async function save(e:React.FormEvent) {
@@ -478,6 +483,8 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
         togglePanel={togglePanel} closePanel={closePanel} activatePanel={activatePanel} panelButtons={panelButtons}
         canvasRef={canvasRef}
         sidebarActions={<>
+          {previewStartedAt!==null && previewTimeout!==undefined && previewTimeout>0 &&
+            <PreviewTimeout startedAt={previewStartedAt} seconds={previewTimeout}/>}
           <button type="button" className="primary-btn preview-run" data-current={previewCurrent && !busy}
             aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
             title={previewAction+' · '+previewStatus} disabled={!busy && (!hasOutput || !!pendingMove)}

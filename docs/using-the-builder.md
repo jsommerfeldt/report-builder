@@ -1,6 +1,6 @@
 # Use the builder
 
-The pilot opens to **Datasets**. Search by name, choose a **Location** to browse folders or Trash, or sort by **Name** or **Last modified**. Select a dataset name or **Run** to see a read-only result with 50 rows per page. **Edit** opens the dataset in the builder. **New dataset** starts an empty definition in the current folder.
+The pilot opens to **Datasets**. Search by name, choose a **Location** to browse folders or Trash, or sort by **Name** or **Last modified**. Select a dataset name or **Run** to see a read-only result with 50 rows per page. **Edit** opens the dataset in the builder. Choose **Run preview** when you’re ready to load rows. **New dataset** starts an empty definition in the current folder.
 
 Open **Folders** and use the plus beside its heading to create a folder or subfolder. Open a folder and choose **Manage folder** to rename or move it. A report's **…** button moves it to another folder or to **Trash**. Restore a report from Trash to return it to its former folder, or to the library root if that folder was removed. If its name has been reused, the restored copy receives a suffix. Choose the trash icon beside a folder or choose **Delete folder** in **Manage folder**. Confirming moves its reports and subfolders up one level.
 
