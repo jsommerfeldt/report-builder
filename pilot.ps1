@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Start', 'Open', 'Stop', 'Build', 'Export', 'Activate', 'Rollback', 'Status', 'SyncModels')]
+    [ValidateSet('Launch', 'Start', 'Open', 'Stop', 'Build', 'Export', 'Activate', 'Rollback', 'Status', 'SyncModels')]
     [string] $Action = 'Start',
     [switch] $NoBrowser
 )
@@ -38,6 +38,27 @@ function Get-PilotState {
         if ($health.proof -ceq $expected) { return 'Running' }
         return 'Occupied'
     } finally { $signer.Dispose() }
+}
+
+if ($Action -eq 'Launch') {
+    $state = Get-PilotState
+    if ($state -eq 'Occupied') { throw "Another profile or application is using $origin." }
+    if ($state -eq 'Stopped') {
+        $ready = (Test-Path -LiteralPath $python -PathType Leaf) -and
+            (Test-Path -LiteralPath (Join-Path $pilotHome 'ui/dist/builder.js') -PathType Leaf) -and
+            (Test-Path -LiteralPath (Join-Path $pilotHome 'ui/dist/builder.css') -PathType Leaf)
+        if ($env:REPORT_BUILDER_POSTGRES_DSN) {
+            $ready = $ready -and
+                (Test-Path -LiteralPath (Join-Path $pilotHome 'venv/Lib/site-packages/psycopg') -PathType Container) -and
+                (Test-Path -LiteralPath (Join-Path $pilotHome 'venv/Lib/site-packages/psycopg_pool') -PathType Container)
+        }
+        if (-not $ready) { & $PSCommandPath -Action Build -NoBrowser }
+        if ($env:REPORT_BUILDER_POSTGRES_DSN -and
+            -not (Test-Path -LiteralPath (Join-Path $pilotHome 'postgres-models.json') -PathType Leaf)) {
+            & $PSCommandPath -Action SyncModels -NoBrowser
+        }
+    }
+    $Action = 'Start'
 }
 
 if ($Action -eq 'Build') {

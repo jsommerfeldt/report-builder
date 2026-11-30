@@ -4,6 +4,8 @@ A single-user workspace for building datasets. A fresh profile starts with an em
 
 ## Quick start on Windows
 
+Open **Open Report Builder.cmd** for the CSV snapshot and saved datasets on port 8784. Open **Open Live PPRODW.cmd** for the live PPRODW workspace on port 8785. Each launcher uses its own local profile and prepares it on first use. The live launcher uses the configured Windows access to LFSQLPPRO. [Live PPRODW setup](docs/postgres-model-catalog.md#live-pprodw-through-lfsqlppro)
+
 Install Python 3.13 through the Windows Python launcher, Node.js 24, and pnpm 11. From the repository root, run the following in PowerShell.
 
 ```powershell
