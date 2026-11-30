@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Field,fieldValueLabel,fieldValueSource,ValueLookup} from './client';
-import {Icon} from './Icon';
+import {Icon} from './shared/Icon';
 
 interface Props {
   field:Field; selected:string[]; change(values:string[]):void; lookup?:ValueLookup;

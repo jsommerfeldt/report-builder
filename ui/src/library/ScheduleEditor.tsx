@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {Modal} from './Modal';
+import {Modal} from '../shared/Modal';
 import {Cadence,parseRecipients,ScheduleDraft,ScheduleDraftStore,weekdays} from './scheduleDrafts';
 
 interface Props {report:{id:string;name:string}; store:ScheduleDraftStore; close():void; onChange(message:string):void}

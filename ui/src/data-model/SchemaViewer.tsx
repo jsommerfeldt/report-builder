@@ -1,6 +1,6 @@
 import React,{useRef,useState} from 'react';
-import {Catalog,Relationship,SchemaTable,schemaTableName,TableId} from './client';
-import {entityIcon,Icon} from './Icon';
+import {Catalog,Relationship,SchemaTable,schemaTableName,TableId} from '../client';
+import {entityIcon,Icon} from '../shared/Icon';
 import {ModelGraph} from './ModelGraph';
 import './schema.css';
 

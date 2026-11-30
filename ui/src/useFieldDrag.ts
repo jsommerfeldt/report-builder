@@ -1,5 +1,5 @@
 import {PointerEvent as ReactPointerEvent,useEffect,useRef} from 'react';
-import {ReorderMotion} from './ReorderMotion';
+import {ReorderMotion} from './shared/ReorderMotion';
 import {showPreviewInsertionLine} from './previewInsertionLine';
 
 export type Destination='fields'|'filters';

@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {Icon} from './Icon';
-import {Relationship,SchemaTable,schemaTableName,TableId} from './client';
+import {Icon} from '../shared/Icon';
+import {Relationship,SchemaTable,schemaTableName,TableId} from '../client';
 
 type Point=readonly [x:number,y:number,z:number];
 interface Camera {yaw:number; pitch:number; zoom:number}

@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import {AggregateTerm, aggregationLabels, Catalog, Field, Measure, MeasureFormat, MeasureOperator, numericAggregations, NumericAggregation,resultLabel} from './client';
-import {Icon} from './Icon';
+import {Icon} from './shared/Icon';
 import {defaultAggregation, defaultMeasureFormat, measureAggregations} from './measureConversion';
 import {isNumericFilterValue} from './ValuePicker';
 

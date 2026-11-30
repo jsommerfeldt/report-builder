@@ -1,11 +1,11 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {Folder,Library,LibraryClient,ReportClient,SavedInfo,SavedReport} from './client';
+import {Folder,Library,LibraryClient,ReportClient,SavedInfo,SavedReport} from '../client';
 import {folderPaths,LibraryDialog,ManagedItem} from './LibraryDialog';
 import {ScheduleDraftStore} from './scheduleDrafts';
 import {ScheduleEditor} from './ScheduleEditor';
-import {Icon} from './Icon';
-import {WorkspaceBar} from './WorkspaceBar';
-import {Modal} from './Modal';
+import {Icon} from '../shared/Icon';
+import {WorkspaceBar} from '../workspace/WorkspaceBar';
+import {Modal} from '../shared/Modal';
 
 interface Props {
   library:LibraryClient;client:ReportClient;schedules:ScheduleDraftStore;location:string;navigate(id:string):void;

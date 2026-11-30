@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import {DateRange,PreviewDate,RequestError} from './client';
-import {Icon} from './Icon';
-import {Modal} from './Modal';
+import {Icon} from './shared/Icon';
+import {Modal} from './shared/Modal';
 
 export function rangeLabel(range:DateRange) {
   const format=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});

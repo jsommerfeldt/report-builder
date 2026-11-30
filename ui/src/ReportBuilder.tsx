@@ -1,9 +1,9 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Catalog, Collision, ColumnNames, datasetFields, DateRange, Definition, Field, Measure, Order, Preview, ReportClient, ReportFilter,
   RequestError, resultLabel, SavedInfo, SavedReport} from './client';
-import {Modal} from './Modal';
+import {Modal} from './shared/Modal';
 import {FieldLibrary} from './FieldLibrary';
-import {Icon} from './Icon';
+import {Icon} from './shared/Icon';
 import {BuilderView,PreviewPane} from './PreviewPane';
 import {FilterEditor,FiltersPanel,newFilterRule} from './FiltersPanel';
 import {LibraryLayout} from './LibraryLayout';
@@ -11,7 +11,7 @@ import {FieldsPanel} from './FieldsPanel';
 import {MeasureEditor} from './MeasureEditor';
 import {convertColumn,editorDefinition,measureAggregations} from './measureConversion';
 import {Destination,DragSource,DropField} from './useFieldDrag';
-import {WorkspaceBar} from './WorkspaceBar';
+import {WorkspaceBar} from './workspace/WorkspaceBar';
 import {PreviewRangeDialog} from './PreviewControls';
 
 function numberSorts(order:Order[]):Order[] {

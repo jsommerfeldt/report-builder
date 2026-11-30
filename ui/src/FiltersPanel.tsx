@@ -1,7 +1,7 @@
 import React, {useLayoutEffect,useRef} from 'react';
 import {Catalog,ColumnNames,Definition,Field,fieldValueLabel,FilterOp,Mode,RelativePeriod,ReportFilter,resultLabel,sourceColumn,ValueLookup} from './client';
-import {Icon} from './Icon';
-import {EditableColumnName} from './EditableColumnName';
+import {Icon} from './shared/Icon';
+import {EditableColumnName} from './shared/EditableColumnName';
 import {isNumericFilterValue,MatchCaseButton,ValuePicker} from './ValuePicker';
 import {DropField,useFieldDrag} from './useFieldDrag';
 

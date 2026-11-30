@@ -1,13 +1,13 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Catalog,CatalogLoader,datasetFields,DateRange,fieldValueSource,LibraryClient,Preview,ReportClient,RequestError,resultLabel,SavedInfo,SavedReport,sourceColumn} from './client';
-import {ReportBuilder} from './ReportBuilder';
-import {MembershipTotal,numericResult,resultCell} from './PreviewPane';
-import {Icon} from './Icon';
-import {ReportLibrary} from './ReportLibrary';
+import {Catalog,CatalogLoader,datasetFields,DateRange,fieldValueSource,LibraryClient,Preview,ReportClient,RequestError,resultLabel,SavedInfo,SavedReport,sourceColumn} from '../client';
+import {ReportBuilder} from '../ReportBuilder';
+import {MembershipTotal,numericResult,resultCell} from '../PreviewPane';
+import {Icon} from '../shared/Icon';
+import {ReportLibrary} from '../library/ReportLibrary';
 import {WorkspaceBar} from './WorkspaceBar';
-import {ScheduleDraftStore} from './scheduleDrafts';
-import {Modal} from './Modal';
-import {PreviewRangeButton,PreviewRangeDialog,rangeLabel,RunError,RunTime} from './PreviewControls';
+import {ScheduleDraftStore} from '../library/scheduleDrafts';
+import {Modal} from '../shared/Modal';
+import {PreviewRangeButton,PreviewRangeDialog,rangeLabel,RunError,RunTime} from '../PreviewControls';
 import {FieldRepair} from './FieldRepair';
 
 type View={page:'reports'}|{page:'edit';modelId:string;report?:SavedReport}|{page:'run';report:SavedInfo};

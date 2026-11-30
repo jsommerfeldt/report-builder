@@ -1,5 +1,5 @@
 import React,{createContext,useContext} from 'react';
-import {Icon} from './Icon';
+import {Icon} from '../shared/Icon';
 
 export const WorkspaceSource=createContext('CSV snapshot');
 

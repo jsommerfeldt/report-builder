@@ -1,5 +1,5 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {Icon} from './Icon';
+import {Icon} from './shared/Icon';
 import {fieldsHelp,filtersHelp} from './QueryHelp';
 import {clamp,PopupRect,popupGap,popupMinHeight,QueryPopup} from './QueryPopup';
 import {Destination} from './useFieldDrag';

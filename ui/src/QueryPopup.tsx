@@ -1,6 +1,6 @@
 import React,{useRef,useState} from 'react';
-import {Icon,IconName} from './Icon';
-import {Modal} from './Modal';
+import {Icon,IconName} from './shared/Icon';
+import {Modal} from './shared/Modal';
 import {Destination} from './useFieldDrag';
 
 export type PopupRect={x:number;y:number;width:number;height:number};

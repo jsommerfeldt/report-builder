@@ -1,13 +1,13 @@
 import React from 'react';
 import ReactDOM from 'react-dom';
 import {loadCatalog,pilotClient,pilotLibrary,request,RequestError} from './client';
-import {ReportWorkspace} from './ReportWorkspace';
-import {SchemaViewer} from './SchemaViewer';
-import {WorkspaceBar,WorkspaceSource} from './WorkspaceBar';
-import {browserScheduleDrafts} from './scheduleDrafts';
+import {ReportWorkspace} from './workspace/ReportWorkspace';
+import {SchemaViewer} from './data-model/SchemaViewer';
+import {WorkspaceBar,WorkspaceSource} from './workspace/WorkspaceBar';
+import {browserScheduleDrafts} from './library/scheduleDrafts';
 import './theme.css';
 import './builder.css';
-import './workspace.css';
+import './workspace/workspace.css';
 
 const root=document.getElementById('root');
 async function start() {

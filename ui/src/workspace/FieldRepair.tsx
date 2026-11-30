@@ -1,5 +1,5 @@
 import React,{useState} from 'react';
-import {Catalog,ReportClient,SavedReport,sourceColumn} from './client';
+import {Catalog,ReportClient,SavedReport,sourceColumn} from '../client';
 
 export function FieldRepair({catalog,report,client,onRepair,cancel}:{catalog:Catalog;report:SavedReport;client:ReportClient;
   onRepair(report:SavedReport):Promise<void>;cancel():void}) {

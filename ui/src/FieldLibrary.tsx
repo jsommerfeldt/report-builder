@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {Catalog, Entity} from './client';
 import {DropField, useFieldDrag} from './useFieldDrag';
-import {entityIcon,Icon} from './Icon';
+import {entityIcon,Icon} from './shared/Icon';
 
 export function FieldLibrary({catalog,fields,selectField,drop,onInteraction,onPreviewHover}: {
   catalog:Catalog; fields:string[]; selectField(id:string):void; drop:DropField; onInteraction(field:string|null):void;

@@ -1,6 +1,6 @@
 import React,{useState} from 'react';
-import {Folder,LibraryClient,SavedInfo} from './client';
-import {Modal} from './Modal';
+import {Folder,LibraryClient,SavedInfo} from '../client';
+import {Modal} from '../shared/Modal';
 
 export type FolderPath={folder:Folder;parents:Folder[];label:string};
 export function folderPaths(folders:Folder[]):FolderPath[] {
