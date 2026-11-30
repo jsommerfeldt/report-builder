@@ -4,7 +4,8 @@ import {Catalog, Collision, ColumnNames, datasetFields, Definition, Field, Formu
 import {Modal} from '../shared/Modal';
 import {ObjectsPane} from './ObjectsPane';
 import {Icon} from '../shared/Icon';
-import {BuilderView,PreviewPane} from '../preview/PreviewPane';
+import {PreviewPane} from '../preview/PreviewPane';
+import {BuilderView,BuilderViewTabs} from '../preview/BuilderViewTabs';
 import {FilterEditor,FiltersPanel,newFilterRule} from './filters/FiltersPanel';
 import {EditorLayout} from './EditorLayout';
 import {FieldsPanel} from './fields/FieldsPanel';
@@ -443,7 +444,14 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     } finally {setWorking(false);}
   }
   const close=() => {if (!working) setDialog(null);};
-  return <div className="shell">
+  return <div className="shell" onKeyDown={e=>{
+    const target=e.target as HTMLElement;
+    if(openPanels.length && !pickedField && e.key==='Escape' && !e.defaultPrevented && !target.closest('dialog[open]')){
+      e.preventDefault();
+      const panel=target.closest<HTMLElement>('[data-builder-popup]')?.dataset.builderPopup as Destination|undefined;
+      closePanel(panel??openPanels[openPanels.length-1]);
+    }
+  }}>
     <div className="editor-header">
     <WorkspaceBar sourceLabel={sourceCatalog.sourceLabel} onReports={onReports && (()=>{if(discardOK())onReports();})}/>
     <header className="editor-bar">
@@ -469,17 +477,11 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           <button type="button" className="secondary-btn" aria-label="Redo" title="Redo"
             disabled={historyLocked || history.index===history.entries.length-1} onClick={()=>moveHistory(1)}><Icon name="redo" size={16}/></button>
         </div>
+        <BuilderViewTabs view={view} onViewChange={setView}/>
       </div>
     </header>
     </div>
-    <main className="editor-content" onKeyDown={e=>{
-      const target=e.target as HTMLElement;
-      if(openPanels.length && !pickedField && e.key==='Escape' && !e.defaultPrevented && !target.closest('dialog[open]')){
-        e.preventDefault();
-        const panel=target.closest<HTMLElement>('[data-builder-popup]')?.dataset.builderPopup as Destination|undefined;
-        closePanel(panel??openPanels[openPanels.length-1]);
-      }
-    }}>
+    <main className="editor-content">
       <EditorLayout newReport={newReport} editorSession={editorSession} openPanels={openPanels}
         togglePanel={togglePanel} closePanel={closePanel} activatePanel={activatePanel} panelButtons={panelButtons}
         canvasRef={canvasRef}
@@ -535,7 +537,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
               editor={filterEditor} setEditor={setFilterEditor} drop={dropField} onInteraction={id=>trackField('filters',id)}
               selectedFields={definition.fields} mode={definition.mode} groupingNotice={groupingNotice} aggregations={definition.aggregations} onChange={changeFilters}/>},
         }}/>
-      <PreviewPane key={editorSession} paneRef={canvasRef} view={view} onViewChange={setView}
+      <PreviewPane key={editorSession} paneRef={canvasRef} view={view}
         data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
         ranAt={result?.data.ranAt} cancelled={previewCancelled}
         retry={()=>void run(definition)} count={()=>void run(definition,true)}

@@ -6,12 +6,7 @@ import {showPreviewInsertionLine} from './previewInsertionLine';
 import {EditableColumnName} from '../shared/EditableColumnName';
 import {SchemaViewer} from '../data-model/SchemaViewer';
 import {RunError,RunTime} from './PreviewControls';
-
-const views=[
-  {id:'preview',label:'Preview Dataset',icon:'grid'},
-  {id:'data-model',label:'Data Model',icon:'schema'},
-] as const;
-export type BuilderView = typeof views[number]['id'];
+import type {BuilderView} from './BuilderViewTabs';
 
 const dollars = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD'});
 const quantity = new Intl.NumberFormat('en-US', {maximumFractionDigits:4});
@@ -38,11 +33,11 @@ export function MembershipTotal({values,fields,aggregations}:{values:Record<stri
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:Error|null;
   ranAt?:string;stale:boolean;cancelled:boolean;retry():void;count():void;
   catalog:Catalog; columnNames?:ColumnNames; paneRef:React.Ref<HTMLElement>;
-  view:BuilderView; onViewChange(view:BuilderView):void;
+  view:BuilderView;
   rename(field:Field,name:string):void;
   move(id:string,anchor:string,after:boolean):void;
   hasFields: boolean; }
-export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef,view,onViewChange,busy,error,hasFields,move,rename,
+export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef,view,busy,error,hasFields,move,rename,
   ranAt,stale,cancelled,retry,count}:Props) {
   const table=useRef<HTMLTableElement>(null);
   const [widths,setWidths]=useState<Record<string,number>>({});
@@ -104,20 +99,7 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
     const current=measure();
     setWidths(prev=>({...prev,...current,[id]:clamp(current[id]+(e.key==='ArrowRight'?16:-16))}));
   }
-  function navigateTabs(event:React.KeyboardEvent<HTMLDivElement>) {
-    if(event.altKey || event.ctrlKey || event.metaKey)return;
-    let next:BuilderView;
-    switch(event.key){
-      case 'Home':next='preview';break;
-      case 'End':next='data-model';break;
-      case 'ArrowLeft':
-      case 'ArrowRight':next=previewActive?'data-model':'preview';break;
-      default:return;
-    }
-    event.preventDefault();
-    onViewChange(next);
-    event.currentTarget.querySelector<HTMLButtonElement>('#view-tab-'+next)?.focus();
-  }
+  const showCount=data && !stale && (data.hasMore!==undefined || data.total!==undefined);
   const preview=<>
     {error && <RunError error={error} stale={Boolean(data)} retry={retry}/>}
     {cancelled && <p className="muted preview-scope-note">Preview canceled.{data && ' Showing the last successful run.'}</p>}
@@ -125,6 +107,13 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
       <p className="muted preview-scope-note">Run preview to load rows.</p>}
     {stale && data && !error && !cancelled && <p className="muted preview-scope-note">Showing the last successful run. Run Preview to update.</p>}
     {membership && <p className="membership-note">A source row can appear in multiple categories. Totals count each matching source row once.</p>}
+    {(showCount || ranAt || manual) && <div className="preview-details">
+      {showCount && <span className="muted">{data.total===undefined?data.rows.length.toLocaleString()+' rows shown':
+        data.rows.length.toLocaleString()+' of '+data.total.toLocaleString()+' rows'}</span>}
+      {ranAt && <RunTime ranAt={ranAt} stale={stale}/>}
+      {showCount && data.total===undefined && <button type="button" className="text-action" disabled={busy} onClick={count}>Count results</button>}
+      {manual && <button type="button" className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>}
+    </div>}
     {ids.length>0 ? <div className="table-scroll" tabIndex={0} aria-label="Preview table"><table ref={table}
       className={manual?'manual-widths':undefined} style={manual?{width:ids.reduce((sum,id)=>sum+widths[id],0)}:undefined}>
       {manual && <colgroup>{ids.map(id=><col key={id} style={{width:widths[id]}}/>)}</colgroup>}<thead><tr>{ids.map(id => {
@@ -180,25 +169,8 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,paneRef
           'Select a field in Objects or drag it here.'}</span>}</div>}
   </>;
   return <section ref={paneRef} className="builder-canvas" aria-label="Dataset workspace">
-    <div className="builder-view-header">
-      <div className="builder-view-tabs" role="tablist" aria-label="Dataset view" onKeyDown={navigateTabs}>
-        {views.map(({id,label,icon})=><button key={id} type="button" id={'view-tab-'+id} role="tab"
-          aria-controls={'report-'+id} aria-selected={view===id} tabIndex={view===id?0:-1} onClick={()=>onViewChange(id)}>
-          <Icon name={icon} size={16}/>{label}
-        </button>)}
-      </div>
-      {previewActive && <div className="preview-actions">
-        {ranAt && <RunTime ranAt={ranAt} stale={stale}/>}
-        {manual && <button className="text-action" onClick={()=>setWidths({})}>Auto-fit columns</button>}
-      </div>}
-    </div>
     <div id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
       hidden={!previewActive} tabIndex={ids.length?undefined:0} data-library-zone="preview">
-      {data && !stale && (data.hasMore!==undefined || data.total!==undefined) && <div className="preview-count">
-        <span className="muted">{data.total===undefined?`${data.rows.length.toLocaleString()} rows shown`:
-          `${data.rows.length.toLocaleString()} of ${data.total.toLocaleString()} rows`}</span>
-        {data.total===undefined && <button type="button" className="text-action" disabled={busy} onClick={count}>Count results</button>}
-      </div>}
       {preview}
     </div>
     <div id="report-data-model" className="builder-model" role="tabpanel" aria-labelledby="view-tab-data-model"
