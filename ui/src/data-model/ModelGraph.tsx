@@ -79,9 +79,9 @@ function TableBlock({table,label,root,position,selected,project,width,select}:{
   </g>;
 }
 
-export function ModelGraph({tables,root,relationships,label,selected,select,technicalNames}:{
+export function ModelGraph({tables,root,relationships,label,selected,select}:{
   tables:SchemaTable[];root:TableId;relationships:Relationship[];label:string;
-  selected:TableId;select(id:TableId):void;technicalNames:boolean;
+  selected:TableId;select(id:TableId):void;
 }) {
   const svg=useRef<SVGSVGElement>(null);
   const [size,setSize]=useState({width:800,height:420});
@@ -188,7 +188,7 @@ export function ModelGraph({tables,root,relationships,label,selected,select,tech
             </g>}
           </g>;
         })}
-        {ordered.map(table=><TableBlock key={table.id} table={table} label={schemaTableName(table,technicalNames)}
+        {ordered.map(table=><TableBlock key={table.id} table={table} label={table.label}
           root={table.id===root} position={locations.get(table.id)!} selected={selected===table.id}
           project={project} width={size.width} select={select}/>)}
       </svg>
