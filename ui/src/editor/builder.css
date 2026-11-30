@@ -461,8 +461,7 @@ button.field-row { width: 100%; text-align: left; }
 .preview.library-drop-hover { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-subtle); }
 .preview-insertion-line { position: fixed; z-index: 10; width: 3px; transform: translateX(-50%); background: var(--accent); border-radius: 2px; pointer-events: none; }
 .preview-submenu-actions > .preview-run.primary-btn {
-  border-width: 2px;
-  border-radius: calc(var(--radius) + 2px);
+  border-radius: calc(var(--radius) + 1px);
   background: var(--preview-run-fill, var(--danger)) padding-box;
 }
 .preview-run { transition: background-color 160ms ease-out, filter 160ms ease-out; }
