@@ -4,6 +4,7 @@ import {Icon} from '../../shared/Icon';
 import {DropField,useFieldDrag} from '../useFieldDrag';
 import {EditableColumnName} from '../../shared/EditableColumnName';
 import {FieldSortControls} from './FieldSortControls';
+import {measureAggregations} from './measureConversion';
 
 interface Props {
   fields:Field[]; outputIds:string[]; order:Order[]; drop:DropField;
@@ -33,7 +34,8 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,remove,so
       const source=sourceColumn(f,entities);
       const isMeasure=f.entity==='measure';
       const type=isMeasure?'Measure':'Column';
-      const canConvert=f.aggregations?.length!==0;
+      const canSummarizeField=measureAggregations(f).length>0;
+      const actionLabel=isMeasure?'Edit measure':'Summarize…';
       return <div className={'field-control-grid field-line '+f.entity} key={f.id} data-column={f.id}
         onPointerDown={e=>beginRow(e,f.id)}>
         <div className="column-order">
@@ -42,11 +44,11 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,remove,so
           <div className="field-name">
             <div className="field-title">
               <button type="button" className="field-open" title={source}
-                aria-label={isMeasure?'Edit formula for '+label:canConvert?'Convert '+label+' to a measure':label}
-                data-calculable={canConvert}
+                aria-label={isMeasure?'Edit formula for '+label:canSummarizeField?'Convert '+label+' to a measure':label}
+                data-calculable={canSummarizeField}
                 aria-describedby={'position-'+f.id} aria-keyshortcuts="ArrowUp ArrowDown Shift+ArrowDown"
                 onPointerDown={e=>begin(e,f.id)}
-                onClick={e=>{if(canConvert && (!e.detail || !moved.current))onMeasure(f.id);}}
+                onClick={e=>{if(canSummarizeField && (!e.detail || !moved.current))onMeasure(f.id);}}
                 onKeyDown={e=>{
                   if(e.shiftKey && e.key==='ArrowDown'){e.preventDefault();drop(f.id,'filters','fields',{copy:e.ctrlKey});return;}
                   const up=e.key==='ArrowUp'||(e.altKey && e.key==='ArrowLeft');
@@ -58,6 +60,8 @@ export function FieldsPanel({fields,outputIds,order,drop,onInteraction,remove,so
                 <span>{label}</span>
               </button>
               <EditableColumnName iconOnly name={label} itemType={type} source={source} onRename={name=>rename(f,name)}/>
+              {canSummarizeField && <button type="button" className="secondary-btn field-calculation"
+                aria-label={actionLabel+' '+label} onClick={()=>onMeasure(f.id)}>{actionLabel}</button>}
             </div>
             {!included && <small className="hint field-hidden">Hidden by grouping</small>}
           </div>

@@ -282,12 +282,12 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     setFieldsHint('');setNotice('');
     closeMeasureEditor(id);
   }
-  function openMeasureEditor(id?:string) {
+  function openMeasureEditor(id?:string,replaceColumn=true) {
     if(measureEditor || !canCreateMeasure || (id && (id===pendingMove || !measureAggregations(byId[id]).length)))return;
     fieldsListScroll.current=document.querySelector<HTMLElement>('#fields-pane > .query-scroll')?.scrollTop??0;
     if(!id)setMeasureEditor({});
     else if(definition.measures?.[id])setMeasureEditor({id});
-    else setMeasureEditor({source:id,replace:definition.fields.includes(id)});
+    else setMeasureEditor({source:id,replace:replaceColumn && definition.fields.includes(id)});
     revealDestination('fields');
   }
   function focusFieldsPane(id?:string,scrollTop?:number) {
@@ -366,7 +366,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     if(!byId[id] || id===anchor || id===pendingMove)return;
     if(zone==='filters'){startFilter(id,source,copy);return;}
     if(zone==='add-measure'){
-      if(source==='objects' && byId[id].measure)openMeasureEditor(id);
+      if(source==='objects' && byId[id].measure)openMeasureEditor(id,false);
       return;
     }
     if(source==='filters'){
@@ -510,8 +510,9 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
                 groupBy={groupBy} summary={grouped} canSummarize={summaryIds.length>0 && !hasSelectedMeasure} onSummaryChange={setSummary}/>}
           </>,footer:!measureEditor && <div className="field-pane-actions">
             <button type="button" className="primary-btn add-measure" data-library-zone="add-measure"
+              title="Create a separate calculation"
               data-field-target={numericObject || undefined} disabled={!canCreateMeasure} onClick={()=>openMeasureEditor()}>
-              <Icon name="plus" size={14}/>Add Measure
+              <Icon name="plus" size={14}/>Add Column
             </button>
             <button type="button" className="secondary-btn" disabled><Icon name="plus" size={14}/>Add Custom</button>
           </div>},

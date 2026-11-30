@@ -291,7 +291,9 @@ button.field-row { width: 100%; text-align: left; }
 .field-open::after { position: absolute; inset: 0; content: ""; border-radius: var(--radius); }
 .field-open:focus-visible { outline: 0; }
 .field-open:focus-visible::after { outline: 2px solid var(--field-ink); outline-offset: -1px; }
-.field-line :is(.field-rename, .column-name-input, .field-sort, .field-priority, .field-direction, .remove-field) { position: relative; z-index: 1; }
+.field-line :is(.field-calculation, .field-rename, .column-name-input, .field-sort, .field-priority, .field-direction, .remove-field) { position: relative; z-index: 1; }
+.field-calculation.secondary-btn { flex: none; margin-inline-start: auto; min-height: 24px; padding: 2px 6px; color: var(--field-ink); font-size: 11px; white-space: nowrap; }
+.field-calculation.secondary-btn:is(:hover,:focus-visible) { border-color: var(--field-ink); }
 .field-rename { display: grid; place-items: center; flex: none; width: 20px; min-height: 24px; padding: 0; border-radius: var(--radius); color: var(--field-ink); opacity: 0; pointer-events: none; }
 .field-line:is(:hover,:focus-within) .field-rename { opacity: 1; pointer-events: auto; }
 .field-rename:is(:hover,:focus-visible) { background: var(--surface); }
