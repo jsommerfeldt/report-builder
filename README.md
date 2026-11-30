@@ -28,7 +28,7 @@ Use Python 3.13, Node.js 24, and pnpm 11. From the repository root, choose an ab
 ```sh
 export REPORT_BUILDER_HOME="$PWD/.venv/pilot"
 python3.13 -m venv "$REPORT_BUILDER_HOME/venv"
-"$REPORT_BUILDER_HOME/venv/bin/python" -m pip install -r requirements.txt
+"$REPORT_BUILDER_HOME/venv/bin/python" -m pip install -r backend/requirements/base.txt
 pnpm --dir ui install --frozen-lockfile --ignore-scripts
 pnpm --dir ui run build
 mkdir -p "$REPORT_BUILDER_HOME/ui/dist"

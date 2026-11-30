@@ -64,26 +64,45 @@ if ($Action -eq 'Launch') {
 if ($Action -eq 'Build') {
     $buildDir = Join-Path $pilotHome 'ui'
     $source = Join-Path $PSScriptRoot 'ui'
-    $buildSource = Join-Path $buildDir 'src'
-    New-Item -ItemType Directory -Force -Path $buildSource | Out-Null
-    if (-not (Test-Path -LiteralPath $python)) {
-        py -3.13 -m venv (Join-Path $pilotHome 'venv')
-        if ($LASTEXITCODE) { throw 'Could not create the pilot Python environment.' }
+    if ([IO.Path]::GetFullPath($buildDir) -eq $source -or (Test-Path -LiteralPath (Join-Path $pilotHome '.git'))) {
+        throw 'REPORT_BUILDER_HOME must use a separate runtime directory.'
     }
-    $requirements = @('-r', (Join-Path $PSScriptRoot 'requirements.txt'))
-    if ($env:REPORT_BUILDER_POSTGRES_DSN) {
-        $requirements += @('-r', (Join-Path $PSScriptRoot 'requirements-postgres.txt'))
+    $buildFolder = New-Item -ItemType Directory -Force -Path $buildDir
+    if ($buildFolder.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw 'Use a build directory without a junction or symbolic link.'
     }
-    & $python -m pip --isolated --disable-pip-version-check --no-input install --only-binary=:all: --index-url https://pypi.org/simple @requirements
-    if ($LASTEXITCODE) { throw 'Python dependency installation failed.' }
-    foreach ($name in 'package.json','pnpm-lock.yaml','tsconfig.json') {
-        Copy-Item -LiteralPath (Join-Path $source $name) -Destination $buildDir -Force
-    }
-    Get-ChildItem -File -LiteralPath (Join-Path $source 'src') | Copy-Item -Destination $buildSource -Force
-    pnpm --dir "$buildDir" install --ignore-scripts --frozen-lockfile --registry=https://registry.npmjs.org/ --store-dir (Join-Path $pilotHome 'pnpm-store')
-    if ($LASTEXITCODE) { throw 'Frontend dependency installation failed.' }
-    pnpm --dir "$buildDir" run build
-    if ($LASTEXITCODE) { throw 'Frontend build failed.' }
+    $buildDir = (Resolve-Path -LiteralPath $buildDir).ProviderPath
+    $buildLock = [IO.File]::Open((Join-Path $buildDir 'build.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    try {
+        if (-not (Test-Path -LiteralPath $python)) {
+            py -3.13 -m venv (Join-Path $pilotHome 'venv')
+            if ($LASTEXITCODE) { throw 'Could not create the pilot Python environment.' }
+        }
+        $requirements = @('-r', (Join-Path $PSScriptRoot 'backend/requirements/base.txt'))
+        if ($env:REPORT_BUILDER_POSTGRES_DSN) {
+            $requirements += @('-r', (Join-Path $PSScriptRoot 'backend/requirements/postgres.txt'))
+        }
+        & $python -m pip --isolated --disable-pip-version-check --no-input install --only-binary=:all: --index-url https://pypi.org/simple @requirements
+        if ($LASTEXITCODE) { throw 'Python dependency installation failed.' }
+
+        # Replace only the generated source copy before compiling the current tree.
+        $buildSource = Join-Path $buildDir 'src'
+        if (Test-Path -LiteralPath $buildSource) {
+            $resolved = Get-Item -LiteralPath (Resolve-Path -LiteralPath $buildSource).ProviderPath -Force
+            if (-not $resolved.PSIsContainer -or $resolved.FullName -ne $buildSource -or
+                ($resolved.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Could not confirm the generated frontend source directory.'
+            }
+            Remove-Item -LiteralPath $resolved.FullName -Recurse -Force
+        }
+        foreach ($name in 'package.json','pnpm-lock.yaml','tsconfig.json','src') {
+            Copy-Item -LiteralPath (Join-Path $source $name) -Destination $buildDir -Recurse -Force
+        }
+        pnpm --dir $buildDir install --ignore-scripts --frozen-lockfile --registry=https://registry.npmjs.org/ --store-dir (Join-Path $pilotHome 'pnpm-store')
+        if ($LASTEXITCODE) { throw 'Frontend dependency installation failed.' }
+        pnpm --dir $buildDir run build
+        if ($LASTEXITCODE) { throw 'Frontend build failed.' }
+    } finally { $buildLock.Dispose() }
     return
 }
 if ($Action -eq 'Status') {
