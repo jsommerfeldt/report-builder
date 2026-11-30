@@ -36,7 +36,7 @@ export function PreviewTimeout({startedAt,seconds}:{startedAt:number;seconds:num
   return <div className="preview-timeout" role="progressbar" aria-label="Preview timeout"
     aria-valuemin={0} aria-valuemax={seconds} aria-valuenow={wholeSeconds} aria-valuetext={description}
     title={description}>
-    <div className="preview-timeout-track"><div style={{transform:'scaleY('+remaining/duration+')'}}/></div>
     <span aria-hidden="true">{wholeSeconds}s</span>
+    <div className="preview-timeout-track"><div style={{transform:'scaleY('+remaining/duration+')'}}/></div>
   </div>;
 }
