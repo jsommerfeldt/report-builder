@@ -169,6 +169,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const visibleResult=shown??lastCompatible;
   const previewCurrent=Boolean(shown && !error && !previewCancelled);
   const previewStatus=busy?'Running preview…':previewCancelled?'Preview canceled':previewCurrent?'Up to date':'Needs refresh';
+  const previewAction=busy?'Cancel preview':'Run preview';
   const displayData=useMemo(()=>{
     if(!visibleResult)return null;
     const original=visibleResult.data;
@@ -477,13 +478,12 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
         togglePanel={togglePanel} closePanel={closePanel} activatePanel={activatePanel} panelButtons={panelButtons}
         canvasRef={canvasRef}
         sidebarActions={<>
-          {busy && <button type="button" className="secondary-btn"
-            aria-label="Cancel preview" aria-controls="report-preview" title="Cancel preview"
-            onClick={cancelPreview}><Icon name="stop" size={16}/></button>}
-          <button type="button" className="primary-btn preview-run" data-current={previewCurrent}
-            aria-label="Run preview" aria-describedby="preview-run-status" aria-controls="report-preview"
-            aria-busy={busy} title={'Run preview · '+previewStatus} disabled={busy || !hasOutput || !!pendingMove}
-            onClick={()=>{setView('preview');void run(definition);}}><Icon name="play" size={16}/></button>
+          <button type="button" className="primary-btn preview-run" data-current={previewCurrent && !busy}
+            aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
+            title={previewAction+' · '+previewStatus} disabled={!busy && (!hasOutput || !!pendingMove)}
+            onClick={busy?cancelPreview:()=>{setView('preview');void run(definition);}}>
+            <Icon name={busy?'stop':'play'} size={16}/>
+          </button>
           <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
           <button type="button" className="primary-btn save-dataset" data-dirty={dirty}
             aria-label="Save dataset" title={'Save dataset · '+saveStatus}

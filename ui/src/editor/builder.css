@@ -446,7 +446,6 @@ button.field-row { width: 100%; text-align: left; }
 .preview-run.primary-btn { background-color: var(--preview-run-fill, var(--danger)); }
 .preview-run, .save-dataset { transition: background-color 160ms ease-out, filter 160ms ease-out; }
 .preview-run[data-current=true] { --preview-run-fill: var(--accent-hover); }
-.preview-run[aria-busy=true]:disabled { opacity: 1; cursor: progress; }
 :is(.preview-run,.save-dataset):hover:enabled { filter: brightness(.9); }
 @media (prefers-reduced-motion: reduce) {
   .preview-run, .save-dataset { transition: none; }
