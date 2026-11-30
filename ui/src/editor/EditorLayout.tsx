@@ -1,6 +1,7 @@
 import React, {useEffect,useRef,useState} from 'react';
 import {Icon} from '../shared/Icon';
-import {fieldsHelp,filtersHelp} from './QueryHelp';
+import {Modal} from '../shared/Modal';
+import {builderHelp,fieldsHelp,filtersHelp} from './QueryHelp';
 import {clamp,PopupRect,popupGap,popupMinHeight,FloatingPane} from './FloatingPane';
 import {Destination} from './useFieldDrag';
 
@@ -72,7 +73,6 @@ function PaneDivider({max,value,onResize}:{max:number;value:number;onResize(valu
 
 interface LayoutProps {
   library:React.ReactNode; newReport:boolean; editorSession:number;
-  sidebarActions:React.ReactNode;
   panels:Record<Destination,{content:React.ReactNode;footer?:React.ReactNode;visible:boolean;highlight:boolean;acceptsDrop:boolean}>;
   openPanels:Destination[]; togglePanel(panel:Destination):void; closePanel(panel:Destination):void; activatePanel(panel:Destination):void;
   objectsCollapsed:boolean; toggleObjects():void;
@@ -80,15 +80,17 @@ interface LayoutProps {
   canvasRef:React.RefObject<HTMLElement>;
 }
 export function EditorLayout({library,newReport,editorSession,panels,openPanels,togglePanel,closePanel,activatePanel,objectsCollapsed,
-  toggleObjects,panelButtons,canvasRef,sidebarActions}:LayoutProps) {
+  toggleObjects,panelButtons,canvasRef}:LayoutProps) {
   const key='report-builder.library.'+(newReport?'new-report-':'')+'objects-width';
   const [preferredWidth,setPreferredWidth]=useState(()=>readObjectWidth(key));
+  const [helpOpen,setHelpOpen]=useState(false);
   const [workspace,setWorkspace]=useState<Workspace>(()=>({
     width:document.documentElement.clientWidth,height:document.documentElement.clientHeight,objectsHeight:0,railWidth:0,canvasHeight:0,
   }));
   const layout=useRef<HTMLElement>(null);
   const objects=useRef<HTMLElement>(null);
   const rail=useRef<HTMLDivElement>(null);
+  const helpButton=useRef<HTMLButtonElement>(null);
   const closeButtons=useRef<Partial<Record<Destination,HTMLButtonElement|null>>>({});
   const compact=workspace.width<=700;
   const maxObjects=Math.max(objectMinWidth,Math.floor(workspace.width*.4));
@@ -138,7 +140,8 @@ export function EditorLayout({library,newReport,editorSession,panels,openPanels,
             if(!openPanels.includes(panel))requestAnimationFrame(()=>closeButtons.current[panel]?.focus({preventScroll:true}));
           }}><Icon name={icon} size={16}/></button>;
       })}
-      <div className="builder-rail-actions">{sidebarActions}</div>
+      <button ref={helpButton} type="button" className="secondary-btn builder-rail-help" aria-label="Help"
+        aria-haspopup="dialog" title={builderHelp.title} onClick={()=>setHelpOpen(true)}><Icon name="help" size={16}/></button>
     </div>
     <aside ref={objects} id="objects-pane" className="builder-pane library-wrap" hidden={objectsCollapsed}
       aria-label="Objects" style={{'--pane-width':objectsWidth+'px'} as React.CSSProperties}>
@@ -155,5 +158,9 @@ export function EditorLayout({library,newReport,editorSession,panels,openPanels,
         closeRef={button=>{closeButtons.current[panel]=button;}}
         onClose={()=>closePanel(panel)} onActivate={()=>activatePanel(panel)}>{content}</FloatingPane>;
     })}
+    {helpOpen && <Modal title={builderHelp.title} className="query-help-dialog" close={()=>{
+      setHelpOpen(false);
+      requestAnimationFrame(()=>helpButton.current?.focus({preventScroll:true}));
+    }}>{builderHelp.body}</Modal>}
   </section>;
 }

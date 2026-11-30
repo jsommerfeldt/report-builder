@@ -37,6 +37,6 @@ export function PreviewTimeout({startedAt,seconds}:{startedAt:number;seconds:num
     aria-valuemin={0} aria-valuemax={seconds} aria-valuenow={wholeSeconds} aria-valuetext={description}
     title={description}>
     <span className="preview-timeout-countdown" aria-hidden="true">{wholeSeconds}s</span>
-    <div className="preview-timeout-track"><div style={{transform:'scaleY('+remaining/duration+')'}}/></div>
+    <div className="preview-timeout-track"><div style={{transform:'scaleX('+remaining/duration+')'}}/></div>
   </div>;
 }

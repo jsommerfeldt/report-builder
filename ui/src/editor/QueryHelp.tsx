@@ -1,6 +1,18 @@
 import React from 'react';
 import {QueryModeExamples} from './QueryModeExamples';
 
+export const builderHelp={
+  title:'Dataset builder help',
+  body:<div className="query-help-content">
+    <ol className="query-help-list">
+      <li>Choose fields in <strong>Objects</strong>. Open <strong>Fields</strong> to reorder or summarize them.</li>
+      <li>Drag a field to <strong>Filters</strong> to choose which rows to keep.</li>
+      <li>Use <strong>Run preview</strong> in the title bar to see results. During a timed preview, the bar shows how much time is left.</li>
+      <li>Use <strong>Save dataset</strong> in the title bar to keep your setup.</li>
+    </ol>
+  </div>,
+};
+
 export const fieldsHelp={
   title:'Fields Help',
   body:<div className="query-help-content">
@@ -23,7 +35,7 @@ export const filtersHelp={
     <ol className="query-help-list">
       <li>Drag a column or measure from <strong>Objects</strong> or <strong>Fields</strong> into <strong>Filters</strong>. You can also focus the field and press <strong>Shift+Down</strong>.</li>
       <li>Choose a <strong>Condition</strong> and enter its values. Fields such as <strong>Shipping State</strong> also offer suggestions from their source table.</li>
-      <li>Choose <strong>Apply filter</strong>, then <strong>Run preview</strong> above Save.</li>
+      <li>Choose <strong>Apply filter</strong>, then <strong>Run preview</strong> in the title bar.</li>
     </ol>
     <p className="query-help-example">To keep sales shipped to MN or WI, set <strong>Shipping State</strong> to <strong>is</strong> and select <strong>MN</strong> and <strong>WI</strong>.</p>
     <details className="query-help-more">

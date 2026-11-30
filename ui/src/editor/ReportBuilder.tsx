@@ -467,6 +467,8 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           <span>{title}</span><Icon name="edit" size={15}/></button></h1>}
         {!renaming && sourceCatalog.revision && <span className="dataset-model-label" title="Data model">
           <Icon name="schema" size={15}/>{sourceCatalog.label}</span>}
+        {previewStartedAt!==null && previewTimeout!==undefined && previewTimeout>0 &&
+          <PreviewTimeout startedAt={previewStartedAt} seconds={previewTimeout}/>}
       </div>
       <div className="editor-actions">
         {!onReports && <button type="button" className="secondary-btn" onClick={openList}>
@@ -477,6 +479,22 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           <button type="button" className="secondary-btn" aria-label="Redo" title="Redo"
             disabled={historyLocked || history.index===history.entries.length-1} onClick={()=>moveHistory(1)}><Icon name="redo" size={16}/></button>
         </div>
+        <div className="editor-dataset-actions" role="group" aria-label="Dataset actions">
+          <button type="button" className="primary-btn save-dataset" data-dirty={dirty}
+            aria-label="Save dataset" title={'Save dataset · '+saveStatus}
+            aria-describedby="dataset-save-status" disabled={!hasOutput || renaming || !!pendingMove || !!measureEditor}
+            onClick={()=>{setCollision(null);setModalError('');setName(title);setDialog('save');}}>
+            <Icon name="save" size={16}/>
+          </button>
+          <span id="dataset-save-status" className="sr-only" role="status">{saveStatus}</span>
+          <button type="button" className="primary-btn preview-run" data-current={previewCurrent && !busy}
+            aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
+            title={previewAction+' · '+previewStatus} disabled={!busy && (!hasOutput || !!pendingMove)}
+            onClick={busy?cancelPreview:()=>{setView('preview');void run(definition);}}>
+            <Icon name={busy?'stop':'play'} size={16}/>
+          </button>
+          <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
+        </div>
         <BuilderViewTabs view={view} onViewChange={setView}/>
       </div>
     </header>
@@ -485,24 +503,6 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
       <EditorLayout newReport={newReport} editorSession={editorSession} openPanels={openPanels}
         togglePanel={togglePanel} closePanel={closePanel} activatePanel={activatePanel} panelButtons={panelButtons}
         canvasRef={canvasRef}
-        sidebarActions={<>
-          {previewStartedAt!==null && previewTimeout!==undefined && previewTimeout>0 &&
-            <PreviewTimeout startedAt={previewStartedAt} seconds={previewTimeout}/>}
-          <button type="button" className="primary-btn preview-run" data-current={previewCurrent && !busy}
-            aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
-            title={previewAction+' · '+previewStatus} disabled={!busy && (!hasOutput || !!pendingMove)}
-            onClick={busy?cancelPreview:()=>{setView('preview');void run(definition);}}>
-            <Icon name={busy?'stop':'play'} size={16}/>
-          </button>
-          <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
-          <button type="button" className="primary-btn save-dataset" data-dirty={dirty}
-            aria-label="Save dataset" title={'Save dataset · '+saveStatus}
-            aria-describedby="dataset-save-status" disabled={!hasOutput || renaming || !!pendingMove || !!measureEditor}
-            onClick={()=>{setCollision(null);setModalError('');setName(title);setDialog('save');}}>
-            <Icon name="save" size={16}/>
-          </button>
-          <span id="dataset-save-status" className="sr-only" role="status">{saveStatus}</span>
-        </>}
         objectsCollapsed={objectsCollapsed} toggleObjects={()=>setObjectsCollapsed(!objectsCollapsed)}
         library={<ObjectsPane key={editorSession} catalog={catalog} fields={selectedFields} selectField={selectObjectField}
           drop={dropField} onInteraction={id=>trackField('objects',id)}/>}
