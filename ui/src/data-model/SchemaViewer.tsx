@@ -1,5 +1,5 @@
 import React,{useRef,useState} from 'react';
-import {Catalog,Relationship,SchemaTable,schemaTableName,TableId} from '../client';
+import {Catalog,Relationship,SchemaTable,TableId} from '../client';
 import {entityIcon,Icon} from '../shared/Icon';
 import {ModelGraph} from './ModelGraph';
 import './schema.css';
@@ -9,7 +9,6 @@ function TableDetails({table,tables,relationships,select}:{
 }) {
   const heading=useRef<HTMLHeadingElement>(null);
   const name=table.label;
-  const technicalName=schemaTableName(table,true);
   const nearby=relationships.filter(role=>role.from===table.id || role.to===table.id);
   const foreignKeys=nearby.filter(role=>role.kind==='membership'?role.to===table.id:role.from===table.id);
   const primaryCount=table.columns.filter(column=>column.primaryKey).length;
@@ -21,7 +20,7 @@ function TableDetails({table,tables,relationships,select}:{
     <header className="schema-detail-header">
       <Icon name={entityIcon(table.icon??table.id)} size={18}/>
       <h2 ref={heading} id="schema-detail-name" tabIndex={-1} aria-live="polite">{name}</h2>
-      <code>{technicalName}</code>
+      <code>{table.relation}</code>
       <span className="schema-column-count">{table.columns.length} columns</span>
     </header>
     {table.schema && nearby.length>0 && <details className="schema-roles">
@@ -85,8 +84,8 @@ export function SchemaViewer({catalog,title}:{catalog:Catalog;title?:string}) {
             <p>Select a table to review its columns, data types, and keys.</p></div>
           <div className="schema-controls">
             <label className="schema-picker">Table
-              <select value={selected.id} title={schemaTableName(selected,true)} onChange={e=>select(e.target.value)}>
-                {tables.map(table=><option key={table.id} value={table.id}>{table.label} · {schemaTableName(table,true)}</option>)}
+              <select value={selected.id} title={selected.relation} onChange={e=>select(e.target.value)}>
+                {tables.map(table=><option key={table.id} value={table.id}>{table.label} · {table.relation}</option>)}
               </select>
             </label>
           </div>

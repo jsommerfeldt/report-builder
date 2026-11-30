@@ -4,9 +4,6 @@ export interface SchemaTable {
   id:TableId; label:string; relation:string; schema?:string; icon?:string|null;
   columns:{name:string;label:string;type:string;primaryKey?:boolean;reportingKey?:boolean;references?:TableId}[];
 }
-export function schemaTableName(table:SchemaTable,technicalNames:boolean) {
-  return technicalNames?[table.schema,table.relation].filter(Boolean).join('.'):table.label;
-}
 export interface Relationship {
   id:string; from:TableId; to:TableId; label:string; pairs:[string,string][];
   kind:'one'|'membership'; optional:boolean; evidence?:'constraint'|'declared'|'snapshot';
