@@ -16,11 +16,11 @@ importers:
         version: 17.0.2(react@17.0.2)
     devDependencies:
       '@types/react':
-        specifier: 17.0.89
-        version: 17.0.89
+        specifier: 17.0.94
+        version: 17.0.94
       '@types/react-dom':
         specifier: 17.0.26
-        version: 17.0.26(@types/react@17.0.89)
+        version: 17.0.26(@types/react@17.0.94)
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -194,8 +194,8 @@ packages:
     peerDependencies:
       '@types/react': ^17.0.0
 
-  '@types/react@17.0.89':
-    resolution: {integrity: sha512-I98SaDCar5lvEYl80ClRIUztH/hyWHR+I2f+5yTVp/MQ205HgYkA2b5mVdry/+nsEIrf8I65KA5V/PASx68MsQ==}
+  '@types/react@17.0.94':
+    resolution: {integrity: sha512-TQlmXBtYaxrixGTQOiNFRNgG3eyj8H7St/YtrcHChMHy5WT81Rt8WMfMhXoFez3UG/YTNXckvhmAKBcmlEyOlQ==}
 
   '@types/scheduler@0.16.8':
     resolution: {integrity: sha512-WZLiwShhwLRmeV6zH+GkbOFT6Z6VklCItrDioxUnv+u4Ll+8vKeFySoFyK/0ctcRpOmwAicELfmys1sDc/Rw+A==}
@@ -318,11 +318,11 @@ snapshots:
 
   '@types/prop-types@15.7.15': {}
 
-  '@types/react-dom@17.0.26(@types/react@17.0.89)':
+  '@types/react-dom@17.0.26(@types/react@17.0.94)':
     dependencies:
-      '@types/react': 17.0.89
+      '@types/react': 17.0.94
 
-  '@types/react@17.0.89':
+  '@types/react@17.0.94':
     dependencies:
       '@types/prop-types': 15.7.15
       '@types/scheduler': 0.16.8
