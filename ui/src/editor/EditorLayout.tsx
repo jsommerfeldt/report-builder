@@ -127,6 +127,7 @@ export function EditorLayout({library,newReport,editorSession,panels,openPanels,
         aria-controls="objects-pane" aria-label={objectsCollapsed?'Expand Objects':'Collapse Objects'}
         data-library-zone="objects" title={objectsCollapsed?'Expand Objects':'Collapse Objects'} onClick={toggleObjects}>
         <Icon name="layers" size={16}/>
+        <span className="objects-drop-label" aria-hidden="true">Drop to remove</span>
       </button>
       {destinations.map(panel=>{
         const {id,title,icon}=popups[panel];
@@ -147,6 +148,7 @@ export function EditorLayout({library,newReport,editorSession,panels,openPanels,
       aria-label="Objects" data-library-zone="objects" style={{'--pane-width':objectsWidth+'px'} as React.CSSProperties}>
       <div id="library-contents" className="library-contents">{library}</div>
       {!objectsCollapsed && <PaneDivider value={objectsWidth} max={maxObjects} onResize={resizeObjects}/>}
+      <span className="objects-drop-label">Drop to remove</span>
     </aside>
     {destinations.map(panel=>{
       const {id,title,icon,minWidth,help}=popups[panel];

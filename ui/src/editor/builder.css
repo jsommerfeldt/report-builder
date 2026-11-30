@@ -135,7 +135,37 @@
 }
 .builder-rail [data-field-target] { outline: 1px solid var(--accent); outline-offset: 1px; }
 .builder-rail .library-drop-hover { outline: 2px solid var(--accent); outline-offset: 1px; }
-.library-wrap.library-drop-hover { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-subtle); }
+.library-wrap.library-drop-hover { outline: 2px solid var(--danger); outline-offset: -2px; background: var(--danger-subtle); }
+.builder-rail .secondary-btn[data-library-zone="objects"].library-drop-hover {
+  position: relative;
+  z-index: 4;
+  outline-color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface);
+}
+.objects-drop-label {
+  display: none;
+  position: absolute;
+  z-index: 4;
+  padding: 5px 9px;
+  border-radius: var(--radius);
+  background: var(--danger);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+[data-library-zone="objects"].library-drop-hover > .objects-drop-label { display: grid; place-items: center; }
+.library-wrap > .objects-drop-label { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.builder-rail .objects-drop-label {
+  top: 50%;
+  inset-inline-start: calc(100% + 8px);
+  min-height: var(--editor-icon-button-size);
+  transform: translateY(-50%);
+}
 .query-help { flex: none; color: var(--accent-hover); }
 .pane-resize {
   position: absolute;
