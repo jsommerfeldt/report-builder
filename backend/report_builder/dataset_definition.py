@@ -176,28 +176,6 @@ def dataset_fields(measures, source_fields=BY_ID):
                                for key, m in measures.items()}}
 
 
-def describe_table(entity, relation, column_names, primary_key, references):
-    """Describe the snapshot columns in their export order, including non-reportable keys."""
-    type_names = {"currency": "decimal", "quantity": "decimal", "percent": "decimal", "datetime": "timestamp"}
-    columns = []
-    for name in column_names:
-        field = BY_ID.get(f"{entity}.{name}")
-        kind = field.kind if field else "text"
-        if field:
-            label = field.label
-        elif name == "it_key":
-            label = "Transaction Key"
-        else:
-            label = name.replace("_", " ").title()
-        column = {"name": name, "label": label, "type": type_names.get(kind, kind)}
-        if name in primary_key:
-            column.update(type="integer", primaryKey=True)
-        if name in references:
-            column.update(type="integer", references=references[name])
-        columns.append(column)
-    return {"id": entity, "label": ENTITIES[entity], "relation": relation, "columns": columns}
-
-
 def filter_operand(field, value, *, case_sensitive=False, allow_special=False):
     if allow_special and value in field.special_values:
         return value

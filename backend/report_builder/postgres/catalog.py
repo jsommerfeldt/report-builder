@@ -407,21 +407,7 @@ def is_dimension_field(model, field):
 def client_catalog(catalog, model):
     sql_references = {key: identifier(role_path) for key, role_path, _ in published_slots(catalog, model)}
     inventory = catalog["tables"]
-    tables, fields, relationships = [], [], []
-    for table_id in model["tableOrder"]:
-        table = inventory[table_id]
-        if table.get("internal"):
-            continue
-        table_columns = []
-        for name, column in table["columns"].items():
-            table_columns.append({
-                "name": name, "label": column["label"], "type": column["type"],
-                "nullable": not column["required"],
-                "primaryKey": name in table.get("primaryKey", ()),
-                "reportingKey": name in table.get("declaredKey", ()),
-            })
-        tables.append({"id": table_id, "label": table["label"], "relation": table["name"], "icon": table.get("icon"),
-                       "schema": table["schema"], "columns": table_columns})
+    fields = []
     role_counts = Counter(group["table"] for group in model["groups"].values() if not group.get("internal"))
     for key, spec in model["fields"].items():
         group = model["groups"][spec["via"]]
@@ -442,24 +428,14 @@ def client_catalog(catalog, model):
             **({"valueLabels": {special_token(item["key"]): item["label"] for item in special_values},
                 "valueSources": {special_token(item["key"]): f"{item['raw']} (key {item['key']})" for item in special_values}}
                if special_values else {}),
-            **({"role": spec["via"], "technical": {"schema": table["schema"], "table": table["name"], "column": spec["column"]}}
+            **({"technical": {"table": table["name"], "column": spec["column"]}}
                if not table.get("internal") else {}),
         })
-    for role in model["relationships"]:
-        parent = model["groups"][role["from"]]["table"]
-        target = role["table"]
-        if inventory[target].get("internal") or inventory[parent].get("internal"):
-            continue
-        relationships.append({"id": role["id"], "from": parent, "to": target, "label": role["label"],
-                              "fromRole": role["from"],
-                              "pairs": role["pairs"], "kind": role["kind"], "optional": role["optional"],
-                              "evidence": role["evidence"]})
-    root = model["id"]
-    return {"id": root, "label": model["label"], "root": model["root"], "revision": model["revision"],
-            "tables": tables, "relationships": relationships,
+    model_id = model["id"]
+    return {"id": model_id, "label": model["label"], "revision": model["revision"],
             "entityIcons": {key: inventory[group["table"]]["icon"] for key, group in model["groups"].items()
                             if not group.get("internal") and inventory[group["table"]].get("icon")},
             "entities": {**{key: group["label"] for key, group in model["groups"].items() if not group.get("internal")},
                          "measure": "Measures"},
-            "fields": fields, "starter": {"version": DEFINITION_VERSION, "source": root, "mode": "summary",
+            "fields": fields, "starter": {"version": DEFINITION_VERSION, "source": model_id, "mode": "summary",
                                           "fields": [], "catalogRevision": model["revision"]}}

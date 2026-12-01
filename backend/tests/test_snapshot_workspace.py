@@ -56,38 +56,24 @@ class PilotTest(unittest.TestCase):
         token = URLSafeTimedSerializer(self.key, salt="pilot-launch-v1").dumps("open")
         return client.post("/api/session", json={"token": token}, base_url=ORIGIN, headers={"Origin": ORIGIN})
 
-    def test_model_inspector_columns_match_the_snapshot_headers(self):
+    def test_catalog_lists_available_snapshot_fields(self):
         expanded = self.expanded_fixture(with_warehouses=True)
-        for snapshot, folder in ((self.snapshot, self.path), (expanded, self.path / "expanded")):
-            with self.subTest(snapshot=folder.name):
+        for snapshot in (self.snapshot, expanded):
+            with self.subTest(version=snapshot.version):
                 self.snapshot = snapshot
                 client = self.client()
                 self.sign_in(client)
-                catalog = client.get("/api/catalog", base_url=ORIGIN).json
-                tables = catalog["tables"]
-                field_labels = {f["id"]: f["label"] for f in catalog["fields"]}
-                expected = {}
-                for path in folder.glob("*.csv"):
-                    with path.open(encoding="utf-8", newline="") as stream:
-                        expected[path.stem] = next(csv.reader(stream))
-                self.assertEqual({t["relation"]: [c["name"] for c in t["columns"]] for t in tables}, expected)
-                sales = next(t for t in tables if t["id"] == "sales")
-                columns = {c["name"]: c for c in sales["columns"]}
-                self.assertEqual([c["name"] for c in sales["columns"] if c.get("primaryKey")],
-                                 ["time_key", "company_key", "it_key", "lot_key"])
-                self.assertEqual(columns["creditsales"]["type"], "decimal")
-                self.assertEqual(columns["reporting_date"]["type"], "date")
-                self.assertEqual(columns["it_key"]["label"], "Transaction Key")
-                self.assertEqual(columns["customer_key"]["label"], "Customer Key")
-                for table in tables:
-                    self.assertEqual(table["label"], catalog["entities"][table["id"]])
-                    for column in table["columns"]:
-                        field_id = f"{table['id']}.{column['name']}"
-                        if field_id in field_labels:
-                            self.assertEqual(column["label"], field_labels[field_id], field_id)
-                    if table["id"] != "sales":
-                        [key] = [c["name"] for c in table["columns"] if c.get("primaryKey")]
-                        self.assertEqual(columns[key]["references"], table["id"])
+                response = client.get("/api/catalog", base_url=ORIGIN)
+                self.assertEqual(response.status_code, 200)
+                catalog = response.json
+                self.assertEqual({"tables", "relationships", "root"} & catalog.keys(), set())
+                fields = {field["id"]: field for field in catalog["fields"]}
+                self.assertEqual(fields["sales.creditsales"]["kind"], "currency")
+                self.assertEqual(fields["sales.reporting_date"]["kind"], "date")
+                self.assertEqual(fields["customer.shippingstate"]["technical"],
+                                 {"table": "dim_customers", "column": "shippingstate"})
+                self.assertNotIn("sales.customer_key", fields)
+                self.assertEqual("warehouse.warehousedesc" in fields, snapshot.has_warehouses)
 
     def test_report_semantics(self):
         data = self.snapshot.preview(self.d)

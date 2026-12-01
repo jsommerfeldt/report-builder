@@ -1,13 +1,4 @@
 export type Entity = string;
-export type TableId = string;
-export interface SchemaTable {
-  id:TableId; label:string; relation:string; schema?:string; icon?:string|null;
-  columns:{name:string;label:string;type:string;nullable?:boolean;primaryKey?:boolean;reportingKey?:boolean;references?:TableId}[];
-}
-export interface Relationship {
-  id:string; from:TableId; fromRole?:string; to:TableId; label:string; pairs:[string,string][];
-  kind:'one'|'membership'; optional:boolean; evidence?:'constraint'|'declared'|'snapshot';
-}
 export interface ModelChoice {id:string;label:string}
 export interface DateRange {from:string;through:string}
 export interface RunOptions {dateRange?:DateRange;exactTotal?:boolean}
@@ -55,7 +46,7 @@ export interface Field {
   aggregations?:NumericAggregation[]|null; membership?:boolean;
   valueLabels?:Record<string,string>; valueSources?:Record<string,string>;
   valueSuggestions?:boolean;
-  role?:string; technical?:{schema?:string;table:string;column:string};
+  technical?:{table:string;column:string};
   sqlReference?:string; custom?:boolean;
 }
 export function objectPickerFields(fields:Field[]) {
@@ -68,12 +59,12 @@ export function datasetFields(fields:Field[],measures?:Measures):Field[] {
     valueSuggestions:false})));
 }
 export interface Catalog {
-  id?:string; label?:string; root?:TableId; revision?:string;
+  id?:string; label?:string; revision?:string;
   sourceLabel?:string;
   previewTimeoutSeconds?:number;
   entityIcons?:Record<Entity,string>;
-  models?:ModelChoice[]; relationships?:Relationship[];
-  entities: Record<Entity, string>; tables: SchemaTable[]; fields: Field[]; counts?: Partial<Record<Entity, number>>;
+  models?:ModelChoice[];
+  entities: Record<Entity, string>; fields: Field[]; counts?: Partial<Record<Entity, number>>;
   scope?: {company?: string; companies?: string[]; from: string; through: string}; starter: Definition;
 }
 export type CatalogLoader=(modelId?:string)=>Promise<Catalog>;

@@ -44,12 +44,11 @@
   white-space: nowrap;
 }
 .builder-view-tabs button:hover { color: var(--accent-hover); background: var(--accent-subtle); }
-.builder-view-tabs #view-tab-data-model { --tab-surface: var(--bg); }
 .builder-view-tabs button[aria-selected=true] {
   margin-block-end: -1px;
   border-color: var(--line);
-  border-block-end-color: var(--tab-surface, var(--surface));
-  background: var(--tab-surface, var(--surface));
+  border-block-end-color: var(--surface);
+  background: var(--surface);
   color: var(--accent-hover);
 }
 .builder-view-tabs button:focus-visible { outline-offset: -4px; }
@@ -542,7 +541,6 @@ button.field-row { width: 100%; text-align: left; }
 .preview { overflow: auto; scrollbar-color: var(--line-control) transparent; scrollbar-width: thin; }
 .preview[hidden] { display: none; }
 .builder-canvas [role=tabpanel]:focus-visible { outline-offset: -2px; }
-.builder-model { flex: 1; min-height: 0; min-width: 0; overflow: auto; background: var(--bg); scrollbar-width: thin; scrollbar-color: var(--line-control) transparent; }
 .builder-save { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
 .dataset-save-form { display: grid; gap: 12px; width: min(100%, 420px); }
 .dataset-save-form h2 { margin-block-end: 6px; font-size: 16px; }

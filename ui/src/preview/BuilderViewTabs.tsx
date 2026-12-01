@@ -3,7 +3,6 @@ import {Icon} from '../shared/Icon';
 
 const views=[
   {id:'preview',label:'Preview Dataset',icon:'grid'},
-  {id:'data-model',label:'Data Model',icon:'schema'},
   {id:'save',label:'Save Dataset',icon:'save'},
 ] as const;
 export type BuilderView = typeof views[number]['id'];

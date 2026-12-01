@@ -6,7 +6,6 @@ import {ObjectsPane} from './ObjectsPane';
 import {Icon} from '../shared/Icon';
 import {PreviewPane} from '../preview/PreviewPane';
 import {BuilderView,BuilderViewTabs} from '../preview/BuilderViewTabs';
-import {SchemaViewer} from '../data-model/SchemaViewer';
 import {FilterEditor,FiltersPanel,newFilterRule} from './filters/FiltersPanel';
 import {EditorLayout} from './EditorLayout';
 import {SaveDatasetPane} from './SaveDatasetPane';
@@ -544,14 +543,6 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
               running={busy} onDismiss={dismissTimer}/>:undefined}
           catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
           rename={renameColumn} drop={dropField} busy={busy} hasFields={Boolean(definition.fields.length)}/>
-        <div id="report-data-model" className="builder-model" role="tabpanel" aria-labelledby="view-tab-data-model"
-          hidden={view!=='data-model'} tabIndex={0}>
-          <SchemaViewer catalog={sourceCatalog} editor={{
-            fields:definition.fields,editingFilter:!!filterEditor,
-            addField:id=>{if(!definition.fields.includes(id))changeFields([...definition.fields,id]);},
-            addFilter:id=>startFilter(id,'objects',false),
-          }}/>
-        </div>
         <SaveDatasetPane active={view==='save'} title={title} savedName={saved?.name} dirty={dirty}
           saving={saving} blocked={saveBlocked} onSave={saveDataset}/>
       </section>

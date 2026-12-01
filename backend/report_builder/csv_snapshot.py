@@ -12,7 +12,7 @@ from statistics import median
 from report_builder.dataset_definition import (
     BY_ID, COMPANIES, CSV_COLUMNS, CSV_COLUMNS_WITH_DATETIME, CSV_COLUMNS_WITH_WAREHOUSES, ENTITIES, FIELDS,
     LEGACY_COLUMNS, LEGACY_COMPANY, MEASURES, PREVIEW_LIMIT, RELATIONSHIPS, SALES_GRAIN, STARTER, InvalidDefinition,
-    dataset_fields, describe_table, filter_operand, relative_range, summary_fields, validate_definition,
+    dataset_fields, filter_operand, relative_range, summary_fields, validate_definition,
 )
 
 
@@ -137,10 +137,6 @@ class CsvSnapshot:
             columns = CSV_COLUMNS_WITH_WAREHOUSES if self.has_warehouses else CSV_COLUMNS_WITH_DATETIME
         self.blank_trip = dict.fromkeys(columns.get("dim_trips", ()))
         relationships = {entity: spec for entity, spec in RELATIONSHIPS.items() if spec[0] in columns}
-        references = {fk: entity for entity, (_, fk, _) in relationships.items()}
-        self.tables = [describe_table("sales", "fact_sales", columns["fact_sales"], SALES_GRAIN, references)]
-        self.tables.extend(describe_table(entity, table, columns[table], (pk,), {})
-                           for entity, (table, _, pk) in relationships.items())
         fields_by_entity = {"sales": columns["fact_sales"],
                             **{entity: columns[spec[0]] for entity, spec in relationships.items()}}
         self.fields = [field for field in FIELDS if field.column in fields_by_entity.get(field.entity, ())]
@@ -232,17 +228,12 @@ class CsvSnapshot:
     def catalog(self, model_id=None):
         if model_id not in (None, "sales"):
             raise InvalidDefinition("That data model is unavailable.")
-        relationships = [
-            {"id": key, "from": "sales", "fromRole": "sales", "to": key, "label": ENTITIES[key],
-             "pairs": [[fk, pk]], "kind": "one", "optional": key == "trip", "evidence": "snapshot"}
-            for key, (_, fk, pk) in RELATIONSHIPS.items() if key in self.dimensions
-        ]
-        relations = {table["id"]: table["relation"] for table in self.tables}
-        return {"id": "sales", "label": "Sales", "root": "sales", "entities": ENTITIES, "tables": self.tables, "sourceLabel": self.source_label,
+        relations = {"sales": "fact_sales", **{entity: table for entity, (table, _, _) in RELATIONSHIPS.items()}}
+        return {"id": "sales", "label": "Sales", "entities": ENTITIES, "sourceLabel": self.source_label,
                 "fields": [{"id": f.id, "entity": f.entity, "label": f.label, "kind": f.kind, "measure": f.measure,
-                            "role": f.entity, "technical": {"table": relations[f.entity], "column": f.column},
+                            "technical": {"table": relations[f.entity], "column": f.column},
                             "valueSuggestions": f.entity != "sales"}
-                           for f in self.fields], "relationships": relationships, "counts": self.counts,
+                           for f in self.fields], "counts": self.counts,
                 "scope": self.scope, "starter": {**STARTER, "version": self.version}}
 
     def definition(self, raw):

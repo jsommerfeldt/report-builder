@@ -1,6 +1,6 @@
 # PostgreSQL model catalog
 
-Choose **New dataset** and select **Sales** or **Purchasing**. In **Data Model**, search **Field explorer** for a field or database name. For example, `dim_time.date` in Sales returns the date roles. Select **Actual Ship Date** to see the join through `fact_sales.actualshipdate_key`. Use **Add to Fields**, **Add to Filters**, or **Copy** beside the SQL reference to use `"actual_ship_date"."date"` in **Add Custom**. The explorer shows a SQL reference for each field supported by the expression editor.
+Choose **New dataset** and select **Sales** or **Purchasing**. In **Objects**, find fields under groups such as **Ship Date** and **Actual Ship Date**. In **Fields → Add Custom**, use **Insert a column** to insert the reference for the relationship you want.
 
 ## Start a PostgreSQL profile
 
