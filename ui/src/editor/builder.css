@@ -612,8 +612,8 @@ button.field-row { width: 100%; text-align: left; }
 @media (prefers-reduced-motion: no-preference) {
   .preview-timeout-countdown { animation: timer-pop-in 240ms ease-out; }
   .preview-timeout-track {
-    transform-origin: left;
-    animation: timer-fill-in 180ms cubic-bezier(.2,.7,.3,1);
+    transform-origin: right;
+    animation: timer-fill-in 300ms cubic-bezier(.2,.7,.3,1);
   }
 }
 @keyframes timer-pop-in {
