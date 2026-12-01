@@ -29,10 +29,12 @@ function label(op:FilterOp, field:Field) {
   }
   return labels[op];
 }
-function conditions(field:Field):FilterOp[] {
-  if(field.kind==='text')return ['in','neq','contains','not_contains','starts_with','ends_with','blank'];
-  if(temporal(field))return ['in','neq','lt','lte','gt','gte','relative','blank'];
-  return ['in','neq','gt','gte','lt','lte','blank'];
+function conditionGroups(field:Field):[string,FilterOp[]][] {
+  const groups:[string,FilterOp[]][]=[['Match values',['in','neq','blank']]];
+  if(field.kind==='text')groups.push(['Text patterns',textPatterns]);
+  else if(temporal(field))groups.push(['Date range',['lt','lte','gt','gte','relative']]);
+  else groups.push(['Compare numbers',['gt','gte','lt','lte']]);
+  return groups;
 }
 const textPatterns:FilterOp[]=['contains','not_contains','starts_with','ends_with'];
 function isPeriod(value:ReportFilter['value']):value is RelativePeriod {
@@ -150,7 +152,9 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
               if(editing.measure && Array.isArray(rule.value))rule.value=rule.value.filter(isNumericFilterValue);
               updateRule(rule);
             }}>
-            {conditions(editing).map(op=><option key={op} value={op}>{label(op,editing)}</option>)}
+            {conditionGroups(editing).map(([group,ops])=><optgroup key={group} label={group}>
+              {ops.map(op=><option key={op} value={op}>{label(op,editing)}</option>)}
+            </optgroup>)}
           </select>
         </div>
         {outputScope && <p className="hint" id="filter-output-hint">{outputHint(editing)}</p>}

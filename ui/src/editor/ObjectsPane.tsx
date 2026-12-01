@@ -1,5 +1,5 @@
-import React, {useState} from 'react';
-import {Catalog, Entity, objectPickerFields} from '../client';
+import React, {useMemo,useState} from 'react';
+import {Catalog, Entity, Field, objectPickerFields} from '../client';
 import {DropField, useFieldDrag} from './useFieldDrag';
 import {entityIcon,Icon} from '../shared/Icon';
 
@@ -10,21 +10,27 @@ export function ObjectsPane({catalog,fields,selectField,drop,onInteraction}: {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<Entity[]>([]);
   const [collapsedMatches,setCollapsedMatches]=useState<Entity[]>([]);
-  const query = search.trim().toLowerCase();
-  const visible=objectPickerFields(catalog.fields);
+  const terms=search.toLowerCase().split(/[\s._\[\]"]+/).filter(Boolean);
+  const searchable=useMemo(()=>objectPickerFields(catalog.fields).map(field=>({
+    field,text:[catalog.entities[field.entity],field.label,field.id,field.technical?.table,field.technical?.column].join(' ').toLowerCase(),
+  })),[catalog.entities,catalog.fields]);
   const activeIds=new Map(catalog.fields.flatMap(field=>field.aliasOf && fields.includes(field.id)?[[field.aliasOf,field.id] as const]:[]));
-  const found = visible.filter(f => (catalog.entities[f.entity] + ' ' + f.label).toLowerCase().includes(query));
-  const groups=[...new Set(visible.map(field=>field.entity))]
-    .map(entity=>({entity,items:found.filter(field=>field.entity===entity)})).filter(group=>group.items.length);
-  const isExpanded=(entity:Entity)=>query?!collapsedMatches.includes(entity):open.includes(entity);
-  const allExpanded=groups.length>0 && groups.every(group=>isExpanded(group.entity));
+  const groups=new Map<Entity,Field[]>();
+  for(const {field,text} of searchable){
+    if(!terms.every(term=>text.includes(term)))continue;
+    const items=groups.get(field.entity);
+    if(items)items.push(field);
+    else groups.set(field.entity,[field]);
+  }
+  const entities=Array.from(groups.keys());
+  const isExpanded=(entity:Entity)=>terms.length>0?!collapsedMatches.includes(entity):open.includes(entity);
+  const allExpanded=entities.length>0 && entities.every(isExpanded);
   function toggleAll() {
-    const entities=groups.map(group=>group.entity);
-    if(query)setCollapsedMatches(allExpanded?entities:[]);
+    if(terms.length)setCollapsedMatches(allExpanded?entities:[]);
     else setOpen(allExpanded?[]:entities);
   }
   function toggleGroup(entity:Entity) {
-    const update=query?setCollapsedMatches:setOpen;
+    const update=terms.length?setCollapsedMatches:setOpen;
     update(previous=>previous.includes(entity)?previous.filter(key=>key!==entity):[...previous,entity]);
   }
   return <div className="library-body">
@@ -32,10 +38,10 @@ export function ObjectsPane({catalog,fields,selectField,drop,onInteraction}: {
         <label className="search library-search"><Icon name="search" size={15}/><input type="search" placeholder="Search fields"
           aria-label="Find a field" value={search}
           onChange={e=>{setSearch(e.target.value);setCollapsedMatches([]);}}/></label>
-        <button type="button" className="secondary-btn objects-toggle-all" disabled={!groups.length}
+        <button type="button" className="secondary-btn objects-toggle-all" disabled={!groups.size}
           aria-controls="object-field-groups" onClick={toggleAll}>{allExpanded?'Collapse all':'Expand all'}</button>
       </div>
-      <div className="field-groups" id="object-field-groups">{groups.map(({entity,items}) => {
+      <div className="field-groups" id="object-field-groups">{Array.from(groups,([entity,items]) => {
         const expanded = isExpanded(entity);
         return <section className={'field-group ' + entity} key={entity}>
           <button type="button" className="group-title" aria-expanded={expanded} onClick={()=>toggleGroup(entity)}>
@@ -62,6 +68,6 @@ export function ObjectsPane({catalog,fields,selectField,drop,onInteraction}: {
             </label>;
           })}</div>}
         </section>;
-      })}{!found.length && <p className="muted search-empty">No matching fields.</p>}</div>
+      })}{!groups.size && <p className="muted search-empty">No matching fields.</p>}</div>
   </div>;
 }

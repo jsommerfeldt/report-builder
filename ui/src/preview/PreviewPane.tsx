@@ -214,7 +214,7 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
       {lastRun && <div className="preview-submenu-status"><RunTime ranAt={lastRun} stale={stale}/></div>}
     </div>}
     <div ref={canvas} id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
-      hidden={!active} tabIndex={0} data-library-zone="preview">
+      hidden={!active} tabIndex={0} aria-busy={busy} data-library-zone="preview">
       {preview}
     </div>
   </>;

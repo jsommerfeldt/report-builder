@@ -18,6 +18,7 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
   const [progress,setProgress]=useState('Searching…');
   const [failed,setFailed]=useState(false);
   const [retry,setRetry]=useState(0);
+  const [pasteError,setPasteError]=useState('');
   useEffect(()=>{
     if(!lookup)return;
     const controller=new AbortController();
@@ -42,7 +43,30 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
     if(contains(selected,v))change(selected.filter(x=>!same(x,v)));
     else if(selected.length<256)change([...selected,v]);
   }
-  function search(value:string) {setQuery(value);setOffset(0);setOptions([]);setHasMore(false);}
+  function search(value:string) {setQuery(value);setOffset(0);setOptions([]);setHasMore(false);setPasteError('');}
+  function pasteNumbers(e:React.ClipboardEvent<HTMLInputElement>) {
+    const pasted=e.clipboardData.getData('text/plain').trim();
+    if(!/[\t\r\n]/.test(pasted))return;
+    e.preventDefault();
+    const input=e.currentTarget;
+    if(query && (input.selectionStart!==0 || input.selectionEnd!==query.length)){
+      setPasteError('Add or clear the number you are typing before pasting a list.');
+      return;
+    }
+    const values=new Set(selected);
+    for(const cell of pasted.split(/[\t\r\n]+/)){
+      const number=cell.trim();
+      if(!number)continue;
+      if(number.length>160 || !isNumericFilterValue(number)){
+        setPasteError('Paste one plain number per cell, up to 160 characters each.');
+        return;
+      }
+      values.add(number);
+      if(values.size>256){setPasteError('Choose up to 256 values for this filter.');return;}
+    }
+    change([...values]);
+    search('');
+  }
   const custom=valid && !contains(selected,text) && !contains(options,text) && (!multiple || selected.length<256);
   const valuePrompt=lookup?'Search or enter':'Enter';
   const placeholder=field.measure?'Enter a number':valuePrompt+' '+(field.kind==='date'?'YYYY-MM-DD':
@@ -51,6 +75,8 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
     <div className="filter-value-search">
       <input id="filter-value-search" type={lookup?'search':'text'} inputMode={field.measure?'decimal':undefined}
         maxLength={160} value={query} placeholder={placeholder}
+        title={field.measure && multiple?'Enter a number or paste spreadsheet cells.':undefined}
+        aria-describedby={pasteError?'filter-paste-error':undefined} onPaste={field.measure && multiple?pasteNumbers:undefined}
         onChange={e=>search(e.target.value)} onKeyDown={e=>{
           if(e.key!=='Enter' || e.nativeEvent.isComposing)return;
           e.preventDefault();
@@ -61,6 +87,7 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
           }
         }}/>
     </div>
+    {pasteError && <p id="filter-paste-error" className="hint" role="alert">{pasteError}</p>}
     {selected.length>0 && <div className="picked-values" aria-label="Chosen values">{selected.map(v=><button type="button" key={v}
       aria-label={'Remove value '+fieldValueLabel(field,v)} title={fieldValueSource(field,v)}
       onClick={()=>change(selected.filter(x=>x!==v))}>{fieldValueLabel(field,v)}<Icon name="close" size={11}/></button>)}</div>}

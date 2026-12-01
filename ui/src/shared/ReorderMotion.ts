@@ -73,8 +73,9 @@ export class ReorderMotion {
       const start=Math.max(this.slots[0].start,Math.min(last.start+last.size-this.source.size,point-this.grip));
       this.translate(this.source,start-this.source.start);
     }
-    this.badge.style.left=Math.max(4,Math.min(innerWidth-110,x+12))+'px';
-    this.badge.style.top=Math.max(4,Math.min(innerHeight-29,y+17))+'px';
+    const badgeX=Math.max(4,Math.min(innerWidth-110,x+12));
+    const badgeY=Math.max(4,Math.min(innerHeight-29,y+17));
+    this.badge.style.translate=badgeX+'px '+badgeY+'px';
   }
   destination() {
     if(this.source && this.original===this.rank)return null;
@@ -94,8 +95,14 @@ export class ReorderMotion {
         const now=slot.head.getBoundingClientRect();
         const delta=this.axis==='x'?positions[i].left-now.left:positions[i].top-now.top;
         if(Math.abs(delta)<1)return;
-        for(const el of slot.nodes)if(el.isConnected)el.animate([{transform:this.transform(delta)},{transform:'none'}],
-          {id:'column-settle',duration:140,easing:'ease-out'});
+        const poses:Keyframe[]=[{transform:this.transform(delta)}];
+        if(slot===this.source && Math.abs(delta)>8){
+          const overshoot=-Math.sign(delta)*Math.min(2,Math.abs(delta)*.06);
+          poses.push({offset:.78,transform:this.transform(overshoot)});
+        }
+        poses.push({transform:'none'});
+        for(const el of slot.nodes)if(el.isConnected)el.animate(poses,
+          {id:'column-settle',duration:160,easing:'cubic-bezier(.3, 0, .2, 1)'});
       });
     });
   }

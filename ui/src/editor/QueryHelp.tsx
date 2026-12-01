@@ -5,7 +5,7 @@ export const builderHelp={
   title:'Dataset builder help',
   body:<div className="query-help-content">
     <ol className="query-help-list">
-      <li>Choose fields in <strong>Objects</strong>. Open <strong>Fields</strong> to reorder or summarize them.</li>
+      <li>In <strong>Objects</strong>, search using table and field names in any order. Open <strong>Fields</strong> to reorder or summarize your selections.</li>
       <li>Drag a field to <strong>Filters</strong> to choose which rows to keep. Drag a column or filter back onto <strong>Objects</strong> to remove it.</li>
       <li>Use <strong>Run preview</strong> under the <strong>Preview Dataset</strong> tab to see results. The same bar shows how much time is left during a timed preview.</li>
       <li>Open the <strong>Save Dataset</strong> tab to name and save your setup.</li>
@@ -42,6 +42,7 @@ export const filtersHelp={
       <summary>More filter tips</summary>
       <ul className="query-help-list">
         <li>Drop the same field again to add another rule. Each enabled rule must match. Use two comparisons on one field to set a range.</li>
+        <li>For numeric <strong>is</strong> and <strong>is not</strong> filters, you can paste a row or column of numbers from a spreadsheet.</li>
         <li>For numbers, <strong>Input rows</strong> limits the rows used to calculate results. <strong>Output rows</strong> keeps results whose displayed number meets the condition.</li>
         <li><strong>Is not</strong> excludes selected values. <strong>Does not contain</strong> excludes text containing what you enter. Both skip blanks.</li>
         <li>Use the pencil to edit a filter. In the editor, turn on <strong>Aa</strong> to match capitalization.</li>
