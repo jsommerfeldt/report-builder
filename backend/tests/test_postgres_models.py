@@ -27,6 +27,7 @@ from report_builder.csv_snapshot import CsvSnapshot
 from report_builder.paths import BUNDLED_SNAPSHOT, ORIGIN
 from report_builder.dataset_definition import InvalidDefinition, ModelChanged, ModelUnavailable
 from report_builder.postgres.catalog import CatalogError, build_catalog, read_transaction, special_token
+from report_builder.postgres.custom_sql import custom_expression
 from report_builder.postgres.query import Query
 from report_builder.postgres.source import DEFAULT_CONFIG, PostgresSources
 from report_builder.library_store import ReportStore
@@ -156,6 +157,23 @@ class ModelTests(unittest.TestCase):
                          {"ship_date.date": "Ship Date", "actual_ship_date.date": "Actual Ship Date"})
         aliases = {field["id"]: field["aliasOf"] for field in sales["fields"] if "aliasOf" in field}
         self.assertEqual(aliases, {"sales.reporting_date": "reporting_date.date"})
+        fields = {field["id"]: field for field in sales["fields"]}
+        self.assertEqual(fields["actual_ship_date.date"]["sqlReference"], '"actual_ship_date"."date"')
+        self.assertEqual(fields["trip.dispatchdatetime"]["sqlReference"], '"trip"."dispatchdatetime"')
+        for field in fields.values():
+            if reference := field.get("sqlReference"):
+                with self.subTest(reference=reference):
+                    _, _, bindings = custom_expression(self.published, self.published["models"]["sales"], reference)
+                    self.assertEqual(bindings, {field["id"]})
+        self.assertEqual(fields["sales.reporting_date"]["role"], "reporting_date")
+        roles = {role["id"]: role for role in sales["relationships"]}
+        for category, customer, key in (("customer_category", "customer", "customer_key"),
+                                        ("ship_to_category", "ship_to_customer", "shiptocustomer_key")):
+            self.assertEqual(fields[f"{category}.producecategory"]["role"], category)
+            self.assertNotIn("sqlReference", fields[f"{category}.producecategory"])
+            self.assertEqual(roles[category]["fromRole"], customer)
+            self.assertEqual(roles[category]["pairs"], [["customer_key", "customer_key"]])
+            self.assertEqual(roles[customer]["pairs"], [[key, "customer_key"]])
         for role in ("reporting_date", "ship_date", "actual_ship_date", "delivery_date"):
             self.assertEqual(sales["entityIcons"][role], "date")
         self.assertEqual(sales["entityIcons"]["ship_to_customer"], "customer")
@@ -521,6 +539,8 @@ class ModelTests(unittest.TestCase):
             self.addCleanup(source.close)
             source.path.write_text(json.dumps(inventory), encoding="utf-8")
             current = source.catalog("work")
+            team = next(role for role in current["relationships"] if role["id"] == "team")
+            self.assertEqual((team["fromRole"], team["pairs"]), ("work", [["staff", "code"], ["Site Key", "Site Key"]]))
             self.assertNotIn("private_note", {c["name"] for table in current["tables"] for c in table["columns"]})
             definition = {**current["starter"], "mode": "summary",
                           "fields": ["team.description", "measure.sum"], "measures": {"measure.sum": measure("work.units")}}

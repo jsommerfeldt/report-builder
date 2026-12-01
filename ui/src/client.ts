@@ -2,10 +2,10 @@ export type Entity = string;
 export type TableId = string;
 export interface SchemaTable {
   id:TableId; label:string; relation:string; schema?:string; icon?:string|null;
-  columns:{name:string;label:string;type:string;primaryKey?:boolean;reportingKey?:boolean;references?:TableId}[];
+  columns:{name:string;label:string;type:string;nullable?:boolean;primaryKey?:boolean;reportingKey?:boolean;references?:TableId}[];
 }
 export interface Relationship {
-  id:string; from:TableId; to:TableId; label:string; pairs:[string,string][];
+  id:string; from:TableId; fromRole?:string; to:TableId; label:string; pairs:[string,string][];
   kind:'one'|'membership'; optional:boolean; evidence?:'constraint'|'declared'|'snapshot';
 }
 export interface ModelChoice {id:string;label:string}
@@ -55,7 +55,7 @@ export interface Field {
   aggregations?:NumericAggregation[]|null; membership?:boolean;
   valueLabels?:Record<string,string>; valueSources?:Record<string,string>;
   valueSuggestions?:boolean;
-  technical?:{schema:string;table:string;column:string};
+  role?:string; technical?:{schema?:string;table:string;column:string};
   sqlReference?:string; custom?:boolean;
 }
 export function objectPickerFields(fields:Field[]) {

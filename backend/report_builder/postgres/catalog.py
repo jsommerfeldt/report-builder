@@ -442,7 +442,7 @@ def client_catalog(catalog, model):
             **({"valueLabels": {special_token(item["key"]): item["label"] for item in special_values},
                 "valueSources": {special_token(item["key"]): f"{item['raw']} (key {item['key']})" for item in special_values}}
                if special_values else {}),
-            **({"technical": {"schema": table["schema"], "table": table["name"], "column": spec["column"]}}
+            **({"role": spec["via"], "technical": {"schema": table["schema"], "table": table["name"], "column": spec["column"]}}
                if not table.get("internal") else {}),
         })
     for role in model["relationships"]:
@@ -450,11 +450,8 @@ def client_catalog(catalog, model):
         target = role["table"]
         if inventory[target].get("internal") or inventory[parent].get("internal"):
             continue
-        # Membership runs from a customer to its categories. The FK runs in reverse.
-        membership = role["kind"] == "membership"
-        if membership and any(r["from"] == parent and r["to"] == target for r in relationships):
-            continue
         relationships.append({"id": role["id"], "from": parent, "to": target, "label": role["label"],
+                              "fromRole": role["from"],
                               "pairs": role["pairs"], "kind": role["kind"], "optional": role["optional"],
                               "evidence": role["evidence"]})
     root = model["id"]

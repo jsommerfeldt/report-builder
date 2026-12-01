@@ -546,7 +546,11 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           rename={renameColumn} drop={dropField} busy={busy} hasFields={Boolean(definition.fields.length)}/>
         <div id="report-data-model" className="builder-model" role="tabpanel" aria-labelledby="view-tab-data-model"
           hidden={view!=='data-model'} tabIndex={0}>
-          <SchemaViewer catalog={sourceCatalog}/>
+          <SchemaViewer catalog={sourceCatalog} editor={{
+            fields:definition.fields,editingFilter:!!filterEditor,
+            addField:id=>{if(!definition.fields.includes(id))changeFields([...definition.fields,id]);},
+            addFilter:id=>startFilter(id,'objects',false),
+          }}/>
         </div>
         <SaveDatasetPane active={view==='save'} title={title} savedName={saved?.name} dirty={dirty}
           saving={saving} blocked={saveBlocked} onSave={saveDataset}/>

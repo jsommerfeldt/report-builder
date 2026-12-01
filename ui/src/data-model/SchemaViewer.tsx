@@ -2,6 +2,8 @@ import React,{useRef,useState} from 'react';
 import {Catalog,Field,objectPickerFields,Relationship,SchemaTable,TableId} from '../client';
 import {entityIcon,Icon} from '../shared/Icon';
 import {ModelGraph} from './ModelGraph';
+import {DatasetActions,FieldExplorer} from './FieldExplorer';
+import {joinKeys} from './fieldIndex';
 import './schema.css';
 
 function TableDetails({table,tables,fields,relationships,select}:{
@@ -34,17 +36,17 @@ function TableDetails({table,tables,fields,relationships,select}:{
       <code>{table.relation}</code>
       <span className="schema-column-count">{table.columns.length} columns</span>
     </header>
-    {table.schema && nearby.length>0 && <details className="schema-roles">
+    {nearby.length>0 && <details className="schema-roles">
       <summary>Relationships <span>{nearby.length}</span></summary>
       <ul>{nearby.map(role=>{
         const target=tables.find(t=>t.id===(role.from===table.id?role.to:role.from));
         if(!target)return null;
-        const pairs=role.pairs.map(([left,right])=>left+' → '+right).join(', ');
         return <li key={role.id}><button type="button" className="text-action"
           aria-label={role.label+' relationship. Inspect '+target.label}
           onClick={()=>inspect(target.id)}>
           {role.label}<Icon name="arrow" size={12}/>
-        </button><span title={pairs}>{role.kind==='membership'?'Membership':role.optional?'Many to zero or one':'Many to one'}</span></li>;
+        </button><span>{role.kind==='membership'?'Membership':role.optional?'Many to zero or one':'Many to one'}</span>
+          <code>{joinKeys(role,tables)}</code></li>;
       })}</ul>
     </details>}
     <table className="schema-columns" aria-label={'Columns in '+name}>
@@ -76,10 +78,11 @@ function TableDetails({table,tables,fields,relationships,select}:{
   </aside>;
 }
 
-export function SchemaViewer({catalog,title}:{catalog:Catalog;title?:string}) {
+export function SchemaViewer({catalog,title,editor}:{catalog:Catalog;title?:string;editor?:DatasetActions}) {
   const tables=catalog.tables;
   const root=catalog.root??tables[0]?.id;
   const [selectedId,select]=useState<TableId>(root??'');
+  const [map,setMap]=useState(false);
   const selected=tables.find(table=>table.id===selectedId)??tables[0];
   if(!selected || !root)return <p className="schema-main muted">This model has no available tables.</p>;
   const label=catalog.label??tables.find(table=>table.id===root)?.label??'Dataset';
@@ -89,10 +92,18 @@ export function SchemaViewer({catalog,title}:{catalog:Catalog;title?:string}) {
   }]:[]));
   return <div className="schema-main">
     {title && <h1 className="schema-title">{title}</h1>}
-    <div className="schema-workbench">
+    <header className="model-heading">
+      <h2>{label} Data Model</h2>
+      <div className="model-views" role="group" aria-label="Data Model views">
+        <button type="button" aria-pressed={!map} onClick={()=>setMap(false)}><Icon name="fields" size={15}/>Field explorer</button>
+        <button type="button" aria-pressed={map} onClick={()=>setMap(true)}><Icon name="schema" size={15}/>Table map</button>
+      </div>
+    </header>
+    <div hidden={map}><FieldExplorer catalog={catalog} relationships={relationships} root={root} editor={editor}/></div>
+    {map && <div className="schema-workbench">
       <section className="schema-map-panel" aria-labelledby="schema-map-title">
         <header className="schema-map-header">
-          <div><h2 id="schema-map-title">{label} Data Model</h2>
+          <div><h2 id="schema-map-title">Table relationships</h2>
             <p>Select a table to review its columns, data types, and keys.</p></div>
           <div className="schema-controls">
             <label className="schema-picker">Table
@@ -106,6 +117,6 @@ export function SchemaViewer({catalog,title}:{catalog:Catalog;title?:string}) {
           selected={selected.id} select={select}/>
       </section>
       <TableDetails table={selected} tables={tables} fields={catalog.fields} relationships={relationships} select={select}/>
-    </div>
+    </div>}
   </div>;
 }

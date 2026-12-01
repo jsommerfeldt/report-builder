@@ -233,12 +233,14 @@ class CsvSnapshot:
         if model_id not in (None, "sales"):
             raise InvalidDefinition("That data model is unavailable.")
         relationships = [
-            {"id": key, "from": "sales", "to": key, "label": ENTITIES[key],
+            {"id": key, "from": "sales", "fromRole": "sales", "to": key, "label": ENTITIES[key],
              "pairs": [[fk, pk]], "kind": "one", "optional": key == "trip", "evidence": "snapshot"}
             for key, (_, fk, pk) in RELATIONSHIPS.items() if key in self.dimensions
         ]
+        relations = {table["id"]: table["relation"] for table in self.tables}
         return {"id": "sales", "label": "Sales", "root": "sales", "entities": ENTITIES, "tables": self.tables, "sourceLabel": self.source_label,
                 "fields": [{"id": f.id, "entity": f.entity, "label": f.label, "kind": f.kind, "measure": f.measure,
+                            "role": f.entity, "technical": {"table": relations[f.entity], "column": f.column},
                             "valueSuggestions": f.entity != "sales"}
                            for f in self.fields], "relationships": relationships, "counts": self.counts,
                 "scope": self.scope, "starter": {**STARTER, "version": self.version}}

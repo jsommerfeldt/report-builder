@@ -22,12 +22,28 @@ OUTPUT_TYPES = {"currency": "numeric", "quantity": "numeric", "percent": "numeri
 
 
 def published_slots(catalog, model):
+    slots = []
     for key, field in model["fields"].items():
         role = field["via"]
         group = model["groups"][role]
         table = catalog["tables"][group["table"]]
         if not table.get("internal") and group.get("kind") != "membership" and not field.get("aliasOf"):
-            yield key, (role, field["column"]), (table["schema"], table["name"], field["column"])
+            slots.append((key, (role, field["column"]), (table["schema"], table["name"], field["column"])))
+
+    # Preserve what each existing role.column expression resolves to. Two fields can project
+    # the same source differently, such as Dispatch Date and Dispatch Date and Time.
+    owners = {reference: key for key, reference, _ in slots}
+    reserved = set(owners) | {source[1:] for _, _, source in slots}
+    for key, reference, source in slots:
+        if owners[reference] != key:
+            role, name = reference[0], model["fields"][key]["id"]
+            reference = (role, name)
+            suffix = 2
+            while reference in reserved:
+                reference = (role, f"{name}_{suffix}")
+                suffix += 1
+            reserved.add(reference)
+        yield key, reference, source
 
 
 def identifier(parts):
