@@ -4,7 +4,7 @@ import {Icon} from '../shared/Icon';
 import {ReorderMotion} from '../shared/ReorderMotion';
 import {showPreviewInsertionLine} from './previewInsertionLine';
 import {EditableColumnName} from '../shared/EditableColumnName';
-import {RunError,RunTime} from './PreviewControls';
+import {HistoryButton,RunError,RunTime} from './PreviewControls';
 import {DropField,fieldDropTarget} from '../editor/useFieldDrag';
 
 const dollars = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD'});
@@ -37,6 +37,7 @@ export function MembershipTotal(props:MembershipTotalProps) {
 }
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:Error|null;
   ranAt?:string;stale:boolean;cancelled:boolean;canRun:boolean;run():void;cancel():void;
+  onUndo?:()=>void;onRedo?:()=>void;
   catalog:Catalog; columnNames?:ColumnNames; active:boolean;
   timeout?:React.ReactNode;
   rename(field:Field,name:string):void;
@@ -55,7 +56,7 @@ const PreviewRows=React.memo(function PreviewRows({data,outputIds,byId}:Pick<Pro
 });
 
 export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,busy,error,hasFields,move,rename,drop,
-  ranAt,stale,cancelled,canRun,run,cancel,timeout}:Props) {
+  ranAt,stale,cancelled,canRun,run,cancel,timeout,onUndo,onRedo}:Props) {
   const canvas=useRef<HTMLDivElement>(null);
   const table=useRef<HTMLTableElement>(null);
   const [widths,setWidths]=useState<Record<string,number>>({});
@@ -136,11 +137,11 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
   const showAutoFit=active && manual;
   const hasMore=data && (data.hasMore??((data.total??0)>data.rows.length));
   const lastRun=active?ranAt:undefined;
+  const showRun=active || busy || Boolean(timeout);
   const previewAction=busy?'Cancel preview':'Run preview';
   const previewStatus=busy?'Running preview…':cancelled?'Preview canceled':stale?'Needs refresh':'Up to date';
   const preview=<>
     {error && <RunError error={error} stale={Boolean(data)} retry={run}/>}
-    {cancelled && <p className="muted preview-scope-note">Preview canceled.{data && ' Showing the last successful run.'}</p>}
     {ids.length>0 && !data && !busy && !error && !cancelled &&
       <p className="muted preview-scope-note">Run preview to load rows.</p>}
     {stale && data && !error && !cancelled && <p className="muted preview-scope-note">Showing the last successful run. Run Preview to update.</p>}
@@ -205,21 +206,26 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
           'Select a field in Objects or drag it here.'}</span>}</div>}
   </>;
   return <>
-    {(active || busy || timeout) && <div className="preview-submenu" role="group" aria-label="Preview controls"
-      {...{inert:!active && !busy?'':undefined}}>
-      <div className="preview-submenu-actions">
-        <button type="button" className="primary-btn preview-run" data-current={!stale && !busy} data-running={busy}
-          aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
-          title={previewAction+' · '+previewStatus} disabled={!busy && !canRun} onClick={busy?cancel:run}>
-          <Icon key={busy?'stop':'play'} name={busy?'stop':'play'} size={16}/>
-        </button>
-        <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
-        {timeout}
+    <div className="preview-submenu" role="group" aria-label={showRun?'Preview controls':'Dataset controls'}>
+      <div className="preview-submenu-status">
         {showAutoFit && <button type="button" className="secondary-btn" title="Auto-fit columns"
           aria-label="Auto-fit columns" onClick={()=>setWidths({})}><Icon name="resize" size={16}/></button>}
+        {lastRun && <RunTime ranAt={lastRun} stale={stale}/>}
       </div>
-      {lastRun && <div className="preview-submenu-status"><RunTime ranAt={lastRun} stale={stale}/></div>}
-    </div>}
+      <div className="preview-submenu-actions">
+        {timeout}
+        {showRun && <button type="button" className="primary-btn preview-run" data-current={!stale && !busy} data-running={busy}
+          aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
+          title={previewAction+' · '+previewStatus} disabled={!busy && (!active || !canRun)} onClick={busy?cancel:run}>
+          <Icon key={busy?'stop':'play'} name={busy?'stop':'play'} size={16}/>
+        </button>}
+        <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
+        <div className="editor-history" role="group" aria-label="Edit history">
+          <HistoryButton action="undo" onClick={onUndo}/>
+          <HistoryButton action="redo" onClick={onRedo}/>
+        </div>
+      </div>
+    </div>
     <div ref={canvas} id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
       hidden={!active} tabIndex={0} aria-busy={busy} data-library-zone="preview">
       {preview}

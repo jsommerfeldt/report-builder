@@ -1,5 +1,16 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {RequestError} from '../client';
+import {Icon} from '../shared/Icon';
+
+export function HistoryButton({action,onClick}:{action:'undo'|'redo';onClick?:()=>void}) {
+  const [press,setPress]=useState(0);
+  const label=action==='undo'?'Undo':'Redo';
+  return <button type="button" className="secondary-btn" aria-label={label} title={label} disabled={!onClick}
+    data-history-action={action} data-activated={press>0 || undefined}
+    onClick={()=>{onClick?.();setPress(count=>count+1);}}>
+    <Icon key={press} name={action} size={16}/>
+  </button>;
+}
 
 export function RunError({error,stale,retry,edit}:{error:Error;stale?:boolean;retry():void;edit?:()=>void}) {
   const fix=error instanceof RequestError && error.code==='model_changed' && edit;

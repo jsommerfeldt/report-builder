@@ -488,12 +488,6 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
       <div className="editor-actions">
         {!onReports && <button type="button" className="secondary-btn" disabled={saving} onClick={openList}>
           <Icon name="folder" size={16}/>Saved datasets</button>}
-        <div className="editor-history" role="group" aria-label="Edit history">
-          <button type="button" className="secondary-btn" aria-label="Undo" title="Undo"
-            disabled={historyLocked || history.index===0} onClick={()=>moveHistory(-1)}><Icon name="undo" size={16}/></button>
-          <button type="button" className="secondary-btn" aria-label="Redo" title="Redo"
-            disabled={historyLocked || history.index===history.entries.length-1} onClick={()=>moveHistory(1)}><Icon name="redo" size={16}/></button>
-        </div>
         <BuilderViewTabs view={view} onViewChange={setView} dirty={dirty} saveStatus={saveStatus}/>
       </div>
     </header>
@@ -541,6 +535,8 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
           ranAt={result?.data.ranAt} cancelled={previewCancelled}
           canRun={hasOutput && !pendingMove} run={run} cancel={cancelPreview}
+          onUndo={!historyLocked && history.index>0?()=>moveHistory(-1):undefined}
+          onRedo={!historyLocked && history.index<history.entries.length-1?()=>moveHistory(1):undefined}
           timeout={previewRun && previewTimeout!==undefined && previewTimeout>0?
             <PreviewTimeout key={previewRun.startedAt} startedAt={previewRun.startedAt} seconds={previewTimeout}
               running={busy} onDismiss={dismissTimer}/>:undefined}
