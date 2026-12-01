@@ -38,7 +38,7 @@ export function PreviewTimeout({startedAt,seconds}:{startedAt:number;seconds:num
     aria-valuemin={0} aria-valuemax={seconds} aria-valuenow={wholeSeconds} aria-valuetext={description}
     title={description}>
     <span className="preview-timeout-countdown" aria-hidden="true">{wholeSeconds}s</span>
-    <div className="preview-timeout-track"><div key={startedAt} style={{
+    <div className="preview-timeout-track"><div style={{
       '--countdown-steps':seconds,animationDuration:duration+'ms',animationDelay:-elapsedAtMount+'ms',
     } as React.CSSProperties}/></div>
   </div>;

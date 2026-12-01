@@ -590,6 +590,22 @@ button.field-row { width: 100%; text-align: left; }
   from { transform: scaleX(1); }
   to { transform: scaleX(0); }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .preview-timeout-countdown { animation: timer-pop-in 240ms ease-out; }
+  .preview-timeout-track {
+    transform-origin: left;
+    animation: timer-fill-in 180ms cubic-bezier(.2,.7,.3,1);
+  }
+}
+@keyframes timer-pop-in {
+  from { opacity: .4; transform: translateY(5px) scale(.72); }
+  65% { opacity: 1; transform: translateY(-1px) scale(1.1); }
+  to { transform: none; }
+}
+@keyframes timer-fill-in {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
 @media (prefers-reduced-motion: reduce) {
   .preview-timeout-track > div { animation-timing-function: steps(var(--countdown-steps), end); }
 }

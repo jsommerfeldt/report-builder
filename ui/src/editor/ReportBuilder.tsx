@@ -530,7 +530,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           ranAt={result?.data.ranAt} cancelled={previewCancelled}
           canRun={hasOutput && !pendingMove} run={run} cancel={cancelPreview}
           timeout={previewStartedAt!==null && previewTimeout!==undefined && previewTimeout>0?
-            <PreviewTimeout startedAt={previewStartedAt} seconds={previewTimeout}/>:undefined}
+            <PreviewTimeout key={previewStartedAt} startedAt={previewStartedAt} seconds={previewTimeout}/>:undefined}
           catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
           rename={renameColumn} drop={dropField} busy={busy} hasFields={Boolean(definition.fields.length)}/>
         <div id="report-data-model" className="builder-model" role="tabpanel" aria-labelledby="view-tab-data-model"
