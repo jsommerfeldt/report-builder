@@ -54,6 +54,15 @@ button.schema-key:hover { color: var(--surface); background: var(--accent-hover)
 .block-label { fill: #eef4f7; font-weight: 600; }
 .schema-block[data-selected=true] .block-label-bg { fill: #175861; stroke: #95dfd8; }
 .schema-block:is(:hover,:focus-visible) .block-label-bg { stroke: white; stroke-width: 2; }
+@media (prefers-reduced-motion: no-preference) {
+  .schema-block polygon, .block-label-bg { transition: fill 240ms ease-out, stroke 240ms ease-out; }
+  .join-beam { transition: stroke 240ms ease-out; }
+  .spatial-join[data-active=true] .join-beam { animation: trace-relationship 400ms ease-out; }
+}
+@keyframes trace-relationship {
+  from { stroke-width: 4.5; }
+  to { stroke-width: 2; }
+}
 .schema-camera-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; min-height: 56px; padding: 11px 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.5; }
 .schema-camera-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .schema-camera-buttons button { display: grid; place-items: center; min-width: 30px; min-height: 30px; padding: 2px 6px; border-radius: var(--radius); border: 1px solid var(--line-control); color: var(--accent-hover); background: var(--surface); font-size: 14px; }

@@ -181,7 +181,7 @@ export function ModelGraph({tables,root,relationships,label,selected,select}:{
           if(from===to)return null;
           return <g key={key} data-table={selected===to?from:to} className="spatial-join" data-active={active}>
             <title>{roles.map(role=>role.label).join(', ')}</title>
-            <path className="join-beam" d={line}/><path className="schema-wire-hit" d={line}/>
+            <path key={active?selected:'inactive'} className="join-beam" d={line}/><path className="schema-wire-hit" d={line}/>
             {selected===to && <g transform={'translate('+mid.x+' '+mid.y+')'}>
               <rect x={-26} y={-9} width={52} height={18} rx={4}/>
               <text textAnchor="middle" y={3}>{badge}</text>

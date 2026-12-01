@@ -582,7 +582,8 @@ button.field-row { width: 100%; text-align: left; }
   pointer-events: none;
 }
 .preview-timeout-track > div {
-  height: 100%; background: var(--accent-hover); opacity: .18; transform-origin: right;
+  height: 100%; background: color-mix(in srgb, var(--accent-hover) 24%, transparent);
+  border-inline-start: 4px solid var(--accent-hover); transform-origin: right;
   animation: preview-countdown-drain linear both;
 }
 @keyframes preview-countdown-drain {
@@ -689,6 +690,38 @@ th:not(.reorder-lifted) .preview-column-heading .column-name-button:active::afte
   25% { transform: rotate(-7deg) scale(1.1, .86); }
   70% { transform: rotate(3deg) scale(.95, 1.1); }
   to { offset-distance: 100%; transform: none; }
+}
+
+/* Animate changes of state while keeping the controls and drop targets in place. */
+.builder-view-tabs button[aria-selected=true], .filter-editor { position: relative; }
+.builder-view-tabs button[aria-selected=true]::before, .filter-editor::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .twist { transition: transform 250ms cubic-bezier(.22,.75,.22,1.2); }
+  .field-list, .filter-editor, .measure-editor,
+  .picked-values-toggle[aria-expanded=true] + .picked-values,
+  .builder-canvas > [role=tabpanel]:not([hidden]) { animation: content-appear 260ms ease-out; }
+  .field-row input:checked ~ .tick > svg,
+  .preview-run[data-running=true] > svg,
+  .preview-run[data-current=true] > svg { animation: confirm-icon 320ms ease-out; }
+  .switch { transition: background-color 220ms ease-in-out; }
+  .switch > span { transition: transform 240ms cubic-bezier(.24,.8,.22,1.2); }
+  .builder-view-tabs button[aria-selected=true]::before,
+  .filter-editor::before { transform-origin: left; animation: reveal-accent 320ms ease-out; }
+}
+@keyframes content-appear { from { opacity: .45; } to { opacity: 1; } }
+@keyframes reveal-accent { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes confirm-icon {
+  from { transform: scale(.65); }
+  55% { transform: scale(1.28); }
+  to { transform: none; }
 }
 
 @media (max-width: 700px) {

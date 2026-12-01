@@ -207,10 +207,10 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
   return <>
     {(active || busy) && <div className="preview-submenu" role="group" aria-label="Preview controls">
       <div className="preview-submenu-actions">
-        <button type="button" className="primary-btn preview-run" data-current={!stale && !busy}
+        <button type="button" className="primary-btn preview-run" data-current={!stale && !busy} data-running={busy}
           aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
           title={previewAction+' · '+previewStatus} disabled={!busy && !canRun} onClick={busy?cancel:run}>
-          <Icon name={busy?'stop':'play'} size={16}/>
+          <Icon key={busy?'stop':'play'} name={busy?'stop':'play'} size={16}/>
         </button>
         <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
         {timeout}
