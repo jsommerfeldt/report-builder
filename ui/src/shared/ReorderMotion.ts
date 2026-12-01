@@ -74,7 +74,7 @@ export class ReorderMotion {
       this.translate(this.source,start-this.source.start);
     }
     const badgeX=Math.max(4,Math.min(innerWidth-110,x+12));
-    const badgeY=Math.max(4,Math.min(innerHeight-29,y+17));
+    const badgeY=Math.max(4,Math.min(innerHeight-38,y+17));
     this.badge.style.translate=badgeX+'px '+badgeY+'px';
   }
   destination() {
@@ -85,6 +85,7 @@ export class ReorderMotion {
   finish(settle:boolean) {
     const animate=settle && !!this.source && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     const positions=animate?this.slots.map(s=>s.head.getBoundingClientRect()):[];
+    const liftShadow=animate && this.source?getComputedStyle(this.source.head).boxShadow:undefined;
     for(const slot of this.slots)for(const el of slot.nodes){
       el.classList.remove('reorder-lifted','reorder-neighbor');el.style.removeProperty('transform');
     }
@@ -94,15 +95,19 @@ export class ReorderMotion {
         if(!slot.head.isConnected || slot.head.classList.contains('reorder-lifted') || slot.head.classList.contains('reorder-neighbor'))return;
         const now=slot.head.getBoundingClientRect();
         const delta=this.axis==='x'?positions[i].left-now.left:positions[i].top-now.top;
+        if(slot===this.source && liftShadow){
+          slot.head.animate([{boxShadow:liftShadow},{boxShadow:getComputedStyle(slot.head).boxShadow}],
+            {id:'column-settle',duration:250,easing:'ease-out'});
+        }
         if(Math.abs(delta)<1)return;
         const poses:Keyframe[]=[{transform:this.transform(delta)}];
         if(slot===this.source && Math.abs(delta)>8){
-          const overshoot=-Math.sign(delta)*Math.min(2,Math.abs(delta)*.06);
-          poses.push({offset:.78,transform:this.transform(overshoot)});
+          const overshoot=-Math.sign(delta)*Math.min(6,Math.abs(delta)*.12);
+          poses.push({offset:.72,transform:this.transform(overshoot)});
         }
         poses.push({transform:'none'});
         for(const el of slot.nodes)if(el.isConnected)el.animate(poses,
-          {id:'column-settle',duration:160,easing:'cubic-bezier(.3, 0, .2, 1)'});
+          {id:'column-settle',duration:250,easing:'cubic-bezier(.3, 0, .2, 1)'});
       });
     });
   }
