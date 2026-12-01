@@ -1,4 +1,4 @@
-import React,{useRef,useState} from 'react';
+import React,{useLayoutEffect,useRef,useState} from 'react';
 import {Icon,IconName} from '../shared/Icon';
 import {Modal} from '../shared/Modal';
 import {Destination} from './useFieldDrag';
@@ -41,6 +41,12 @@ export function FloatingPane({panel,id,title,icon,visible,active,initial,bounds,
   const x=clamp(preferred.x+fullWidth-width,bounds.left,bounds.right-width);
   const y=clamp(preferred.y,popupGap,bounds.bottom-height);
   const rect={x,y,width,height};
+  // Closing a pane can rearrange the other pane. Finish the exit at its last visible position.
+  const lastVisibleRect=useRef(rect);
+  useLayoutEffect(()=>{
+    if(visible)lastVisibleRect.current={x,y,width,height};
+  },[visible,x,y,width,height]);
+  const displayRect=visible?rect:lastVisibleRect.current;
 
   function adjust(mode:GestureMode,start:PopupRect,dx:number,dy:number) {
     if(mode==='move'){
@@ -85,10 +91,10 @@ export function FloatingPane({panel,id,title,icon,visible,active,initial,bounds,
   }
 
   return <section id={id} className="builder-pane query-controls" role="dialog"
-    aria-labelledby={id+'-heading'} hidden={!visible} data-builder-popup={panel} data-active={active || undefined}
-    data-simple={simple} data-field-target={highlight || undefined} data-library-zone={acceptsDrop?panel:undefined}
+    aria-labelledby={id+'-heading'} hidden={!visible} {...{inert:visible?undefined:''}} data-builder-popup={panel} data-active={active || undefined}
+    data-simple={simple} data-field-target={highlight || undefined} data-library-zone={visible && acceptsDrop?panel:undefined}
     onPointerDownCapture={onActivate} onFocusCapture={onActivate}
-    style={{width,height,insetInlineStart:x,insetBlockStart:y}}>
+    style={{width:displayRect.width,height:displayRect.height,insetInlineStart:displayRect.x,insetBlockStart:displayRect.y}}>
     <div className="builder-pane-heading">
       <div className="query-title-bar" role="group" tabIndex={0} aria-label={'Move '+title}
         aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" title={'Move '+title+' using drag or arrow keys'}

@@ -356,10 +356,16 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
     else activatePanel(panel);
   }
   function closePanel(panel:Destination) {
+    const previousFocus=document.activeElement;
     if(panel==='filters')setFilterEditor(null);
     if(panel==='fields'){setMeasureEditor(null);setFieldsHint('');}
     setOpenPanels(prev=>prev.filter(item=>item!==panel));
-    requestAnimationFrame(()=>panelButtons.current[panel]?.focus({preventScroll:true}));
+    requestAnimationFrame(()=>{
+      const trigger=panelButtons.current[panel];
+      if(trigger?.getAttribute('aria-expanded')==='false' &&
+          (document.activeElement===document.body || document.activeElement===previousFocus))
+        trigger.focus({preventScroll:true});
+    });
   }
   function explainFieldsAction(message:string) {
     setFieldsHint(message);

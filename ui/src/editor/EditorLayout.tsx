@@ -105,10 +105,13 @@ export function EditorLayout({library,newReport,editorSession,panels,openPanels,
     const sidebar=rail.current;
     const canvas=canvasRef.current;
     if(!editor || !objectPane || !sidebar || !canvas)return;
-    const observer=new ResizeObserver(()=>setWorkspace({
-      width:editor.clientWidth,height:editor.clientHeight,objectsHeight:objectPane.offsetHeight,railWidth:sidebar.offsetWidth,
-      canvasHeight:canvas.offsetHeight,
-    }));
+    const observer=new ResizeObserver(()=>{
+      const next={width:editor.clientWidth,height:editor.clientHeight,objectsHeight:objectPane.offsetHeight,
+        railWidth:sidebar.offsetWidth,canvasHeight:canvas.offsetHeight};
+      setWorkspace(current=>current.width===next.width && current.height===next.height &&
+        current.objectsHeight===next.objectsHeight && current.railWidth===next.railWidth &&
+        current.canvasHeight===next.canvasHeight?current:next);
+    });
     observer.observe(editor);
     observer.observe(objectPane);
     observer.observe(sidebar);
@@ -136,16 +139,20 @@ export function EditorLayout({library,newReport,editorSession,panels,openPanels,
           type="button" className="secondary-btn" aria-haspopup="dialog" aria-controls={id}
           aria-expanded={visible} aria-label={title} title={title}
           data-library-zone={acceptsDrop && highlight?panel:undefined} data-field-target={acceptsDrop && highlight || undefined}
-          onClick={()=>{
+          onClick={e=>{
+            const trigger=e.currentTarget,previousFocus=document.activeElement;
             togglePanel(panel);
-            if(!openPanels.includes(panel))requestAnimationFrame(()=>closeButtons.current[panel]?.focus({preventScroll:true}));
+            if(!openPanels.includes(panel))requestAnimationFrame(()=>{
+              if(trigger.getAttribute('aria-expanded')==='true' && document.activeElement===previousFocus)
+                closeButtons.current[panel]?.focus({preventScroll:true});
+            });
           }}><Icon name={icon} size={16}/></button>;
       })}
       <button ref={helpButton} type="button" className="secondary-btn builder-rail-help" aria-label="Help"
         aria-haspopup="dialog" title={builderHelp.title} onClick={()=>setHelpOpen(true)}><Icon name="help" size={16}/></button>
     </div>
-    <aside ref={objects} id="objects-pane" className="builder-pane library-wrap" hidden={objectsCollapsed}
-      aria-label="Objects" data-library-zone="objects" style={{'--pane-width':objectsWidth+'px'} as React.CSSProperties}>
+    <aside ref={objects} id="objects-pane" className="builder-pane library-wrap" hidden={objectsCollapsed} {...{inert:objectsCollapsed?'':undefined}}
+      aria-label="Objects" data-library-zone={objectsCollapsed?undefined:'objects'} style={{'--pane-width':objectsWidth+'px'} as React.CSSProperties}>
       <div id="library-contents" className="library-contents">{library}</div>
       {!objectsCollapsed && <PaneDivider value={objectsWidth} max={maxObjects} onResize={resizeObjects}/>}
       <span className="objects-drop-label">Drop to remove</span>
