@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Field,fieldValueLabel,fieldValueSource,ValueLookup} from '../../client';
 import {Icon} from '../../shared/Icon';
 
@@ -6,6 +6,7 @@ interface Props {
   field:Field; selected:string[]; change(values:string[]):void; lookup?:ValueLookup;
   multiple:boolean; caseSensitive?:boolean;
 }
+const collapsedValueLimit=5;
 export function MatchCaseButton({enabled=false,change}:{enabled?:boolean;change(enabled:boolean):void}) {
   return <button type="button" className="secondary-btn match-case" aria-label="Match case"
     aria-pressed={enabled} title="Match case" onClick={()=>change(!enabled)}><span aria-hidden="true">Aa</span></button>;
@@ -19,6 +20,8 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
   const [failed,setFailed]=useState(false);
   const [retry,setRetry]=useState(0);
   const [pasteError,setPasteError]=useState('');
+  const [showAllChosen,setShowAllChosen]=useState(false);
+  const searchInput=useRef<HTMLInputElement>(null);
   useEffect(()=>{
     if(!lookup)return;
     const controller=new AbortController();
@@ -71,9 +74,17 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
   const valuePrompt=lookup?'Search or enter':'Enter';
   const placeholder=field.measure?'Enter a number':valuePrompt+' '+(field.kind==='date'?'YYYY-MM-DD':
     field.kind==='datetime'?'YYYY-MM-DD HH:MM':'a value');
+  const hasOverflow=selected.length>collapsedValueLimit;
+  const shownChoices=hasOverflow && !showAllChosen?selected.slice(-collapsedValueLimit):selected;
+  function removeChoice(button:HTMLButtonElement,value:string) {
+    const neighbor=button.nextElementSibling??button.previousElementSibling;
+    if(neighbor instanceof HTMLButtonElement)neighbor.focus();
+    else searchInput.current?.focus();
+    change(selected.filter(item=>item!==value));
+  }
   return <>
     <div className="filter-value-search">
-      <input id="filter-value-search" type={lookup?'search':'text'} inputMode={field.measure?'decimal':undefined}
+      <input ref={searchInput} id="filter-value-search" type={lookup?'search':'text'} inputMode={field.measure?'decimal':undefined}
         maxLength={160} value={query} placeholder={placeholder}
         title={field.measure && multiple?'Enter a number or paste spreadsheet cells.':undefined}
         aria-describedby={pasteError?'filter-paste-error':undefined} onPaste={field.measure && multiple?pasteNumbers:undefined}
@@ -88,9 +99,15 @@ export function ValuePicker({field,selected,change,lookup,multiple,caseSensitive
         }}/>
     </div>
     {pasteError && <p id="filter-paste-error" className="hint" role="alert">{pasteError}</p>}
-    {selected.length>0 && <div className="picked-values" aria-label="Chosen values">{selected.map(v=><button type="button" key={v}
+    {hasOverflow && <button type="button" className="text-action picked-values-toggle" aria-expanded={showAllChosen}
+      aria-controls="filter-chosen-values" onClick={event=>{
+        event.currentTarget.focus({preventScroll:true});
+        setShowAllChosen(open=>!open);
+      }}>{showAllChosen?'Show fewer chosen values':'Show all chosen values'}</button>}
+    {selected.length>0 && <div id="filter-chosen-values" className="picked-values" role="group" aria-label="Chosen values">
+      {shownChoices.map(v=><button type="button" key={v}
       aria-label={'Remove value '+fieldValueLabel(field,v)} title={fieldValueSource(field,v)}
-      onClick={()=>change(selected.filter(x=>x!==v))}>{fieldValueLabel(field,v)}<Icon name="close" size={11}/></button>)}</div>}
+      onClick={event=>removeChoice(event.currentTarget,v)}>{fieldValueLabel(field,v)}<Icon name="close" size={11}/></button>)}</div>}
     {custom && <button className="text-action custom-value" type="button" onClick={()=>{choose(text);search('');}}>Use “{text}”</button>}
     {lookup && <div className="value-options" role="group" aria-label="Available values">{options.map(v=><label key={v}>
       <input type={multiple?'checkbox':'radio'} name={multiple?undefined:'filter-value-choice'} title={fieldValueSource(field,v)}

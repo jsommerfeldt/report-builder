@@ -115,7 +115,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const [renaming,setRenaming]=useState(false);
   const [saved, setSaved] = useState<SavedInfo | null>(initialReport??null);
   const [saving,setSaving]=useState(false);
-  const [baseline, setBaseline] = useState(definitionKey(initial));
+  const [baseline, setBaseline] = useState(()=>definitionKey(initial));
   const [result, setResult] = useState<{data:Preview; key:string} | null>(null);
   const [previewStartedAt,setPreviewStartedAt]=useState<number|null>(null);
   const busy=previewStartedAt!==null;
@@ -169,10 +169,10 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const lookup=useCallback((field:string,query:string,offset:number,signal?:AbortSignal)=>
     client.values(field,query,offset,definition.version,{source:definition.source,catalogRevision:definition.catalogRevision},signal),
   [client,definition.version,definition.source,definition.catalogRevision]);
-  const key = definitionKey(definition);
+  const key=useMemo(()=>definitionKey(definition),[definition]);
   const dirty = key !== baseline || title!==baseTitle || Boolean(initialReport?.repairPending && saved?.revision===initialReport.revision);
   const saveStatus=dirty?'Unsaved changes':saved?'Saved':'Draft';
-  const queryKey=previewKey(definition,outputIds);
+  const queryKey=useMemo(()=>previewKey(definition,outputIds),[definition,outputIds]);
   const error=previewFailure?.key===queryKey?previewFailure.error:null;
   const shown = hasOutput && result?.key===queryKey ? result : null;
   const lastCompatible=hasOutput && result && result.data.fields.length===outputIds.length &&
@@ -192,17 +192,16 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   },[]);
   useEffect(()=>abortPreview,[abortPreview]);
 
-  async function run(d:Definition) {
+  async function run() {
     abortPreview();
     const request=new AbortController();
     previewRequest.current=request;
-    const requestedKey=previewKey(d,d.mode==='summary'?summaryFields(d,byId):d.fields);
     setPreviewStartedAt(performance.now());setPreviewFailure(null);setPreviewCancelled(false);
     try {
-      const data=await client.preview(d,undefined,request.signal);
-      if(!request.signal.aborted)setResult({data,key:previewKey(d,data.fields)});
+      const data=await client.preview(definition,undefined,request.signal);
+      if(!request.signal.aborted)setResult({data,key:previewKey(definition,data.fields)});
     } catch(e) {
-      if(!request.signal.aborted)setPreviewFailure({key:requestedKey,error:e instanceof Error?e:new Error(message(e))});
+      if(!request.signal.aborted)setPreviewFailure({key:queryKey,error:e instanceof Error?e:new Error(message(e))});
     } finally {
       if(previewRequest.current===request){previewRequest.current=null;setPreviewStartedAt(null);}
     }
@@ -529,7 +528,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
         <PreviewPane active={view==='preview'}
           data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
           ranAt={result?.data.ranAt} cancelled={previewCancelled}
-          canRun={hasOutput && !pendingMove} run={()=>void run(definition)} cancel={cancelPreview}
+          canRun={hasOutput && !pendingMove} run={run} cancel={cancelPreview}
           timeout={previewStartedAt!==null && previewTimeout!==undefined && previewTimeout>0?
             <PreviewTimeout startedAt={previewStartedAt} seconds={previewTimeout}/>:undefined}
           catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}

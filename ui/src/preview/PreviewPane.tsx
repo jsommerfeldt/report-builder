@@ -43,6 +43,17 @@ interface Props { data: Preview | null; outputIds:string[]; byId: Record<string,
   move(id:string,anchor:string,after:boolean):void;
   drop:DropField;
   hasFields: boolean; }
+
+const PreviewRows=React.memo(function PreviewRows({data,outputIds,byId}:Pick<Props,'data'|'outputIds'|'byId'>) {
+  return <tbody>{data && !data.rows.length && <tr><td colSpan={outputIds.length+1}>
+    No rows match the current filters.</td></tr>}{data?.rows.map((row,i)=><tr key={i}>
+    <td className="preview-row-number">{i+1}</td>{row.map((value,j)=>{
+      const field=byId[outputIds[j]],aggregation=data.aggregations?.[field.id];
+      return <td key={field.id} title={fieldValueSource(field,value)} className={numericResult(field,aggregation)?'numeric':''}>
+        {resultCell(value,field,aggregation)}</td>;
+    })}</tr>)}</tbody>;
+});
+
 export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,busy,error,hasFields,move,rename,drop,
   ranAt,stale,cancelled,canRun,run,cancel,timeout}:Props) {
   const canvas=useRef<HTMLDivElement>(null);
@@ -182,12 +193,7 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
             const updated=clamp(start.width+e.clientX-start.x);setWidths(prev=>({...prev,[start.id]:updated}));
           }}
           onLostPointerCapture={()=>{drag.current=null;}}/></th>;
-    })}</tr></thead><tbody>{data && !data.rows.length && <tr><td colSpan={ids.length+1}>
-      No rows match the current filters.</td></tr>}{data?.rows.map((row,i) => <tr key={i}>
-      <td className="preview-row-number">{i+1}</td>{row.map((value,j) => {
-      const f=byId[ids[j]]; return <td key={f.id} title={fieldValueSource(f,value)} className={numericResult(f,data.aggregations?.[f.id])?'numeric':''}>
-        {resultCell(value,f,data.aggregations?.[f.id])}</td>;
-    })}</tr>)}</tbody>{data && (data.grandTotal || hasMore) && <tfoot>
+    })}</tr></thead><PreviewRows data={data} outputIds={ids} byId={byId}/>{data && (data.grandTotal || hasMore) && <tfoot>
       {data.grandTotal && <MembershipTotalRow numbered values={data.grandTotal} fields={ids.map(id=>byId[id])}
         aggregations={data.aggregations}/>}
       {hasMore && <tr className="preview-more-rows"><td colSpan={ids.length+1}>
