@@ -117,8 +117,8 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const [saving,setSaving]=useState(false);
   const [baseline, setBaseline] = useState(()=>definitionKey(initial));
   const [result, setResult] = useState<{data:Preview; key:string} | null>(null);
-  const [previewStartedAt,setPreviewStartedAt]=useState<number|null>(null);
-  const busy=previewStartedAt!==null;
+  const [previewRun,setPreviewRun]=useState<{startedAt:number;running:boolean}|null>(null);
+  const busy=previewRun?.running===true;
   const previewTimeout=sourceCatalog.previewTimeoutSeconds;
   const [previewCancelled,setPreviewCancelled]=useState(false);
   const [previewFailure,setPreviewFailure]=useState<{key:string;error:Error}|null>(null);
@@ -192,23 +192,29 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   },[]);
   useEffect(()=>abortPreview,[abortPreview]);
 
+  function finishPreview() {
+    setPreviewRun(current=>current && previewTimeout && previewTimeout>0?{...current,running:false}:null);
+  }
+  const dismissTimer=useCallback((startedAt:number)=>{
+    setPreviewRun(current=>current?.startedAt===startedAt && !current.running?null:current);
+  },[]);
   async function run() {
     abortPreview();
     const request=new AbortController();
     previewRequest.current=request;
-    setPreviewStartedAt(performance.now());setPreviewFailure(null);setPreviewCancelled(false);
+    setPreviewRun({startedAt:performance.now(),running:true});setPreviewFailure(null);setPreviewCancelled(false);
     try {
       const data=await client.preview(definition,undefined,request.signal);
       if(!request.signal.aborted)setResult({data,key:previewKey(definition,data.fields)});
     } catch(e) {
       if(!request.signal.aborted)setPreviewFailure({key:queryKey,error:e instanceof Error?e:new Error(message(e))});
     } finally {
-      if(previewRequest.current===request){previewRequest.current=null;setPreviewStartedAt(null);}
+      if(previewRequest.current===request){previewRequest.current=null;finishPreview();}
     }
   }
   function cancelPreview() {
     abortPreview();
-    setPreviewStartedAt(null);setPreviewCancelled(true);
+    finishPreview();setPreviewCancelled(true);
     if(view!=='preview')document.getElementById('view-tab-'+view)?.focus({preventScroll:true});
   }
   useEffect(() => {
@@ -443,7 +449,7 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
       setHistory({entries:[{definition:opened,title:r.name}],index:0});
       setSaved(r); setBaseTitle(r.name); setRenaming(false); setBaseline(definitionKey(opened));
       abortPreview();
-      setPreviewStartedAt(null);setPreviewFailure(null);setPreviewCancelled(false);setResult(null);
+      setPreviewRun(null);setPreviewFailure(null);setPreviewCancelled(false);setResult(null);
       setSavedListOpen(false);setNotice('Dataset opened');
     } catch(e) {setModalError(message(e));} finally {setWorking(false);}
   }
@@ -535,8 +541,9 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
           data={displayData} outputIds={outputIds} byId={byId} error={error} stale={!previewCurrent}
           ranAt={result?.data.ranAt} cancelled={previewCancelled}
           canRun={hasOutput && !pendingMove} run={run} cancel={cancelPreview}
-          timeout={previewStartedAt!==null && previewTimeout!==undefined && previewTimeout>0?
-            <PreviewTimeout key={previewStartedAt} startedAt={previewStartedAt} seconds={previewTimeout}/>:undefined}
+          timeout={previewRun && previewTimeout!==undefined && previewTimeout>0?
+            <PreviewTimeout key={previewRun.startedAt} startedAt={previewRun.startedAt} seconds={previewTimeout}
+              running={busy} onDismiss={dismissTimer}/>:undefined}
           catalog={sourceCatalog} columnNames={definition.columnNames} move={moveOutputColumn}
           rename={renameColumn} drop={dropField} busy={busy} hasFields={Boolean(definition.fields.length)}/>
         <div id="report-data-model" className="builder-model" role="tabpanel" aria-labelledby="view-tab-data-model"

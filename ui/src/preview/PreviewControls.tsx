@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {RequestError} from '../client';
 
 export function RunError({error,stale,retry,edit}:{error:Error;stale?:boolean;retry():void;edit?:()=>void}) {
@@ -17,12 +17,17 @@ export function RunTime({ranAt,stale=false}:{ranAt:string;stale?:boolean}) {
     {local.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'})}</time></span>;
 }
 
-export function PreviewTimeout({startedAt,seconds}:{startedAt:number;seconds:number}) {
+export function PreviewTimeout({startedAt,seconds,running,onDismiss}:{
+  startedAt:number;seconds:number;running:boolean;onDismiss(startedAt:number):void;
+}) {
+  const tileRef=useRef<HTMLSpanElement>(null);
+  const trackRef=useRef<HTMLDivElement>(null);
   const duration=seconds*1000;
   const deadline=startedAt+duration;
   const elapsedAtMount=useMemo(()=>Math.max(0,performance.now()-startedAt),[startedAt]);
   const [wholeSeconds,setWholeSeconds]=useState(()=>Math.max(0,Math.ceil((duration-elapsedAtMount)/1000)));
   useEffect(()=>{
+    if(!running)return;
     let timer:number;
     function tick() {
       const left=Math.max(0,deadline-performance.now());
@@ -32,13 +37,34 @@ export function PreviewTimeout({startedAt,seconds}:{startedAt:number;seconds:num
     }
     tick();
     return ()=>window.clearTimeout(timer);
-  },[deadline]);
+  },[deadline,running]);
+  useLayoutEffect(()=>{
+    if(running)return;
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    const dismiss=()=>onDismiss(startedAt);
+    if(reduced.matches || document.hidden){dismiss();return;}
+    // Start from the painted pose, including a partially filled bar on a quick Stop.
+    const options:KeyframeAnimationOptions={duration:200,easing:'ease-in',fill:'forwards'};
+    function exit(element:HTMLElement,transform:string) {
+      const style=getComputedStyle(element);
+      return element.animate([{opacity:style.opacity,transform:style.transform},{opacity:0,transform}],options);
+    }
+    const tile=exit(tileRef.current!,'translateY(5px) scale(.76)');
+    const track=exit(trackRef.current!,'scaleX(0)');
+    track.onfinish=dismiss;
+    reduced.addEventListener('change',dismiss);
+    return ()=>{
+      reduced.removeEventListener('change',dismiss);
+      track.onfinish=null;
+      tile.cancel();track.cancel();
+    };
+  },[running,startedAt,onDismiss]);
   const description=wholeSeconds+' '+(wholeSeconds===1?'second':'seconds')+' remaining';
-  return <div className="preview-timeout" role="progressbar" aria-label="Preview timeout"
+  return <div className="preview-timeout" role="progressbar" aria-hidden={running?undefined:true} aria-label="Preview timeout"
     aria-valuemin={0} aria-valuemax={seconds} aria-valuenow={wholeSeconds} aria-valuetext={description}
     title={description}>
-    <span className="preview-timeout-countdown" aria-hidden="true">{wholeSeconds}s</span>
-    <div className="preview-timeout-track"><div style={{
+    <span ref={tileRef} className="preview-timeout-countdown" aria-hidden="true">{wholeSeconds}s</span>
+    <div ref={trackRef} className="preview-timeout-track"><div style={{
       '--countdown-steps':seconds,animationDuration:duration+'ms',animationDelay:-elapsedAtMount+'ms',
     } as React.CSSProperties}/></div>
   </div>;

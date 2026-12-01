@@ -205,7 +205,8 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
           'Select a field in Objects or drag it here.'}</span>}</div>}
   </>;
   return <>
-    {(active || busy) && <div className="preview-submenu" role="group" aria-label="Preview controls">
+    {(active || busy || timeout) && <div className="preview-submenu" role="group" aria-label="Preview controls"
+      {...{inert:!active && !busy?'':undefined}}>
       <div className="preview-submenu-actions">
         <button type="button" className="primary-btn preview-run" data-current={!stale && !busy} data-running={busy}
           aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
