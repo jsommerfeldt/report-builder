@@ -134,10 +134,7 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
     const current=measure();
     setWidths(prev=>({...prev,...current,[id]:clamp(current[id]+(e.key==='ArrowRight'?16:-16))}));
   }
-  const showAutoFit=active && manual;
   const hasMore=data && (data.hasMore??((data.total??0)>data.rows.length));
-  const lastRun=active?ranAt:undefined;
-  const showRun=active || busy || Boolean(timeout);
   const previewAction=busy?'Cancel preview':'Run preview';
   const previewStatus=busy?'Running preview…':cancelled?'Preview canceled':stale?'Needs refresh':'Up to date';
   const preview=<>
@@ -206,26 +203,26 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
           'Select a field in Objects or drag it here.'}</span>}</div>}
   </>;
   return <>
-    <div className="preview-submenu" role="group" aria-label={showRun?'Preview controls':'Dataset controls'}>
+    {active && <div className="preview-submenu" role="group" aria-label="Preview controls">
       <div className="preview-submenu-status">
-        {showAutoFit && <button type="button" className="secondary-btn" title="Auto-fit columns"
+        {manual && <button type="button" className="secondary-btn" title="Auto-fit columns"
           aria-label="Auto-fit columns" onClick={()=>setWidths({})}><Icon name="resize" size={16}/></button>}
-        {lastRun && <RunTime ranAt={lastRun} stale={stale}/>}
+        {ranAt && <RunTime ranAt={ranAt} stale={stale}/>}
       </div>
       <div className="preview-submenu-actions">
         {timeout}
-        {showRun && <button type="button" className="primary-btn preview-run" data-current={!stale && !busy} data-running={busy}
+        <button type="button" className="primary-btn preview-run" data-current={!stale && !busy} data-running={busy}
           aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
-          title={previewAction+' · '+previewStatus} disabled={!busy && (!active || !canRun)} onClick={busy?cancel:run}>
+          title={previewAction+' · '+previewStatus} disabled={!busy && !canRun} onClick={busy?cancel:run}>
           <Icon key={busy?'stop':'play'} name={busy?'stop':'play'} size={16}/>
-        </button>}
+        </button>
         <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
         <div className="editor-history" role="group" aria-label="Edit history">
           <HistoryButton action="undo" onClick={onUndo}/>
           <HistoryButton action="redo" onClick={onRedo}/>
         </div>
       </div>
-    </div>
+    </div>}
     <div ref={canvas} id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
       hidden={!active} tabIndex={0} aria-busy={busy} data-library-zone="preview">
       {preview}

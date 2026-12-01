@@ -198,6 +198,9 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   const dismissTimer=useCallback((startedAt:number)=>{
     setPreviewRun(current=>current?.startedAt===startedAt && !current.running?null:current);
   },[]);
+  useEffect(()=>{
+    if(view!=='preview' && previewRun && !previewRun.running)dismissTimer(previewRun.startedAt);
+  },[view,previewRun,dismissTimer]);
   async function run() {
     abortPreview();
     const request=new AbortController();
@@ -215,7 +218,6 @@ export function ReportBuilder({catalog:sourceCatalog,client,initialReport,folder
   function cancelPreview() {
     abortPreview();
     finishPreview();setPreviewCancelled(true);
-    if(view!=='preview')document.getElementById('view-tab-'+view)?.focus({preventScroll:true});
   }
   useEffect(() => {
     if (!dirty) return;
