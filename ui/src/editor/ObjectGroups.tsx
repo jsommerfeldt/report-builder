@@ -7,6 +7,10 @@ import './objectGroups.css';
 type ObjectItem=Entity | {id:string;label:string;icon:IconName;children:ObjectItem[]};
 const objectViews=['Measures','Attributes'] as const;
 type ObjectView=(typeof objectViews)[number];
+const objectViewDetails:Record<ObjectView,string>={
+  Measures:'Browse calculations from Sales and Purchasing.',
+  Attributes:'Browse fields to group or filter your results.',
+};
 const objectLabelOrder=new Intl.Collator('en',{sensitivity:'base',numeric:true});
 const pprodwFacts:Entity[]=['sales','purchasing'];
 const salesCategoryRoles=Array.from({length:9},(_,index)=>'sales_category_'+(index+1));
@@ -253,7 +257,8 @@ export function ObjectGroups({catalog,searchable,renderField,blockedFields,locke
     <ObjectPickerTooltip root={tooltipRoot}/>
     {subjects && <div className="object-views" role="group" aria-label="Object view" data-help-topic="groups">
       {objectViews.map(name=><button key={name} type="button" className="secondary-btn" aria-pressed={view===name}
-        aria-controls="object-field-groups" data-object-view={name} onClick={()=>changeView(name)}>
+        aria-controls="object-field-groups" data-object-view={name} onClick={()=>changeView(name)}
+        {...pickerHint({label:name,detail:objectViewDetails[name]})}>
         {name}
       </button>)}
     </div>}
