@@ -309,7 +309,7 @@ test('the live Measures picker collapses incompatible facts and follows columns 
   const sales = objects.getByRole('button', { name: 'Sales', exact: true });
   const purchasing = objects.getByRole('button', { name: 'Purchasing', exact: true });
   await sales.hover();
-  await tooltip.getByText('Measures from sales lines, including sales, credits, cost, and shipped quantity.', { exact: true }).waitFor();
+  await tooltip.getByText('Sales order and adjustment lines', { exact: true }).waitFor();
   assert.equal(await tooltip.getByText(/^Used by /).count(), 0);
   assert.notEqual(await sales.locator('.entity-icon path').getAttribute('d'),
     await purchasing.locator('.entity-icon path').getAttribute('d'));

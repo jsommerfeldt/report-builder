@@ -68,7 +68,9 @@ export function ObjectsPane({catalog,facts,fields,measures,selectField,drop,onIn
     const addsSum=!isSelected && !disabled && f.measure && !measures?.[sourceId] && measureAggregations(f).includes('sum');
     const usedBy=pprodwObjectView(f.entity)==='Attributes'?
       measureObjects.filter(model=>model.fieldIds.has(f.id)).map(model=>model.label).join(', '):undefined;
-    const detail=[fieldTree?pprodwObjectDetails[f.entity]:undefined,addsSum?'Adds a sum when selected.':undefined].filter(Boolean).join(' ');
+    const objectDetail=fieldTree?pprodwObjectDetails[f.entity]:undefined;
+    const detail=[objectDetail && (objectDetail.endsWith('.')?objectDetail:objectDetail+'.'),
+      addsSum?'Adds a sum when selected.':undefined].filter(Boolean).join(' ');
     const {'aria-description':description,...hint}=pickerHint({label,detail,usedBy,
       context:[fieldType,catalog.entities[f.entity]].filter(Boolean).join(' · '),
       availability:disabled && lockedModel?'This dataset uses '+lockedModel+'.':undefined});

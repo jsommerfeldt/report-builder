@@ -18,8 +18,8 @@ const pprodwLabels:Partial<Record<Entity,string>>={
   customer:'Customers',ship_to_customer:'Ship-to Customers',
 };
 export const pprodwObjectDetails:Partial<Record<Entity,string>>={
-  sales:'Measures from sales lines, including sales, credits, cost, and shipped quantity.',
-  purchasing:'Measures from purchase order lines, including ordered and received quantity.',
+  sales:'Sales order and adjustment lines',
+  purchasing:'Purchase order lines',
   customer:'The customer account on the sale.',
   ship_to_customer:'The customer associated with the delivery address on the sale.',
   subcustomer:'The subcustomer recorded on the sale, including its name and assigned group.',
