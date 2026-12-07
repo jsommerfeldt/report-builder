@@ -3,7 +3,7 @@ import {Catalog,ColumnNames,Definition,Field,fieldValueLabel,FilterOp,Mode,Relat
 import {Icon} from '../../shared/Icon';
 import {EditableColumnName} from '../../shared/EditableColumnName';
 import {isNumericFilterValue,MatchCaseButton,ValuePicker} from './ValuePicker';
-import {DropField,useFieldDrag} from '../useFieldDrag';
+import {Destination,DropField,useFieldDrag} from '../useFieldDrag';
 
 const labels:Record<FilterOp,string> = {
   in:'is',neq:'is not',contains:'contains',not_contains:'does not contain',starts_with:'starts with',ends_with:'ends with',
@@ -62,12 +62,13 @@ export type FilterEditor = {index:number;rule:ReportFilter;moveField?:string}|nu
 interface Props { fields:Field[]; entities:Catalog['entities']; rules:ReportFilter[]; lookup:ValueLookup; onChange(rules:ReportFilter[]):void;
   columnNames?:ColumnNames; rename(field:Field,name:string):void;
   drop:DropField; onInteraction(field:string|null):void;
+  onHover(panel:Destination|null):void;
   selectedFields:string[]; mode:Mode; groupingNotice?:string; aggregations?:Definition['aggregations'];
-  editor:FilterEditor;setEditor(value:FilterEditor):void;open:boolean }
+  editor:FilterEditor;setEditor(value:FilterEditor):void;open:boolean;blocked?:boolean }
 export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEditor,open,columnNames,rename,
-  drop,onInteraction,selectedFields,mode,groupingNotice,aggregations}:Props) {
+  drop,onInteraction,onHover,selectedFields,mode,groupingNotice,aggregations,blocked}:Props) {
   const editing = editor && fields.find(f=>f.id===editor.rule.field);
-  const {begin,beginRow,moved}=useFieldDrag(drop,'filters',onInteraction);
+  const {begin,beginRow,moved}=useFieldDrag(drop,'filters',onInteraction,onHover);
   const overview=useRef<HTMLDivElement>(null);
   const conditionRef=useRef<HTMLSelectElement>(null);
   const editorIndex=editor?.index;
@@ -87,7 +88,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
   const selected=selectedValues(value);
   const valid=relative?Number.isInteger(relative.amount) && relative.amount>=1 && relative.amount<=365:
     selected.length>0 && (editing?.measure?selected.every(isNumericFilterValue):selected.some(v=>v.trim().length>0));
-  const canApply=!!editor && !!editing && (editor.rule.op==='blank' || valid);
+  const canApply=!blocked && !!editor && !!editing && (editor.rule.op==='blank' || valid);
   function updateRule(rule:ReportFilter) {if(editor)setEditor({...editor,rule});}
   function changeCase(enabled:boolean) {
     if(editor)updateRule({...editor.rule,caseSensitive:enabled || undefined});
@@ -185,6 +186,7 @@ export function FiltersPanel({fields,entities,rules,onChange,lookup,editor,setEd
         </div>
         <p className="hint">{relative.unit==='hours'?'Counts from the current local time.':'Includes today. Weeks count as seven days.'}</p>
       </div>}
+      {blocked && <p className="hint" role="status">This filter uses a field unavailable for the current fact table.</p>}
       <div className="filter-buttons">
         <button type="button" className="secondary-btn" onClick={closeEditor}>Cancel</button>
         <button type="submit" className="primary-btn" disabled={!canApply}>Apply filter</button>

@@ -1,7 +1,7 @@
 import React from 'react';
 import {Catalog,ColumnNames,Field,Order,resultLabel,sourceColumn} from '../../client';
 import {Icon} from '../../shared/Icon';
-import {DropField,useFieldDrag} from '../useFieldDrag';
+import {Destination,DropField,useFieldDrag} from '../useFieldDrag';
 import {EditableColumnName} from '../../shared/EditableColumnName';
 import {FieldSortControls} from './FieldSortControls';
 import {measureAggregations} from './measureConversion';
@@ -9,6 +9,7 @@ import {measureAggregations} from './measureConversion';
 interface Props {
   fields:Field[]; outputIds:string[]; order:Order[]; drop:DropField;
   onInteraction(field:string|null):void;
+  onHover(panel:Destination|null):void;
   columnNames?:ColumnNames; entities:Catalog['entities']; rename(field:Field,name:string):void;
   remove(id:string):void; sort(setting:Order):void;
   groupBy:string[]; summary:boolean; canSummarize:boolean;
@@ -16,9 +17,9 @@ interface Props {
   onMeasure(id:string):void;
 }
 
-export function FieldsPanel({fields,outputIds,order,drop,onInteraction,remove,sort,columnNames,entities,rename,
+export function FieldsPanel({fields,outputIds,order,drop,onInteraction,onHover,remove,sort,columnNames,entities,rename,
   groupBy,summary,canSummarize,onSummaryChange,onMeasure}:Props) {
-  const {begin,beginRow,moved}=useFieldDrag(drop,'fields',onInteraction);
+  const {begin,beginRow,moved}=useFieldDrag(drop,'fields',onInteraction,onHover);
   const settings=new Map(order.map(item=>[item.field,item]));
   const priorities=order.filter(item=>item.enabled!==false).map((_,i)=>i+1);
   return <>

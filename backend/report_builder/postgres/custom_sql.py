@@ -7,7 +7,7 @@ from pglast import ast, parse_sql
 from pglast.parser import ParseError
 from psycopg import sql
 
-from report_builder.dataset_definition import InvalidDefinition
+from report_builder.dataset_definition import InvalidDefinition, check_catalog_aggregation
 
 
 AGGREGATES = {"sum", "avg", "min", "max", "count", "bool_and", "bool_or", "string_agg"}
@@ -27,7 +27,7 @@ def published_slots(catalog, model):
         role = field["via"]
         group = model["groups"][role]
         table = catalog["tables"][group["table"]]
-        if not table.get("internal") and group.get("kind") != "membership" and not field.get("aliasOf"):
+        if not (table.get("internal") or group.get("internal") or group.get("kind") == "membership" or field.get("aliasOf")):
             slots.append((key, (role, field["column"]), (table["schema"], table["name"], field["column"])))
 
     # Preserve what each existing role.column expression resolves to. Two fields can project
@@ -75,22 +75,27 @@ def custom_expression(catalog, model, expression, query=None):
     references, direct = set(), set()
     aggregate = False
 
-    def emit(node, inside_aggregate=False):
+    def emit(node, aggregation=None):
         nonlocal aggregate
 
         def sub(part):
-            return emit(part, inside_aggregate)
+            return emit(part, aggregation)
 
         if isinstance(node, ast.ColumnRef) and all(isinstance(part, ast.String) for part in node.fields):
             name = tuple(part.sval for part in node.fields)
             candidates = {roles[name]} if name in roles else aliases.get(name, set())
+            if len(name) == 1 and len(candidates) > 1:
+                # Keep unqualified expressions bound to the original column.
+                candidates = candidates - {model["fields"][key].get("replacedBy") for key in candidates}
             if len(candidates) != 1:
-                hint = "Use the relationship and column shown in Add Custom." if candidates else "Choose a column listed in Add Custom."
+                hint = "Use the relationship and column shown in the column picker." if candidates else "Choose a column from the column picker."
                 raise InvalidDefinition(f"{identifier(name)} is {'ambiguous' if candidates else 'unavailable'}. {hint}")
             (key,) = candidates
             references.add(key)
-            if not inside_aggregate:
+            if aggregation is None:
                 direct.add(key)
+            elif aggregation != "filter":
+                check_catalog_aggregation(model["fields"][key]["aggregations"], aggregation)
             return query.value(key, label_special=False) if query else sql.SQL("NULL")
         if isinstance(node, ast.A_Const):
             value = node.val
@@ -119,15 +124,16 @@ def custom_expression(catalog, model, expression, query=None):
             if (path not in ((name,), ("pg_catalog", name)) or name not in FUNCTIONS | AGGREGATES
                     or node.over or node.agg_order or node.agg_within_group or node.func_variadic
                     or (node.agg_distinct or node.agg_filter or node.agg_star) and not is_aggregate
-                    or (inside_aggregate and is_aggregate)):
+                    or (aggregation and is_aggregate)):
                 raise InvalidDefinition("Use supported PostgreSQL functions without window or nested aggregate clauses.")
             aggregate |= is_aggregate
+            method = ("unique" if name == "count" and node.agg_distinct else name) if is_aggregate else aggregation
             args = sql.SQL("*") if node.agg_star else sql.SQL(", ").join(
-                emit(arg, inside_aggregate or is_aggregate) for arg in node.args or ())
+                emit(arg, method) for arg in node.args or ())
             result = sql.SQL("pg_catalog.{}({}{})").format(
                 sql.Identifier(name), sql.SQL("DISTINCT " if node.agg_distinct else ""), args)
             if node.agg_filter:
-                result += sql.SQL(" FILTER (WHERE {})").format(emit(node.agg_filter, True))
+                result += sql.SQL(" FILTER (WHERE {})").format(emit(node.agg_filter, "filter"))
             return result
         if isinstance(node, ast.TypeCast):
             target = node.typeName

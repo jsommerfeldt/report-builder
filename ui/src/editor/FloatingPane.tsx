@@ -4,6 +4,7 @@ import {Modal} from '../shared/Modal';
 import {Destination} from './useFieldDrag';
 
 export type PopupRect={x:number;y:number;width:number;height:number};
+export type PopupPanel=Destination|'sql';
 export const popupGap=8;
 export const popupMinHeight=156;
 const popupSimpleWidth=312;
@@ -16,10 +17,10 @@ type GestureMode='move'|keyof typeof resizeEdges;
 const directions:Record<string,[number,number]>={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]};
 
 interface Props {
-  panel:Destination; id:string; title:string; icon:IconName; visible:boolean; active:boolean;
+  panel:PopupPanel; id:string; title:string; icon:IconName; visible:boolean; active:boolean;
   initial:PopupRect; bounds:{left:number;right:number;bottom:number}; minimumWidth:number; simpleHeightLimit:number;
   highlight:boolean; acceptsDrop:boolean; children:React.ReactNode; footer?:React.ReactNode;
-  help:{title:string;body:React.ReactNode};
+  help?:{title:string;body:React.ReactNode};
   closeRef:React.Ref<HTMLButtonElement>; onClose():void; onActivate():void;
 }
 
@@ -27,7 +28,7 @@ export function FloatingPane({panel,id,title,icon,visible,active,initial,bounds,
   simpleHeightLimit,help,closeRef,onClose,onActivate}:Props) {
   const [custom,setCustom]=useState<PopupRect|null>(null);
   const [helpOpen,setHelpOpen]=useState(false);
-  const [simple,setSimple]=useState(true);
+  const [simple,setSimple]=useState(panel!=='sql');
   const helpButton=useRef<HTMLButtonElement>(null);
   const gesture=useRef<{rect:PopupRect;mode:GestureMode;pointer:number;startX:number;startY:number}|null>(null);
   const maxWidth=Math.max(0,bounds.right-bounds.left);
@@ -90,7 +91,7 @@ export function FloatingPane({panel,id,title,icon,visible,active,initial,bounds,
     setSimple(value=>!value);
   }
 
-  return <section id={id} className="builder-pane query-controls" role="dialog"
+  return <section id={id} className="builder-pane query-controls" role="dialog" data-help-topic={panel}
     aria-labelledby={id+'-heading'} hidden={!visible} {...{inert:visible?undefined:''}} data-builder-popup={panel} data-active={active || undefined}
     data-simple={simple} data-field-target={highlight || undefined} data-library-zone={visible && acceptsDrop?panel:undefined}
     onPointerDownCapture={onActivate} onFocusCapture={onActivate}
@@ -100,15 +101,15 @@ export function FloatingPane({panel,id,title,icon,visible,active,initial,bounds,
         aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" title={'Move '+title+' using drag or arrow keys'}
         onKeyDown={e=>keyboardGesture('move',e)} onPointerDown={e=>startGesture('move',e)}
         onPointerMove={trackGesture} onLostPointerCapture={stopGesture}>
-        <h3 id={id+'-heading'}><Icon name={icon} size={16}/>{title}</h3>
+        <h3 className="pane-title" id={id+'-heading'}><Icon name={icon} size={16}/>{title}</h3>
       </div>
-      <label className="query-simple-control">
+      {panel!=='sql' && <label className="query-simple-control" data-help-topic={panel==='fields'?'sort':undefined}>
         <span>Simple</span>
         <button type="button" role="switch" className="switch" aria-label="Simple" aria-checked={simple}
           onClick={toggleSimple}><span/></button>
-      </label>
-      <button ref={helpButton} type="button" className="icon-button query-help" aria-label={help.title}
-        aria-haspopup="dialog" title={help.title} onClick={()=>setHelpOpen(true)}><Icon name="help" size={16}/></button>
+      </label>}
+      {help && <button ref={helpButton} type="button" className="icon-button query-help" aria-label={help.title}
+        aria-haspopup="dialog" title={help.title} onClick={()=>setHelpOpen(true)}><Icon name="help" size={16}/></button>}
       <button ref={closeRef} type="button" className="icon-button" aria-label={'Close '+title}
         title={'Close '+title} onClick={onClose}><Icon name="close" size={16}/></button>
     </div>
@@ -119,6 +120,6 @@ export function FloatingPane({panel,id,title,icon,visible,active,initial,bounds,
       aria-label={'Resize '+title+' from '+edge.replace('-',' ')} title={'Resize '+title+' using drag or arrow keys'}
       onPointerDown={e=>startGesture(edge,e)} onPointerMove={trackGesture} onLostPointerCapture={stopGesture}
       onKeyDown={e=>keyboardGesture(edge,e)}>{edge==='bottom-right' && <Icon name="resize" size={14}/>}</button>)}
-    {helpOpen && <Modal title={help.title} className="query-help-dialog" close={closeHelp}>{help.body}</Modal>}
+    {help && helpOpen && <Modal title={help.title} className="query-help-dialog" close={closeHelp}>{help.body}</Modal>}
   </section>;
 }

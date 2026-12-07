@@ -8,6 +8,7 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from statistics import median
+from report_builder.editor_definition import editor_definition
 
 from report_builder.dataset_definition import (
     BY_ID, COMPANIES, CSV_COLUMNS, CSV_COLUMNS_WITH_DATETIME, CSV_COLUMNS_WITH_WAREHOUSES, ENTITIES, FIELDS,
@@ -234,7 +235,7 @@ class CsvSnapshot:
                             "technical": {"table": relations[f.entity], "column": f.column},
                             "valueSuggestions": f.entity != "sales"}
                            for f in self.fields], "counts": self.counts,
-                "scope": self.scope, "starter": {**STARTER, "version": self.version}}
+                "scope": self.scope, "starter": editor_definition({**STARTER, "version": self.version}, BY_ID)}
 
     def definition(self, raw):
         definition = validate_definition(raw)
@@ -264,6 +265,9 @@ class CsvSnapshot:
             company_filter = {"field": "sales.company", "op": "in", "value": [LEGACY_COMPANY], "enabled": True}
             return {**definition, "version": 2, "filters": [company_filter, *definition.get("filters", ())]}
         return definition
+
+    def editor_draft(self, raw):
+        return editor_definition(self.editable_definition(raw), BY_ID)
 
     def choices(self, payload, *, read=None):
         if not isinstance(payload, dict):

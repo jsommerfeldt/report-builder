@@ -18,7 +18,7 @@ from report_builder.postgres.custom_sql import identifier, published_slots
 CATALOG_FILE = "postgres-models.json"
 DEFINITION_VERSION = 3
 IDENTITY = re.compile(r"[a-z][a-z0-9_]{0,39}")
-GROUPINGS = ("one", "membership")
+GROUPINGS = ("one", "membership", "lookup")
 
 
 class CatalogError(ValueError):
@@ -74,6 +74,21 @@ def inventory_request(configured_tables):
             LEFT JOIN pg_catalog.pg_class rc ON rc.oid = p.confrelid
             LEFT JOIN pg_catalog.pg_namespace rn ON rn.oid = rc.relnamespace
             WHERE p.contype IN ('p','u','f') AND p.convalidated AND p.conparentid = 0
+            UNION ALL
+            SELECT r.schema, r.name, 'i'::"char", idx.relname, NULL::name, NULL::name,
+                   ARRAY(SELECT a.attname::text FROM unnest(i.indkey) WITH ORDINALITY k(attnum, pos)
+                         JOIN pg_catalog.pg_attribute a ON a.attrelid = r.oid AND a.attnum = k.attnum
+                         WHERE k.pos <= i.indnkeyatts ORDER BY k.pos),
+                   ARRAY[]::text[]
+            FROM relations r
+            JOIN pg_catalog.pg_index i ON i.indrelid = r.oid
+            JOIN pg_catalog.pg_class idx ON idx.oid = i.indexrelid
+            WHERE i.indisunique AND i.indisvalid AND i.indisready AND i.indislive AND i.indimmediate
+              AND i.indpred IS NULL AND i.indexprs IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM pg_catalog.pg_constraint p
+                  WHERE p.conindid = i.indexrelid AND p.contype IN ('p', 'u')
+              )
         ), inventory AS (
             SELECT 0 AS part, row_number() OVER (ORDER BY schema, name, position) AS seq, row_to_json(c) AS details
             FROM visible_columns c
@@ -106,7 +121,7 @@ def inventory_response(packet, configured_tables):
         table = tables.get(names.get((row["schema"], row["name"])))
         if not table or not set(row["columns"]) <= table["columns"].keys():
             continue
-        if row["kind"] in ("p", "u"):
+        if row["kind"] in ("p", "u", "i"):
             table["keys"].append(row["columns"])
             if row["kind"] == "p":
                 table["primaryKey"] = row["columns"]
@@ -154,6 +169,10 @@ def unique_key(table, columns):
     return any(len(columns) == len(key) and set(columns) == set(key) for key in keys)
 
 
+def lookup_key(group):
+    return [right for _, right in group["pairs"]] + list(group.get("constants", {}))
+
+
 def field_kind(column, requested, cast):
     base, category = column["base"], column["category"]
     if cast == "date":
@@ -197,6 +216,14 @@ def build_model(spec, tables, config, issues):
         if groups[parent_id].get("kind") == "membership":
             raise CatalogError(f"Relationship {role_id} follows a membership. Use a separate model for this path.")
         source_keys, target_keys = map(list, zip(*pairs, strict=True))
+        lookup = role["kind"] == "lookup"
+        constants = role.get("constants", {})
+        if (not isinstance(constants, dict) or (constants and not lookup)
+                or constants.keys() & set(target_keys)
+                or any(type(value) is not int for value in constants.values())):
+            raise CatalogError(f"Invalid fixed join keys in {model_id}: {role_id}.")
+        if lookup:
+            target_keys = lookup_key(role)
         if not (set(source_keys) <= parent["columns"].keys() and set(target_keys) <= target["columns"].keys()):
             issues.append(f"{model_id}: {role['label']} has an unavailable join column.")
             continue
@@ -210,16 +237,17 @@ def build_model(spec, tables, config, issues):
         # its referenced key is checked. Native table relationships require a validated FK.
         has_projection = (parent["kind"] in ("v", "m") or target["kind"] in ("v", "m"))
         trusted_key = unique_key(referenced, referenced_keys)
-        if not trusted_key or (not has_constraint and not (role.get("declared") and (has_projection or role.get("internal")))):
+        declared = role.get("declared") and (has_projection or role.get("internal"))
+        if not trusted_key or (not has_constraint and not (lookup or declared)):
             issues.append(f"{model_id}: {role['label']} requires a validated join and unique referenced key.")
             continue
-        if not has_constraint:
+        if lookup or not has_constraint:
             compatible = all(parent["columns"][left]["base"] == target["columns"][right]["base"] for left, right in pairs)
-            if not compatible:
+            if not compatible or any(target["columns"][key]["base"] not in ("int2", "int4", "int8") for key in constants):
                 issues.append(f"{model_id}: {role['label']} has incompatible join types.")
                 continue
-        compiled = {**role, "evidence": "constraint" if has_constraint else "declared",
-                    "optional": membership or not all(parent["columns"][key]["required"] for key in source_keys)}
+        compiled = {**role, "evidence": "lookup" if lookup else "constraint" if has_constraint else "declared",
+                    "optional": lookup or membership or not all(parent["columns"][key]["required"] for key in source_keys)}
         groups[role_id] = compiled
         relationships.append(compiled)
 
@@ -395,6 +423,8 @@ def field_signature(catalog, model, key):
             break
         parent = catalog["tables"][model["groups"][group["from"]]["table"]]
         binding.append([[parent["columns"][left]["type"], table["columns"][right]["type"]] for left, right in group["pairs"]])
+        if constants := group.get("constants"):
+            binding.append([[key, table["columns"][key]["type"], value] for key, value in sorted(constants.items())])
         role = group["from"]
     return fingerprint(binding)
 
@@ -425,11 +455,12 @@ def client_catalog(catalog, model):
             **({"sqlReference": sql_references[key]} if key in sql_references else {}),
             **({"outputLabel": label} if label != field.label else {}),
             **({"aliasOf": spec["aliasOf"]} if "aliasOf" in spec else {}),
+            **({"replacedBy": spec["replacedBy"]} if spec.get("replacedBy") in model["fields"] else {}),
             **({"valueLabels": {special_token(item["key"]): item["label"] for item in special_values},
                 "valueSources": {special_token(item["key"]): f"{item['raw']} (key {item['key']})" for item in special_values}}
                if special_values else {}),
             **({"technical": {"table": table["name"], "column": spec["column"]}}
-               if not table.get("internal") else {}),
+               if not (table.get("internal") or group.get("internal")) else {}),
         })
     model_id = model["id"]
     return {"id": model_id, "label": model["label"], "revision": model["revision"],

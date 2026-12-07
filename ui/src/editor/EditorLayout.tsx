@@ -1,20 +1,22 @@
 import React, {useEffect,useRef,useState} from 'react';
 import {Icon} from '../shared/Icon';
-import {Modal} from '../shared/Modal';
-import {builderHelp,fieldsHelp,filtersHelp} from './QueryHelp';
-import {clamp,PopupRect,popupGap,popupMinHeight,FloatingPane} from './FloatingPane';
+import {SidebarHelp} from './help/BuilderHelp';
+import type {GuideState} from './help/lessons';
+import {fieldsHelp,filtersHelp,sqlHelp} from './QueryHelp';
+import {clamp,PopupPanel,PopupRect,popupGap,popupMinHeight,FloatingPane} from './FloatingPane';
 import {Destination} from './useFieldDrag';
 
 const objectMinWidth=240;
 const popups={
   fields:{id:'fields-pane',title:'Fields',icon:'columns',width:504,minWidth:456,help:fieldsHelp},
   filters:{id:'filters-pane',title:'Filters',icon:'filter',width:400,minWidth:336,help:filtersHelp},
+  sql:{id:'sql-pane',title:'Preview SQL',icon:'code',width:640,minWidth:360,help:sqlHelp},
 } as const;
-const destinations=['fields','filters'] as const;
+const panelNames=['fields','filters','sql'] as const;
 type Workspace={width:number;height:number;objectsHeight:number;railWidth:number;canvasHeight:number};
 type PopupBounds={left:number;right:number;bottom:number};
 
-function popupDefaults(workspace:Workspace,bounds:PopupBounds,objectsWidth:number,compact:boolean,openPanels:Destination[]):Record<Destination,PopupRect> {
+function popupDefaults(workspace:Workspace,bounds:PopupBounds,objectsWidth:number,compact:boolean,openPanels:PopupPanel[]):Record<PopupPanel,PopupRect> {
   const {left,right,bottom}=bounds;
   const gap=12;
   const rightInset=compact?0:20;
@@ -26,25 +28,26 @@ function popupDefaults(workspace:Workspace,bounds:PopupBounds,objectsWidth:numbe
   const top=previewTop+52;
   const roomForPair=!compact && rightEdge-workspace.railWidth-objectsWidth>=popups.fields.width+gap+popups.filters.width;
   const defaultY=compact?top:Math.max(top,workspace.height*.23);
-  const panel=(key:Destination,y:number,h:number):PopupRect=>{
+  const panel=(key:PopupPanel,y:number,h:number):PopupRect=>{
     const width=Math.min(popups[key].width,Math.max(0,right-left));
     return {x:Math.max(left,rightEdge-width),y,width,height:h};
   };
   const fields=panel('fields',defaultY,columnsHeight);
   const filters=panel('filters',defaultY,filtersHeight);
-  if(roomForPair)return {fields:{...fields,x:filters.x-gap-fields.width},filters};
-  if(openPanels.length<2)return {fields,filters};
+  const sql=panel('sql',top+24,filtersHeight);
+  if(roomForPair)return {fields:{...fields,x:filters.x-gap-fields.width},filters,sql};
+  if(!openPanels.includes('fields') || !openPanels.includes('filters'))return {fields,filters,sql};
 
   const stackedHeight=Math.min(columnsHeight,bottom-top)-gap;
   if(stackedHeight>=2*popupMinHeight){
     const fieldsHeight=clamp(stackedHeight*.47,popupMinHeight,stackedHeight-popupMinHeight);
-    return {fields:panel('fields',top,fieldsHeight),filters:panel('filters',top+fieldsHeight+gap,stackedHeight-fieldsHeight)};
+    return {fields:panel('fields',top,fieldsHeight),filters:panel('filters',top+fieldsHeight+gap,stackedHeight-fieldsHeight),sql};
   }
   // In a short viewport, stagger the title bars so either window can be brought forward.
   const offset=46;
   const cascadeHeight=Math.min(filtersHeight,Math.max(popupMinHeight,bottom-top-offset));
   const cascadeTop=Math.max(popupGap,Math.min(top,bottom-cascadeHeight-offset));
-  return {fields:panel('fields',cascadeTop,cascadeHeight),filters:panel('filters',cascadeTop+offset,cascadeHeight)};
+  return {fields:panel('fields',cascadeTop,cascadeHeight),filters:panel('filters',cascadeTop+offset,cascadeHeight),sql};
 }
 
 function readObjectWidth(key:string) {
@@ -71,27 +74,26 @@ function PaneDivider({max,value,onResize}:{max:number;value:number;onResize(valu
     }}/>;
 }
 
+interface PanelContent {content:React.ReactNode;footer?:React.ReactNode;visible:boolean;highlight:boolean;acceptsDrop:boolean}
 interface LayoutProps {
-  library:React.ReactNode; newReport:boolean; editorSession:number;
-  panels:Record<Destination,{content:React.ReactNode;footer?:React.ReactNode;visible:boolean;highlight:boolean;acceptsDrop:boolean}>;
-  openPanels:Destination[]; togglePanel(panel:Destination):void; closePanel(panel:Destination):void; activatePanel(panel:Destination):void;
+  library:React.ReactNode; newReport:boolean; editorSession:number; guide:GuideState;
+  panels:Record<Destination,PanelContent> & {sql?:PanelContent};
+  openPanels:PopupPanel[]; togglePanel(panel:PopupPanel):void; closePanel(panel:PopupPanel):void; activatePanel(panel:PopupPanel):void;
   objectsCollapsed:boolean; toggleObjects():void;
-  panelButtons:React.MutableRefObject<Partial<Record<Destination,HTMLButtonElement|null>>>;
+  panelButtons:React.MutableRefObject<Partial<Record<PopupPanel,HTMLButtonElement|null>>>;
   canvasRef:React.RefObject<HTMLElement>;
 }
-export function EditorLayout({library,newReport,editorSession,panels,openPanels,togglePanel,closePanel,activatePanel,objectsCollapsed,
+export function EditorLayout({library,newReport,editorSession,guide,panels,openPanels,togglePanel,closePanel,activatePanel,objectsCollapsed,
   toggleObjects,panelButtons,canvasRef}:LayoutProps) {
   const key='report-builder.library.'+(newReport?'new-report-':'')+'objects-width';
   const [preferredWidth,setPreferredWidth]=useState(()=>readObjectWidth(key));
-  const [helpOpen,setHelpOpen]=useState(false);
   const [workspace,setWorkspace]=useState<Workspace>(()=>({
     width:document.documentElement.clientWidth,height:document.documentElement.clientHeight,objectsHeight:0,railWidth:0,canvasHeight:0,
   }));
   const layout=useRef<HTMLElement>(null);
   const objects=useRef<HTMLElement>(null);
   const rail=useRef<HTMLDivElement>(null);
-  const helpButton=useRef<HTMLButtonElement>(null);
-  const closeButtons=useRef<Partial<Record<Destination,HTMLButtonElement|null>>>({});
+  const closeButtons=useRef<Partial<Record<PopupPanel,HTMLButtonElement|null>>>({});
   const compact=workspace.width<=700;
   const maxObjects=Math.max(objectMinWidth,Math.floor(workspace.width*.4));
   const objectsWidth=Math.min(preferredWidth,maxObjects);
@@ -126,40 +128,48 @@ export function EditorLayout({library,newReport,editorSession,panels,openPanels,
 
   return <section ref={layout} className="build-report" aria-label="Build Dataset">
     <div ref={rail} className="builder-rail" role="group" aria-label="Builder sidebar">
-      <button type="button" className="secondary-btn" aria-expanded={!objectsCollapsed}
-        aria-controls="objects-pane" aria-label={objectsCollapsed?'Expand Objects':'Collapse Objects'}
-        data-library-zone="objects" title={objectsCollapsed?'Expand Objects':'Collapse Objects'} onClick={toggleObjects}>
-        <Icon name="layers" size={16}/>
-        <span className="objects-drop-label" aria-hidden="true">Drop to remove</span>
+      <div className="builder-rail-tools">
+        <button type="button" className="secondary-btn" data-help-topic="objects" aria-expanded={!objectsCollapsed}
+          aria-controls="objects-pane" aria-label={objectsCollapsed?'Expand Objects':'Collapse Objects'}
+          data-library-zone="objects" title={objectsCollapsed?'Expand Objects':'Collapse Objects'} onClick={toggleObjects}>
+          <Icon name="layers" size={16}/>
+          <span className="objects-drop-label" aria-hidden="true">Drop to remove</span>
+        </button>
+        {panelNames.map(panel=>{
+          const content=panels[panel];
+          if(!content)return null;
+          const {id,title,icon}=popups[panel];
+          const {visible,acceptsDrop,highlight}=content;
+          return <button key={panel} ref={button=>{panelButtons.current[panel]=button;}}
+            type="button" className="secondary-btn" aria-haspopup="dialog" aria-controls={id}
+            aria-expanded={visible} aria-label={title} title={title} data-help-topic={panel}
+            data-library-zone={acceptsDrop && highlight?panel:undefined} data-field-target={acceptsDrop && highlight || undefined}
+            onClick={e=>{
+              const trigger=e.currentTarget,previousFocus=document.activeElement;
+              togglePanel(panel);
+              if(!openPanels.includes(panel))requestAnimationFrame(()=>{
+                if(trigger.getAttribute('aria-expanded')==='true' && document.activeElement===previousFocus)
+                  closeButtons.current[panel]?.focus({preventScroll:true});
+              });
+            }}><Icon name={icon} size={16}/></button>;
+        })}
+      </div>
+      <button type="button" className="secondary-btn builder-rail-settings" aria-label="Settings" title="Settings" disabled>
+        <Icon name="settings" size={16}/>
       </button>
-      {destinations.map(panel=>{
-        const {id,title,icon}=popups[panel];
-        const {visible,acceptsDrop,highlight}=panels[panel];
-        return <button key={panel} ref={button=>{panelButtons.current[panel]=button;}}
-          type="button" className="secondary-btn" aria-haspopup="dialog" aria-controls={id}
-          aria-expanded={visible} aria-label={title} title={title}
-          data-library-zone={acceptsDrop && highlight?panel:undefined} data-field-target={acceptsDrop && highlight || undefined}
-          onClick={e=>{
-            const trigger=e.currentTarget,previousFocus=document.activeElement;
-            togglePanel(panel);
-            if(!openPanels.includes(panel))requestAnimationFrame(()=>{
-              if(trigger.getAttribute('aria-expanded')==='true' && document.activeElement===previousFocus)
-                closeButtons.current[panel]?.focus({preventScroll:true});
-            });
-          }}><Icon name={icon} size={16}/></button>;
-      })}
-      <button ref={helpButton} type="button" className="secondary-btn builder-rail-help" aria-label="Help"
-        aria-haspopup="dialog" title={builderHelp.title} onClick={()=>setHelpOpen(true)}><Icon name="help" size={16}/></button>
+      <SidebarHelp state={guide}/>
     </div>
     <aside ref={objects} id="objects-pane" className="builder-pane library-wrap" hidden={objectsCollapsed} {...{inert:objectsCollapsed?'':undefined}}
-      aria-label="Objects" data-library-zone={objectsCollapsed?undefined:'objects'} style={{'--pane-width':objectsWidth+'px'} as React.CSSProperties}>
+      aria-label="Objects" data-help-topic="objects" data-library-zone={objectsCollapsed?undefined:'objects'} style={{'--pane-width':objectsWidth+'px'} as React.CSSProperties}>
       <div id="library-contents" className="library-contents">{library}</div>
       {!objectsCollapsed && <PaneDivider value={objectsWidth} max={maxObjects} onResize={resizeObjects}/>}
       <span className="objects-drop-label">Drop to remove</span>
     </aside>
-    {destinations.map(panel=>{
+    {panelNames.map(panel=>{
+      const body=panels[panel];
+      if(!body)return null;
       const {id,title,icon,minWidth,help}=popups[panel];
-      const {content,footer,visible,acceptsDrop,highlight}=panels[panel];
+      const {content,footer,visible,acceptsDrop,highlight}=body;
       return <FloatingPane key={panel+'-'+editorSession} panel={panel} id={id} title={title} icon={icon}
         visible={visible} active={active===panel} initial={initial[panel]} bounds={bounds} minimumWidth={minWidth}
         simpleHeightLimit={simpleHeightLimit}
@@ -167,9 +177,5 @@ export function EditorLayout({library,newReport,editorSession,panels,openPanels,
         closeRef={button=>{closeButtons.current[panel]=button;}}
         onClose={()=>closePanel(panel)} onActivate={()=>activatePanel(panel)}>{content}</FloatingPane>;
     })}
-    {helpOpen && <Modal title={builderHelp.title} className="query-help-dialog" close={()=>{
-      setHelpOpen(false);
-      requestAnimationFrame(()=>helpButton.current?.focus({preventScroll:true}));
-    }}>{builderHelp.body}</Modal>}
   </section>;
 }

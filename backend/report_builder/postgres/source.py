@@ -3,7 +3,6 @@
 import json
 from contextlib import contextmanager, nullcontext, suppress
 from copy import deepcopy
-from datetime import datetime
 from functools import cached_property
 from pathlib import Path
 
@@ -12,6 +11,7 @@ from psycopg.conninfo import conninfo_to_dict
 from psycopg_pool import ConnectionPool
 
 from report_builder.csv_snapshot import CsvSnapshot
+from report_builder.editor_definition import editor_definition
 from report_builder.dataset_definition import (
     LEGACY_COMPANY, PREVIEW_LIMIT, InvalidDefinition, ModelChanged, ModelUnavailable,
     summary_fields, validate_definition, validate_measures,
@@ -60,17 +60,9 @@ def referenced_fields(raw):
     return {key for key in keys if not key.startswith("measure.")}
 
 
-def editor_filters(definition):
-    if "filters" not in definition:
-        return definition
-    return {**definition, "filters": [
-        {**rule, "op": "in" if rule["op"] == "eq" else "neq", "value": [rule["value"]]}
-        if rule["op"] in ("eq", "neq") and isinstance(rule["value"], str) else rule
-        for rule in definition["filters"]
-    ]}
-
-
 class PostgresSources:
+    query_type = Query
+
     def __init__(self, dsn, profile, snapshot=None):
         self.dsn = dsn
         self.source_label = "Live PPRODW" if conninfo_to_dict(dsn).get("dbname") == "pprodw_cognos" else "Live PostgreSQL"
@@ -82,6 +74,9 @@ class PostgresSources:
 
     def close(self):
         self.pool.close()
+
+    def load_catalog(self):
+        return loaded_catalog(self.path)
 
     @cached_property
     def snapshot(self):
@@ -139,7 +134,7 @@ class PostgresSources:
         return catalog
 
     def catalog(self, model_id=None):
-        catalog = loaded_catalog(self.path)
+        catalog = self.load_catalog()
         models = catalog["models"]
         summaries = [{"id": model["id"], "label": model["label"]} for model in models.values()]
         if "sales" not in models:
@@ -154,7 +149,7 @@ class PostgresSources:
                 "previewTimeoutSeconds": PREVIEW_TIMEOUT_SECONDS}
 
     def validate_custom(self, raw):
-        catalog = loaded_catalog(self.path)
+        catalog = self.load_catalog()
         model = catalog["models"].get(raw.get("source")) if isinstance(raw.get("source"), str) else None
         if not model or raw.get("catalogRevision") != model["revision"]:
             raise InvalidDefinition("Reopen the dataset to use its current PostgreSQL model.")
@@ -162,8 +157,22 @@ class PostgresSources:
                  "expression": raw.get("expression"), "aggregate": False}
         draft = validate_measures({"measure.custom": draft}, allow_sql=True)["measure.custom"]
         draft["expression"] = draft["expression"].strip() if isinstance(draft["expression"], str) else draft["expression"]
-        _, draft["aggregate"], _ = custom_expression(catalog, model, draft["expression"])
-        return draft
+        _, draft["aggregate"], references = custom_expression(catalog, model, draft["expression"])
+        return {**draft, **self._custom_sources(catalog, model, draft, references)}
+
+    @staticmethod
+    def _custom_sources(catalog, model, formula, references):
+        compatible = [model["id"]]
+        for target in catalog["models"].values():
+            if target["id"] == model["id"] or not references <= target["fields"].keys():
+                continue
+            try:
+                _, aggregate, resolved = custom_expression(catalog, target, formula["expression"])
+            except InvalidDefinition:
+                continue
+            if aggregate == formula["aggregate"] and resolved == references:
+                compatible.append(target["id"])
+        return {"sourceFields": sorted(references), "compatibleSources": sorted(compatible)}
 
     def _upgrade_sales(self, raw, model):
         if not model["legacySales"]:
@@ -221,31 +230,35 @@ class PostgresSources:
                 raise InvalidDefinition(f"Use no more than {limit} {key} in a dataset.")
         fields = source_fields(model)
         refs = referenced_fields(raw)
-        sql_refs = set()
+        formula_refs = {}
+        formula_errors = {}
         refreshed = raw.get("catalogRevision") != model["revision"]
         measures = raw.get("measures")
         if isinstance(measures, dict):
-            for formula in measures.values():
+            for identity, formula in measures.items():
                 if not isinstance(formula, dict) or "expression" not in formula:
                     continue
                 try:
                     _, aggregate, used = custom_expression(catalog, model, formula["expression"])
                 except InvalidDefinition as error:
-                    if refreshed and old:
-                        raise ModelChanged("Review the custom SQL after the model change. " + str(error)) from None
+                    if old:
+                        formula_errors[identity] = str(error)
+                        continue
                     raise
                 if aggregate is not formula.get("aggregate"):
                     raise InvalidDefinition("Reopen the custom field editor to check the formula.")
-                sql_refs.update(used)
-        refs.update(sql_refs)
-        current = {key: field_signature(catalog, model, key) for key in sorted(refs & model["fields"].keys())}
-        changes = [key for key in sorted(refs) if key not in current or
-                   (key in old and old[key] != current[key]) or (refreshed and key not in old)]
-        if changes:
-            names = ", ".join(changes[:6]) + (", …" if len(changes) > 6 else "")
-            if sql_refs.intersection(changes):
-                raise ModelChanged(f"Review the custom SQL after the model change. A referenced field changed: {names}.")
-            raise ModelChanged(f"Review these unavailable or changed fields: {names}.", fields=changes)
+                formula_refs[identity] = used
+        all_refs = refs.union(*formula_refs.values())
+        current = {key: field_signature(catalog, model, key) for key in sorted(all_refs & model["fields"].keys())}
+        changes = {key for key in all_refs if key not in current or
+                   (key in old and old[key] != current[key]) or (refreshed and key not in old)}
+        for identity, used in formula_refs.items():
+            if used & changes:
+                formula_errors[identity] = "Review the changed source fields: " + ", ".join(sorted(used & changes))
+        if changes or formula_errors:
+            affected = sorted(changes & refs)
+            message = "Review these unavailable or changed fields: " + ", ".join(affected[:6]) if affected else "Review the affected custom formulas."
+            raise ModelChanged(message, fields=affected, formulas=formula_errors)
         value = {k: v for k, v in raw.items() if k not in ("catalogRevision", "fieldBindings")}
         if value.get("mode") == "summary" and isinstance(value.get("fields"), list):
             aggs = value.get("aggregations", {})
@@ -259,35 +272,69 @@ class PostgresSources:
         output = definition["fields"] if definition["mode"] == "detail" else summary_fields(definition, fields)
         paths = {model["fields"][key]["via"] for key in output if key in fields}
         if sum(model["groups"][path].get("kind") == "membership" for path in paths) > 1:
-            raise InvalidDefinition("Use one produce-category relationship at a time in the output.")
+            raise InvalidDefinition("Use one membership relationship at a time in the output.")
         return model, {**definition, "catalogRevision": model["revision"], "fieldBindings": current}
 
     def definition(self, raw):
-        return self._resolve(loaded_catalog(self.path), raw)[1]
+        return self._resolve(self.load_catalog(), raw)[1]
+
+    def compile_dataset_sql(self, raw):
+        catalog = self.load_catalog()
+        model, definition = self._resolve(catalog, raw)
+        if not model:
+            raise InvalidDefinition("Virtual dataset SQL requires a PostgreSQL model.")
+        with self.connection() as connection:
+            return self.query_type(catalog, model).dataset_sql(connection, definition, source_fields(model))
+
+    def preview_sql(self, raw):
+        catalog = self.load_catalog()
+        model, definition = self._resolve(catalog, raw)
+        if not model:
+            raise InvalidDefinition("The CSV snapshot preview does not use SQL.")
+        query = self.query_type(catalog, model)
+        statement, _, order, _ = query.preview_statement(
+            definition, source_fields(model), 0, PREVIEW_LIMIT, ordered=False)
+        with self.connection() as connection:
+            return query.render_sql(connection, query.read_statement(statement, order))
 
     def editable_definition(self, raw):
-        model, definition = self._resolve(loaded_catalog(self.path), raw)
-        return editor_filters(definition) if model else self.snapshot.editable_definition(raw)
+        catalog = self.load_catalog()
+        model, definition = self._resolve(catalog, raw)
+        if not model:
+            return self.snapshot.editor_draft(raw)
+        labels = {field["id"]: field.get("outputLabel", field["label"]) for field in client_catalog(catalog, model)["fields"]}
+        draft = editor_definition(definition, source_fields(model), labels)
+        for formula in draft.get("measures", {}).values():
+            if "expression" in formula:
+                _, _, references = custom_expression(catalog, model, formula["expression"])
+                formula.update(self._custom_sources(catalog, model, formula, references))
+        return draft
 
     def open_definition(self, raw):
         try:
             definition = self.editable_definition(raw)
         except (ModelChanged, ModelUnavailable) as error:
-            return {"definition": raw, "repair": {"message": str(error), "fields": getattr(error, "fields", [])}}
+            return {"definition": raw, "repair": {"message": str(error), "fields": getattr(error, "fields", []),
+                                                   "formulas": getattr(error, "formulas", {})}}
         return {"definition": definition}
 
-    def repair_definition(self, raw, replacements):
-        catalog = loaded_catalog(self.path)
+    def repair_definition(self, raw, replacements, formula_edits=None):
+        catalog = self.load_catalog()
         if raw["source"] == "sales" and raw["version"] in (1, 2) and "sales" in catalog["models"]:
             raw = self._upgrade_sales(raw, catalog["models"]["sales"])
         try:
             self._resolve(catalog, raw)
         except ModelChanged as error:
             affected = set(error.fields)
+            formulas = set(error.formulas)
         else:
             raise ModelChanged("This dataset can already be edited. Reopen it to use the current model.")
-        if not affected or not isinstance(replacements, dict) or set(replacements) != affected:
+        if (not affected and not formulas) or not isinstance(replacements, dict) or set(replacements) != affected:
             raise InvalidDefinition("Choose a replacement for every field listed.")
+        if formula_edits is None:
+            formula_edits = {}
+        if not isinstance(formula_edits, dict) or set(formula_edits) != formulas:
+            raise InvalidDefinition("Review or remove each affected custom formula.")
         model = catalog["models"][raw["source"]]
         targets = list(replacements.values())
         if any(not isinstance(key, str) or key not in model["fields"] for key in targets):
@@ -311,25 +358,46 @@ class PostgresSources:
             for term in ("left", "right"):
                 if "field" in formula.get(term, {}):
                     formula[term]["field"] = rename(formula[term]["field"])
+        removed = set()
+        for identity, expression in formula_edits.items():
+            if expression is None:
+                removed.add(identity)
+                del draft["measures"][identity]
+            else:
+                _, aggregate, _ = custom_expression(catalog, model, expression)
+                draft["measures"][identity].update(expression=expression.strip(), aggregate=aggregate)
+        if removed:
+            draft["fields"] = [key for key in draft["fields"] if key not in removed]
+            for name in ("columnNames", "aggregations"):
+                for key in removed:
+                    draft.get(name, {}).pop(key, None)
+            for name in ("filters", "order"):
+                if name in draft:
+                    draft[name] = [item for item in draft[name] if item["field"] not in removed]
+            active = [item for item in draft.get("order", ()) if item.get("enabled", True)]
+            for priority, item in enumerate(active, 1):
+                item["priority"] = priority
         draft["catalogRevision"] = model["revision"]
-        draft["fieldBindings"] = {key: value for key, value in draft.get("fieldBindings", {}).items() if key not in affected}
-        definition = editor_filters(self._resolve(catalog, draft)[1])
-        return {"definition": definition}
+        # The user has explicitly reviewed every changed field and formula at this revision.
+        draft.pop("fieldBindings", None)
+        if not draft["fields"] and removed:
+            # Permit replacing the last output in the editor. Save and run still require an output.
+            return {"definition": draft}
+        return {"definition": self.editable_definition(draft)}
 
     def preview(self, raw, *, offset=0, limit=PREVIEW_LIMIT, now=None, range_=None, exact_total=False, read=None,
                 ordered=True):
-        catalog = loaded_catalog(self.path)
+        catalog = self.load_catalog()
         model, definition = self._resolve(catalog, raw)
         if not model:
             return {**self.snapshot.preview(definition, offset=offset, limit=limit, now=now, read=read, ordered=ordered),
                     "modelId": "sales"}
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= PREVIEW_LIMIT:
             raise InvalidDefinition("Invalid dataset page.")
-        now = now or datetime.now()
         window = date_window(model, range_)
         with self.connection(timeout=f"{PREVIEW_TIMEOUT_SECONDS}s", read=read) as connection:
             try:
-                return Query(catalog, model, now, window, cancellation=read).preview(
+                return self.query_type(catalog, model, now, window, cancellation=read).preview(
                     connection, definition, source_fields(model), offset, limit, exact_total=exact_total, ordered=ordered)
             except (psycopg.DataError, psycopg.errors.UndefinedFunction, psycopg.errors.DatatypeMismatch,
                     psycopg.errors.InvalidParameterValue, psycopg.errors.AmbiguousFunction, psycopg.errors.IndeterminateDatatype):
@@ -341,7 +409,7 @@ class PostgresSources:
     def choices(self, payload, *, read=None):
         if not isinstance(payload, dict):
             raise InvalidDefinition("Invalid value search.")
-        catalog = loaded_catalog(self.path)
+        catalog = self.load_catalog()
         models = catalog["models"]
         model_id = payload.get("source", next(iter(models)))
         if not isinstance(model_id, str):
@@ -358,4 +426,4 @@ class PostgresSources:
         if not is_dimension_field(model, model["fields"][key]):
             raise InvalidDefinition("Enter filter values directly for fact columns.")
         with self.connection(timeout="15s", read=read) as connection:
-            return Query(catalog, model, cancellation=read).choices(connection, key, query, offset)
+            return self.query_type(catalog, model, cancellation=read).choices(connection, key, query, offset)

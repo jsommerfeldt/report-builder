@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Catalog,CatalogLoader,datasetFields,fieldValueSource,LibraryClient,Preview,ReportClient,RequestError,resultLabel,SavedInfo,SavedReport,sourceColumn} from '../client';
 import {ReportBuilder} from '../editor/ReportBuilder';
+import {BuilderHelpHost} from '../editor/help/BuilderHelp';
 import {MembershipTotal,numericResult,resultCell} from '../preview/PreviewPane';
 import {Icon} from '../shared/Icon';
 import {ReportLibrary} from '../library/ReportLibrary';
@@ -9,10 +10,14 @@ import {ScheduleDraftStore} from '../library/scheduleDrafts';
 import {Modal} from '../shared/Modal';
 import {RunError,RunTime} from '../preview/PreviewControls';
 import {FieldRepair} from './FieldRepair';
+import {liveFactModels} from '../editor/factModels';
 
 type View={page:'reports'}|{page:'edit';modelId:string;report?:SavedReport}|{page:'run';report:SavedInfo};
 interface Props {catalog?:Catalog;loadCatalog?:CatalogLoader;client:ReportClient;library:LibraryClient;schedules:ScheduleDraftStore}
-export function ReportWorkspace({catalog:initialCatalog,loadCatalog,client,library,schedules}:Props) {
+export function ReportWorkspace(props:Props) {
+  return <BuilderHelpHost><WorkspaceViews {...props}/></BuilderHelpHost>;
+}
+function WorkspaceViews({catalog:initialCatalog,loadCatalog,client,library,schedules}:Props) {
   const [view,setView]=useState<View>({page:'reports'});
   const [location,setLocation]=useState('all');
   const [chooseModel,setChooseModel]=useState(false);
@@ -43,7 +48,7 @@ export function ReportWorkspace({catalog:initialCatalog,loadCatalog,client,libra
   return <>
     <ReportLibrary location={location} navigate={setLocation} library={library} schedules={schedules} client={client}
       catalogError={catalogError} retryCatalog={()=>setRetry(n=>n+1)}
-      onNew={catalog?()=>models.length>1?setChooseModel(true):start(catalog.starter.source):undefined}
+      onNew={catalog?()=>models.length>1 && !liveFactModels(catalog).length?setChooseModel(true):start(catalog.starter.source):undefined}
       onEdit={onEdit} onRun={report=>setView({page:'run',report})}/>
     {chooseModel && <Modal title="Choose a data model" close={()=>setChooseModel(false)}>
       <div className="model-options">{models.map(model=><button type="button" className="secondary-btn"
@@ -52,11 +57,11 @@ export function ReportWorkspace({catalog:initialCatalog,loadCatalog,client,libra
   </>;
 }
 
-function EditDataset({catalog,loadCatalog,client,modelId,report,folderId,onReports}:{
+export function EditDataset({catalog,loadCatalog,client,modelId,report,folderId,onReports}:{
   catalog?:Catalog;loadCatalog?:CatalogLoader;client:ReportClient;modelId:string;report?:SavedReport;
   folderId:string|null;onReports():void;
 }) {
-  const [editor,setEditor]=useState<{catalog:Catalog;report?:SavedReport}|null>(()=>loadCatalog || !catalog?null:{catalog,report});
+  const [editor,setEditor]=useState<{catalog:Catalog;report?:SavedReport;facts?:Catalog[]}|null>(()=>loadCatalog || !catalog?null:{catalog,report});
   const active=editor?.catalog;
   const editing=editor?.report;
   const [error,setError]=useState('');
@@ -66,12 +71,14 @@ function EditDataset({catalog,loadCatalog,client,modelId,report,folderId,onRepor
     let current=true;
     setError('');
     loadCatalog(modelId).then(async model=>{
+      const models=liveFactModels(model);
+      const facts=models.length?await Promise.all(models.map(id=>id===modelId?model:loadCatalog(id))):undefined;
       let next=report;
       if(report && !report.repair && report.definition.catalogRevision && report.definition.catalogRevision!==model.revision){
         next=await client.open(report.id);
         if(!next.repair && next.definition.catalogRevision!==model.revision)throw new Error('The data model changed while this dataset was opening. Retry to load the current model.');
       }
-      if(current)setEditor({catalog:model,report:next});
+      if(current)setEditor({catalog:model,report:next,facts});
     }).catch(e=>{
       if(current)setError(e instanceof Error?e.message:'The published data model could not be opened.');
     });
@@ -80,9 +87,10 @@ function EditDataset({catalog,loadCatalog,client,modelId,report,folderId,onRepor
   async function applyRepair(next:SavedReport) {
     const current=loadCatalog && next.definition.catalogRevision!==active?.revision?await loadCatalog(modelId):active;
     if(!current || next.definition.catalogRevision!==current.revision)throw new Error('The data model changed during this review. Reopen the dataset to try again.');
-    setEditor({catalog:current,report:{...next,repairPending:true}});
+    setEditor({catalog:current,report:{...next,repairPending:true},
+      facts:editor?.facts?.map(fact=>fact.id===current.id?current:fact)});
   }
-  if(active && !editing?.repair)return <ReportBuilder catalog={active} client={client} initialReport={editing} folderId={folderId} onReports={onReports}/>;
+  if(active && !editing?.repair)return <ReportBuilder catalog={active} facts={editor.facts} client={client} initialReport={editing} folderId={folderId} onReports={onReports}/>;
   return <><WorkspaceBar sourceLabel={active?.sourceLabel} onReports={onReports}/><main className="run-main">
     {report && <h1>{report.name}</h1>}
     {active && editing?.repair?<FieldRepair catalog={active} report={editing} client={client}

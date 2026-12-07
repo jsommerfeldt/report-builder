@@ -12,7 +12,7 @@ export type MeasureFormat = 'currency' | 'quantity' | 'percent';
 export type Measure = {name:string; format:MeasureFormat; left:AggregateTerm} & (
   {operator?:undefined;right?:undefined} | {operator:MeasureOperator;right:AggregateTerm | {constant:string}}
 );
-export type CustomField = {name:string; format:Field['kind']; expression:string; aggregate:boolean};
+export type CustomField = {name:string; format:Field['kind']; expression:string; aggregate:boolean; sourceFields?:string[]; compatibleSources?:string[]};
 export type Formula = Measure | CustomField;
 export type Measures = Record<string,Formula>;
 export function summarizes(formula:Formula|undefined) {
@@ -43,6 +43,7 @@ export interface Definition {
 export interface Field {
   id:string; entity:Entity; label:string; outputLabel?:string; kind:MeasureFormat | 'date' | 'datetime' | 'text'; measure:boolean;
   aliasOf?:string;
+  replacedBy?:string;
   aggregations?:NumericAggregation[]|null; membership?:boolean;
   valueLabels?:Record<string,string>; valueSources?:Record<string,string>;
   valueSuggestions?:boolean;
@@ -50,7 +51,7 @@ export interface Field {
   sqlReference?:string; custom?:boolean;
 }
 export function objectPickerFields(fields:Field[]) {
-  return fields.filter(field=>!field.aliasOf);
+  return fields.filter(field=>!field.aliasOf && !field.replacedBy);
 }
 export function datasetFields(fields:Field[],measures?:Measures):Field[] {
   if(!measures)return fields;
@@ -94,56 +95,75 @@ export interface Preview {
 }
 export interface SavedInfo { id: string; name: string; updated: string; revision: number; folderId?:string|null; deletedAt?:string }
 export interface SavedReport extends SavedInfo {
-  definition:Definition; repair?:{message:string;fields:string[]}; repairPending?:boolean;
+  definition:Definition; repair?:{message:string;fields:string[];formulas?:Record<string,string>}; repairPending?:boolean;
 }
 export type Overwrite = Pick<SavedInfo,'id'|'revision'>;
 export type Collision = Overwrite & {name:string};
 export interface Choices {values:string[]; total?:number; hasMore?:boolean}
+export type SqlToken=[text:string,kind:string|null];
 export type ValueLookup=(field:string,query:string,offset:number,signal?:AbortSignal)=>Promise<Choices>;
 export interface ReportClient {
+  canSave?:boolean;
+  publish?(report:SavedInfo):Promise<{datasetId:number;revision:number;aliases:Record<string,string>;exploreUrl:string}>;
+  validateCustom(payload:Pick<Definition,'source'|'catalogRevision'> & Pick<CustomField,'name'|'format'|'expression'>,
+    signal?:AbortSignal):Promise<CustomField>;
   values(field:string, query:string, offset:number, version?:Definition['version'],
     model?:Pick<Definition,'source'|'catalogRevision'|'filters'> & Pick<RunOptions,'dateRange'>,signal?:AbortSignal):Promise<Choices>;
   preview(d: Definition,options?:RunOptions,signal?:AbortSignal): Promise<Preview>;
+  previewSql?(definition:Definition,signal:AbortSignal):Promise<{sql:string;tokens?:SqlToken[]}>;
   list(): Promise<SavedInfo[]>;
   open(id: string): Promise<SavedReport>;
-  repair(report:SavedReport,replacements:Record<string,string>):Promise<SavedReport>;
+  repair(report:SavedReport,replacements:Record<string,string>,formulaEdits?:Record<string,string|null>):Promise<SavedReport>;
   save(name: string, d: Definition, existing: SavedInfo | null, overwrite?:Overwrite, folderId?:string|null): Promise<SavedReport>;
 }
 export class RequestError extends Error {
   constructor(public status: number, message: string, public overwriteTarget?:Collision,
     public action?:'retry'|'range',public code?:string) { super(message); }
 }
-export async function request<T>(path: string, method = 'GET', body?: unknown,signal?:AbortSignal,keepalive=false): Promise<T> {
-  const res = await fetch('/api/' + path, {
-    method, credentials: 'same-origin', cache: 'no-store',signal,keepalive,
-    headers: body === undefined ? {} : {'Content-Type': 'application/json'},
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const payload = await res.json().catch(() => ({}));
-    throw new RequestError(res.status, payload.error || 'The request could not be completed.',payload.overwriteTarget,payload.action,payload.code);
-  }
-  return res.json();
+export function apiTransport(base:string,csrf?:string) {
+  return async function send<T>(path:string,method='GET',body?:unknown,signal?:AbortSignal,keepalive=false):Promise<T> {
+    const headers:Record<string,string>={};
+    if(body!==undefined)headers['Content-Type']='application/json';
+    if(csrf && method!=='GET')headers['X-CSRFToken']=csrf;
+    const res=await fetch(base+path,{
+      method,credentials:'same-origin',cache:'no-store',signal,keepalive,headers,
+      body:body===undefined?undefined:JSON.stringify(body),
+    });
+    if(!res.ok){
+      const payload=await res.json().catch(()=>({}));
+      throw new RequestError(res.status,payload.error || payload.message || 'The request could not be completed.',
+        payload.overwriteTarget,payload.action,payload.code);
+    }
+    return res.json();
+  };
 }
-async function cancellableRead<T>(cancelPath:string,send:(id:string)=>Promise<T>,signal?:AbortSignal):Promise<T> {
+export const request=apiTransport('/api/');
+async function cancellableRead<T>(cancelPath:string,send:(id:string)=>Promise<T>,signal?:AbortSignal,transport=request):Promise<T> {
   signal?.throwIfAborted();
   const requestId=crypto.randomUUID();
-  const cancel=()=>{void request(cancelPath,'POST',{requestId},undefined,true).catch(()=>{});};
+  const cancel=()=>{void transport(cancelPath,'POST',{requestId},undefined,true).catch(()=>{});};
   signal?.addEventListener('abort',cancel,{once:true});
   try{return await send(requestId);}
   finally{signal?.removeEventListener('abort',cancel);}
 }
-export const pilotClient: ReportClient = {
-  values: (field,query,offset,version,model,signal) => cancellableRead('values/cancel',
-    requestId=>request<Choices>('values','POST',{field,query,offset,version,requestId,...model},signal),signal),
-  preview: (definition,options,signal) => cancellableRead('preview/cancel',
-    requestId=>request<Preview>('preview','POST',{definition,...options,requestId},signal),signal),
-  list: async () => (await request<{reports: SavedInfo[]}>('reports')).reports,
-  open: id => request('reports/' + id),
-  repair: (report,replacements) => request('reports/'+report.id+'/repair','POST',{revision:report.revision,replacements}),
-  save: (name, definition, existing, overwrite, folderId) => existing
-    ? request('reports/' + existing.id, 'PUT', {name, definition, revision: existing.revision,overwrite})
-    : request('reports', 'POST', {name, definition,overwrite,folderId}),
+export function createReportClient(send:typeof request):ReportClient {
+  return {
+    validateCustom:(payload,signal)=>send('custom-field','POST',payload,signal),
+    values: (field,query,offset,version,model,signal) => cancellableRead('values/cancel',
+      requestId=>send<Choices>('values','POST',{field,query,offset,version,requestId,...model},signal),signal,send),
+    preview: (definition,options,signal) => cancellableRead('preview/cancel',
+      requestId=>send<Preview>('preview','POST',{definition,...options,requestId},signal),signal,send),
+    list: async () => (await send<{reports: SavedInfo[]}>('reports')).reports,
+    open: id => send('reports/' + id + '?view=editor'),
+    repair: (report,replacements,formulaEdits) => send('reports/'+report.id+'/repair','POST',{revision:report.revision,replacements,formulaEdits}),
+    save: (name, definition, existing, overwrite, folderId) => existing
+      ? send('reports/' + existing.id, 'PUT', {name, definition, revision: existing.revision,overwrite})
+      : send('reports', 'POST', {name, definition,overwrite,folderId}),
+  };
+}
+export const pilotClient:ReportClient={
+  ...createReportClient(request),
+  previewSql:(definition,signal)=>request('preview/sql','POST',definition,signal),
 };
 
 export const loadCatalog:CatalogLoader=modelId=>request(modelId?'catalog?model='+encodeURIComponent(modelId):'catalog');

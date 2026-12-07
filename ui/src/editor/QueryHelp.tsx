@@ -1,15 +1,10 @@
 import React from 'react';
 import {QueryModeExamples} from './QueryModeExamples';
 
-export const builderHelp={
-  title:'Dataset builder help',
+export const sqlHelp={
+  title:'Preview SQL Help',
   body:<div className="query-help-content">
-    <ol className="query-help-list">
-      <li>In <strong>Objects</strong>, search using table and field names in any order. Open <strong>Fields</strong> to reorder or summarize your selections.</li>
-      <li>Drag a field to <strong>Filters</strong> to choose which rows to keep. Drag a column or filter back onto <strong>Objects</strong> to remove it.</li>
-      <li>Use <strong>Run preview</strong> under the <strong>Preview Dataset</strong> tab to see results. The same bar shows how much time is left during a timed preview.</li>
-      <li>Open the <strong>Save Dataset</strong> tab to name and save your setup.</li>
-    </ol>
+    <p>Use <strong>Copy</strong> at the bottom of the pane to copy the query for your current PostgreSQL draft.</p>
   </div>,
 };
 
@@ -20,7 +15,8 @@ export const fieldsHelp={
       <li>Pick fields in <strong>Objects</strong> and choose <strong>Run preview</strong> to see your results.</li>
       <li>Drag a field up or down to change its column <strong>Position</strong> in <strong>Preview Dataset</strong>.</li>
       <li>To sort a saved run, turn off <strong>Simple</strong>. Turn on <strong>Sort</strong> for a field and choose a <strong>Direction</strong>. <strong>Priority 1</strong> sorts first.</li>
-      <li>Use <strong>Summarize…</strong> to turn a column into a measure. In PostgreSQL datasets, use <strong>Add Custom</strong> to write a SQL expression. Check <strong>Data Model</strong> for table and column names.</li>
+      <li>Select a numeric field in Objects or drag it into Fields or Preview to sum it. In <strong>Edit measure</strong>, turn off <strong>Summarize</strong> and apply to get the source values back.</li>
+      <li>Use <strong>Custom Column</strong> for a calculation that uses multiple fields.</li>
     </ul>
     <details className="query-help-more">
       <summary>See an example with sales by state</summary>

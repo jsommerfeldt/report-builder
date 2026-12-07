@@ -1,19 +1,22 @@
-"""Compile validated dataset definitions into bounded, read-only PostgreSQL queries."""
+"""Compile validated dataset definitions into read-only PostgreSQL queries."""
 
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
+from hashlib import sha256
+import re
 
-from psycopg import sql
+from psycopg import ClientCursor, sql
 
 from report_builder.dataset_definition import (
-    InvalidDefinition, ModelChanged, dataset_fields, filter_operand, measure_summarizes, relative_range, summary_fields,
+    InvalidDefinition, ModelChanged, dataset_fields, filter_operand, measure_summarizes, relative_offsets, summary_fields,
 )
 from report_builder.postgres.catalog import (
-    CatalogError, database_scope, key_check, read_inventory, special_token, unique_key,
+    CatalogError, database_scope, key_check, lookup_key, read_inventory, special_token, unique_key,
 )
 from report_builder.postgres.custom_sql import OUTPUT_TYPES, custom_expression
 from report_builder.postgres.preview_range import date_range
+from report_builder.editor_definition import legacy_measure_ids
 
 
 def ident(*names):
@@ -23,6 +26,20 @@ def ident(*names):
 
 def relation(table):
     return ident(table["schema"], table["name"])
+
+
+def published_name(field_id):
+    name = field_id.replace(".", "__")
+    # Use the readable spelling only when the first "__" decodes to the original separator.
+    if len(name) <= 63 and re.fullmatch(r"[a-z][a-z0-9_]*", name) and name.replace("__", ".", 1) == field_id:
+        return name
+    # This namespace has no "__" and fits PostgreSQL's 63-byte identifier limit.
+    return "f_" + sha256(field_id.encode("ascii")).hexdigest()[:60]
+
+
+def published_names(definition, source_fields, ids):
+    identities = legacy_measure_ids(definition, source_fields)
+    return {key: published_name(identities.get(key, key)) for key in ids}
 
 
 def display_value(value):
@@ -40,6 +57,8 @@ def and_all(expressions):
 
 
 class Query:
+    choices_from_facts = False
+
     def __init__(self, catalog, model, now=None, window=None, *, cancellation=None):
         self.catalog, self.model = catalog, model
         self.tables, self.groups, self.fields = catalog["tables"], model["groups"], model["fields"]
@@ -48,11 +67,17 @@ class Query:
         self.params = {}
         self.roles = {self.root}
         self.required = {self.root: set(model["grain"])}
-        self.now = now or datetime.now()
+        self.now = now  # Preview supplies its run time. Published SQL uses PostgreSQL's clock.
         self.window = window
         self.cancellation = cancellation
+        self.publishing = False
 
     def param(self, value):
+        if self.publishing and isinstance(value, str) and any(mark in value for mark in ("{{", "{%", "{#")):
+            # Superset can template virtual SQL before asking PostgreSQL for its columns.
+            # Preserve literal filter/expression text even on a host with templating enabled.
+            encoded = sql.Literal(value.encode("utf-8").hex())
+            return sql.SQL("pg_catalog.convert_from(pg_catalog.decode({}, 'hex'), 'UTF8')").format(encoded)
         key = f"p{len(self.params)}"
         self.params[key] = value
         return sql.Placeholder(key)
@@ -64,6 +89,7 @@ class Query:
             group = self.groups[role]
             pairs = group["pairs"]
             self.required[role].update(right for _, right in pairs)
+            self.required[role].update(group.get("constants", {}))
             self.require(group["from"], *(left for left, _ in pairs))
 
     def table(self, role):
@@ -111,10 +137,15 @@ class Query:
 
     def on(self, role, target_alias):
         group = self.groups[role]
-        return and_all([
+        pairs = [
             sql.SQL("{} = {}").format(self.column(group["from"], left), ident(target_alias, right))
             for left, right in group["pairs"]
-        ])
+        ]
+        return and_all(pairs + self.fixed_join_conditions(role, target_alias))
+
+    def fixed_join_conditions(self, role, alias):
+        return [sql.SQL("{} = {}").format(ident(alias, name), self.param(value))
+                for name, value in self.groups[role].get("constants", {}).items()]
 
     def from_tables(self, expanded=None):
         source = sql.SQL("scoped_facts") if self.window else relation(self.table(self.root))
@@ -152,9 +183,24 @@ class Query:
             ident(field["column"]), *map(self.param, self.window), query)
 
     def read(self, connection, query, *, order=()):
+        statement = self.read_statement(query, order)
+        self.check_source(connection)
+        return self.data_rows(connection, statement)
+
+    def read_statement(self, query, order):
         statement = self.ranged_read(query)
         if order:
             statement += sql.SQL(" ORDER BY {} ").format(sql.SQL(", ").join(order))
+        return statement
+
+    def data_rows(self, connection, statement):
+        return connection.execute(statement, self.params).fetchall()
+
+    def render_sql(self, connection, statement):
+        with ClientCursor(connection) as cursor:
+            return cursor.mogrify(statement, self.params)
+
+    def check_source(self, connection):
         self.check_cancelled()
         self.check_database(connection)
         required = self.required_tables()
@@ -162,7 +208,6 @@ class Query:
         self.check_cancelled()
         self.check_inventory(connection, required, read_inventory(connection, tables))
         self.check_cancelled()
-        return connection.execute(statement, self.params).fetchall()
 
     def check_cancelled(self):
         if self.cancellation:
@@ -198,7 +243,7 @@ class Query:
             reverse = group["kind"] == "membership"
             owner, referenced = (target, parent) if reverse else (parent, target)
             pairs = [pair[::-1] for pair in group["pairs"]] if reverse else group["pairs"]
-            columns = [right for _, right in pairs]
+            columns = lookup_key(group) if group["kind"] == "lookup" else [right for _, right in pairs]
             if not unique_key(live[referenced["id"]], columns):
                 raise ModelChanged(f"{group['label']} has a changed join key. Synchronize the data models.")
             if group["evidence"] == "constraint" and {"table": referenced["id"], "pairs": pairs} not in live[owner["id"]]["foreignKeys"]:
@@ -211,16 +256,23 @@ class Query:
         parsed = filter_operand(field, value)
         return date.fromisoformat(parsed) if field.kind == "date" else parsed
 
+    def relative_bounds(self, period):
+        if period["unit"] == "hours":
+            anchor = self.param(self.now) if self.now is not None else sql.SQL("LOCALTIMESTAMP")
+            shift = sql.SQL("({} + {} * INTERVAL '1 hour')")
+        else:
+            anchor = self.param(self.now.date()) if self.now is not None else sql.SQL("CURRENT_DATE")
+            shift = sql.SQL("({} + {}::integer)")
+        return [shift.format(anchor, self.param(offset)) if offset else anchor for offset in relative_offsets(period)]
+
     def predicate(self, expr, field, rule):
         op, value = rule["op"], rule["value"]
         blank = sql.SQL("({} IS NULL OR {} = '')").format(expr, expr) if field.kind == "text" else sql.SQL("{} IS NULL").format(expr)
         if op == "blank":
             return blank
         if op == "relative":
-            start, end = relative_range(field, value, self.now)
-            if field.kind == "date":
-                start, end = date.fromisoformat(start), date.fromisoformat(end)
-            return sql.SQL("({} >= {} AND {} < {})").format(expr, self.param(start), expr, self.param(end))
+            start, end = self.relative_bounds(value)
+            return sql.SQL("({} >= {} AND {} < {})").format(expr, start, expr, end)
         insensitive = field.kind == "text" and not rule.get("caseSensitive")
         # Apply the database default locale for case conversion, then use deterministic equality.
         lower = sql.SQL("lower({} COLLATE pg_catalog.\"default\") COLLATE pg_catalog.\"C\"")
@@ -353,7 +405,7 @@ class Query:
             if self.groups[role].get("kind") == "membership":
                 membership.setdefault(role, []).append(key)
         if len(membership) > 1:
-            raise InvalidDefinition("Use one produce-category relationship at a time in the output.")
+            raise InvalidDefinition("Use one membership relationship at a time in the output.")
         input_filters, output_filters = [], []
         aliases = {key: ident(f"c{index}") for index, key in enumerate(ids)}
         for rule in definition.get("filters", []):
@@ -394,7 +446,32 @@ class Query:
         ]
         return statement, ids, membership, (output_filters, primary_order + order, aliases)
 
-    def preview(self, connection, definition, fields, offset, limit, *, exact_total=False, ordered=True):
+    def dataset_sql(self, connection, definition, fields):
+        self.publishing = True
+        select, ids, _, (filters, _, aliases) = self.select(definition, fields, ordered=False)
+        names = published_names(definition, fields, ids)
+        columns = []
+        for key in ids:
+            value = aliases[key]
+            field = self.fields.get(key, {})
+            members = field.get("special", {}).get("values", ())
+            method = definition.get("aggregations", {}).get(key) if definition["mode"] == "summary" else None
+            if members and method not in ("count", "unique"):
+                temporal = field["kind"] in ("date", "datetime")
+                cases = [sql.SQL("WHEN {} THEN {}").format(
+                    self.param(special_token(member["key"])), sql.SQL("NULL") if temporal else self.param(member["label"]))
+                    for member in members]
+                value = sql.SQL("(CASE {} {} ELSE {} END)").format(value, sql.SQL(" ").join(cases), value)
+                if temporal:
+                    value = sql.SQL("{}::pg_catalog.{}").format(value, sql.Identifier(OUTPUT_TYPES[field["kind"]]))
+            columns.append(sql.SQL("{} AS {}").format(value, ident(names[key])))
+        statement = sql.SQL("SELECT {} FROM ({}) AS dataset").format(sql.SQL(", ").join(columns), select)
+        if filters:
+            statement += sql.SQL(" WHERE {}").format(and_all(filters))
+        self.check_source(connection)
+        return {"sql": self.render_sql(connection, statement), "aliases": names}
+
+    def preview_statement(self, definition, fields, offset, limit, *, exact_total=False, ordered=True):
         select, ids, membership, (filters, order, aliases) = self.select(definition, fields, ordered=ordered)
         result = {"fields": ids, "limit": limit, "modelId": self.model["id"], "catalogRevision": self.model["revision"]}
         for key in ("columnNames", "measures"):
@@ -408,7 +485,7 @@ class Query:
         sort = sql.SQL("ORDER BY {}").format(sql.SQL(", ").join(order)) if order else sql.SQL("")
         matched = sql.SQL("MATERIALIZED" if exact_total else "NOT MATERIALIZED")
         query = sql.SQL(
-            "WITH results AS ({}), matched AS {} (SELECT * FROM results WHERE {}), "
+            "WITH results AS (\n  {}\n),\nmatched AS {} (SELECT * FROM results WHERE {}),\n"
             "page AS (SELECT TRUE AS present, * FROM matched {} LIMIT {} OFFSET {})"
         ).format(select, matched, and_all(filters), sort, self.param(limit + 1), self.param(offset))
         # Return the displayed page and totals in one read.
@@ -416,18 +493,23 @@ class Query:
         grand = sql.SQL("NULL::text[]")
         has_aggregates = any(measure_summarizes(m) for m in result.get("measures", {}).values()) or result.get("aggregations")
         if membership and definition["mode"] == "summary" and has_aggregates:
-            totals = Query(self.catalog, self.model, self.now)
+            totals = Query(self.catalog, self.model, self.now, self.window, cancellation=self.cancellation)
             totals.params = self.params
             statement, total_keys, _, _ = totals.select(definition, fields, totals=True)
-            query += sql.SQL(", totals AS ({})").format(statement)
+            query += sql.SQL(",\ntotals AS ({})").format(statement)
             values = sql.SQL(", ").join(sql.SQL("{}::text").format(ident(f"c{index}")) for index in range(len(total_keys)))
             grand = sql.SQL("CASE WHEN page.present THEN (SELECT ARRAY[{}] FROM totals) END").format(values)
         count = sql.SQL("(SELECT count(*) FROM matched)" if exact_total else "NULL::bigint")
         query += sql.SQL(
-            " SELECT page.*, {} AS total, {} AS grand FROM (SELECT 1) anchor LEFT JOIN page ON TRUE"
+            "\nSELECT page.*, {} AS total, {} AS grand FROM (SELECT 1) anchor LEFT JOIN page ON TRUE"
         ).format(count, grand)
+        return query, result, order, total_keys
+
+    def preview(self, connection, definition, fields, offset, limit, *, exact_total=False, ordered=True):
+        query, result, order, total_keys = self.preview_statement(
+            definition, fields, offset, limit, exact_total=exact_total, ordered=ordered)
         rows = self.read(connection, query, order=order)
-        result["rows"] = [[display_value(cell) for cell in row[1:1 + len(aliases)]] for row in rows[:limit] if row[0]]
+        result["rows"] = [[display_value(cell) for cell in row[1:1 + len(result["fields"])]] for row in rows[:limit] if row[0]]
         result["hasMore"] = len(rows) > limit
         if exact_total:
             result["total"] = rows[0][-2]
@@ -449,7 +531,7 @@ class Query:
         field = self.fields[field_id]
         role = field["via"]
         table = self.table(role)
-        expr = self.format_value(field, self.column(role, field["column"]))
+        expr = self.value(field_id)
         search = self.param(query.strip())
         display = sql.SQL("value::text")
         conditions = [sql.SQL("strpos(lower({}), lower({}::text)) > 0").format(display, search)]
@@ -458,19 +540,29 @@ class Query:
                                       " OR strpos(lower({}::text), lower({}::text)) > 0))")
                               .format(self.param(special_token(special["key"])), self.param(special["label"]), search,
                                       self.param(special["raw"]), search))
-        source = sql.SQL("WITH choices AS (SELECT DISTINCT {} AS value FROM {} AS {}) ").format(
-            expr, relation(table), ident(self.aliases[role]))
+        if self.choices_from_facts:
+            expansion = (role, [field_id]) if self.groups[role].get("kind") == "membership" else None
+            from_clause = self.from_tables(expansion)
+        else:
+            from_clause = sql.SQL("{} AS {}").format(relation(table), ident(self.aliases[role]))
+            if fixed := self.fixed_join_conditions(role, self.aliases[role]):
+                from_clause += sql.SQL(" WHERE {}").format(and_all(fixed))
+        source = sql.SQL("WITH choices AS (SELECT DISTINCT {} AS value FROM {}) ").format(expr, from_clause)
         matched = sql.SQL(" FROM choices WHERE value IS NOT NULL AND value::text <> '' AND ({})").format(sql.SQL(" OR ").join(conditions))
         listing = sql.SQL("SELECT value") + matched + sql.SQL(" ORDER BY value LIMIT 51 OFFSET {}").format(self.param(offset))
         names = [field["column"]]
+        names.extend(self.groups[role].get("constants", {}))
         if special := field.get("special"):
             names.append(special["key"])
-        self.check_cancelled()
-        self.check_database(connection)
-        self.check_cancelled()
-        current = read_inventory(connection, {table["id"]: table}).get(table["id"])
-        self.check_columns(table, current, names)
-        self.check_cancelled()
-        rows = connection.execute(source + listing, self.params).fetchall()
+        if self.choices_from_facts:
+            self.check_source(connection)
+        else:
+            self.check_cancelled()
+            self.check_database(connection)
+            self.check_cancelled()
+            current = read_inventory(connection, {table["id"]: table}).get(table["id"])
+            self.check_columns(table, current, names)
+            self.check_cancelled()
+        rows = self.data_rows(connection, source + listing)
         values = [display_value(row[0]) for row in rows[:50] if row[0] is not None]
         return {"values": values, "hasMore": len(rows) > 50}

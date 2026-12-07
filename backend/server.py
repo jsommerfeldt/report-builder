@@ -170,6 +170,15 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
             return preview_response(snapshot.preview(options["definition"], range_=options.get("dateRange"),
                                                      exact_total=options.get("exactTotal") is True, read=read, ordered=False))
 
+    @api.post("/preview/sql")
+    def preview_sql():
+        if not hasattr(snapshot, "preview_sql"):
+            raise InvalidDefinition("The CSV snapshot preview does not use SQL.")
+        from report_builder.postgres.sql_display import preview_sql_tokens
+
+        statement = snapshot.preview_sql(dataset_payload())
+        return jsonify(sql=statement, tokens=preview_sql_tokens(statement))
+
     @api.post("/values")
     def field_values():
         payload = dataset_payload()
@@ -218,14 +227,27 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
         reports.delete_trashed_report(str(rid), request.get_json())
         return jsonify(ok=True)
 
+    def requested_report_revision(rid):
+        revision = request.args.get("revision", "")
+        if not re.fullmatch(r"[0-9]{1,10}", revision):
+            raise InvalidDefinition("Invalid dataset revision.")
+        record = reports.get(str(rid))
+        check_revision(record, int(revision))
+        return record
+
+    @api.get("/reports/<uuid:rid>/sql")
+    def report_sql(rid):
+        record = requested_report_revision(rid)
+        if not hasattr(snapshot, "compile_dataset_sql"):
+            raise InvalidDefinition("Virtual dataset SQL requires a PostgreSQL model.")
+        return jsonify(revision=record["revision"], **snapshot.compile_dataset_sql(record["definition"]))
+
     @api.get("/reports/<uuid:rid>/results")
     def report_results(rid):
         raw_offset = request.args.get("offset", "0")
-        revision = request.args.get("revision", "")
-        if not re.fullmatch(r"[0-9]{1,10}", raw_offset) or not re.fullmatch(r"[0-9]{1,10}", revision):
+        if not re.fullmatch(r"[0-9]{1,10}", raw_offset):
             raise InvalidDefinition("Invalid dataset page or revision.")
-        record = reports.get(str(rid))
-        check_revision(record, int(revision))
+        record = requested_report_revision(rid)
         date_range = ({"from": request.args.get("from"), "through": request.args.get("through")}
                       if "from" in request.args or "through" in request.args else None)
         with reads.start(read_token(request.args.get("requestId"))) as read:
@@ -237,6 +259,8 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
         record = reports.get(str(rid))
         if hasattr(snapshot, "open_definition"):
             return jsonify({**record, **snapshot.open_definition(record["definition"])})
+        if request.args.get("view") == "editor":
+            return jsonify({**record, "definition": snapshot.editor_draft(record["definition"])})
         return jsonify({**record, "definition": snapshot.editable_definition(record["definition"])})
 
     @api.post("/reports/<uuid:rid>/repair")
@@ -248,7 +272,8 @@ def make_app(snapshot, reports, assets: Path, key, origin=ORIGIN):
             raise InvalidDefinition("Invalid field replacement.")
         record = reports.get(str(rid))
         check_revision(record, payload.get("revision"))
-        return jsonify({**record, **snapshot.repair_definition(record["definition"], payload.get("replacements"))})
+        return jsonify({**record, **snapshot.repair_definition(record["definition"], payload.get("replacements"),
+                                                               payload.get("formulaEdits", {}))})
 
     @api.post("/reports")
     def create_report():

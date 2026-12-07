@@ -4,8 +4,8 @@ import {Icon} from '../shared/Icon';
 import {ReorderMotion} from '../shared/ReorderMotion';
 import {showPreviewInsertionLine} from './previewInsertionLine';
 import {EditableColumnName} from '../shared/EditableColumnName';
-import {HistoryButton,RunError,RunTime} from './PreviewControls';
-import {DropField,fieldDropTarget} from '../editor/useFieldDrag';
+import {HistoryButton,RunError} from './PreviewControls';
+import {Destination,DropField,fieldDropTarget,sidebarDropPane} from '../editor/useFieldDrag';
 
 const dollars = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD'});
 const quantity = new Intl.NumberFormat('en-US', {maximumFractionDigits:4});
@@ -36,13 +36,15 @@ export function MembershipTotal(props:MembershipTotalProps) {
   return <tfoot><MembershipTotalRow {...props}/></tfoot>;
 }
 interface Props { data: Preview | null; outputIds:string[]; byId: Record<string, Field>; busy: boolean; error:Error|null;
-  ranAt?:string;stale:boolean;cancelled:boolean;canRun:boolean;run():void;cancel():void;
+  stale:boolean;cancelled:boolean;canRun:boolean;run():void;cancel():void;
   onUndo?:()=>void;onRedo?:()=>void;
-  catalog:Catalog; columnNames?:ColumnNames; active:boolean;
+  catalog:Catalog; columnNames?:ColumnNames;
   timeout?:React.ReactNode;
   rename(field:Field,name:string):void;
   move(id:string,anchor:string,after:boolean):void;
   drop:DropField;
+  onInteraction(field:string|null):void;
+  onHover(panel:Destination|null):void;
   hasFields: boolean; }
 
 const PreviewRows=React.memo(function PreviewRows({data,outputIds,byId}:Pick<Props,'data'|'outputIds'|'byId'>) {
@@ -55,8 +57,8 @@ const PreviewRows=React.memo(function PreviewRows({data,outputIds,byId}:Pick<Pro
     })}</tr>)}</tbody>;
 });
 
-export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,busy,error,hasFields,move,rename,drop,
-  ranAt,stale,cancelled,canRun,run,cancel,timeout,onUndo,onRedo}:Props) {
+export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,busy,error,hasFields,move,rename,drop,onInteraction,onHover,
+  stale,cancelled,canRun,run,cancel,timeout,onUndo,onRedo}:Props) {
   const canvas=useRef<HTMLDivElement>(null);
   const table=useRef<HTMLTableElement>(null);
   const [widths,setWidths]=useState<Record<string,number>>({});
@@ -64,22 +66,25 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
   const moving=useRef<{pointer:number;x:number;y:number;id:string;grip:number;motion:ReorderMotion|null}|null>(null);
   const dragged=useRef(false);
   const insertion=useRef<HTMLDivElement|null>(null);
-  const objectsDrop=useRef<HTMLElement|null>(null);
+  const externalDrop=useRef<HTMLElement|null>(null);
   const membership=ids.some(id=>byId[id].membership);
   function clearInsertion(){
     insertion.current?.remove();
     insertion.current=null;
   }
-  function highlightObjects(target:HTMLElement|null){
-    if(target===objectsDrop.current)return;
-    objectsDrop.current?.classList.remove('library-drop-hover');
-    objectsDrop.current=target;
+  function highlightExternalDrop(target:HTMLElement|null){
+    if(target===externalDrop.current)return;
+    externalDrop.current?.classList.remove('library-drop-hover');
+    externalDrop.current=target;
     target?.classList.add('library-drop-hover');
   }
-  function cancelMove(){
-    moving.current?.motion?.finish(true);moving.current=null;
+  function cancelMove(notify=true){
+    if(!moving.current)return;
+    moving.current.motion?.finish(true);moving.current=null;
     clearInsertion();
-    highlightObjects(null);
+    highlightExternalDrop(null);
+    onHover(null);
+    if(notify)onInteraction(null);
   }
   const canMove=ids.length>1;
   useEffect(()=>{
@@ -98,12 +103,14 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
     if(movedSideways || Math.abs(e.clientY-start.y)>=5)dragged.current=true;
     if(!dragged.current)return;
     const target=fieldDropTarget(e.clientX,e.clientY);
-    highlightObjects(target?.dataset.libraryZone==='objects'?target:null);
+    const zone=target?.dataset.libraryZone;
+    onHover(sidebarDropPane(target));
+    highlightExternalDrop(zone==='objects' || zone==='fields' || zone==='filters'?target:null);
     if(!canMove || (!start.motion && !movedSideways))return;
     const bounds=scroll.getBoundingClientRect();
     const heads=Array.from(t.tHead.querySelectorAll<HTMLTableCellElement>('th[data-preview-field]'));
     const rect=heads[0].getBoundingClientRect();
-    if(objectsDrop.current || e.clientY<Math.max(rect.top,bounds.top) || e.clientY>Math.min(rect.bottom,bounds.bottom) ||
+    if(externalDrop.current || e.clientY<Math.max(rect.top,bounds.top) || e.clientY>Math.min(rect.bottom,bounds.bottom) ||
         e.clientX<bounds.left || e.clientX>bounds.right){
       start.motion?.finish(false);start.motion=null;clearInsertion();return;
     }
@@ -139,9 +146,6 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
   const previewStatus=busy?'Running preview…':cancelled?'Preview canceled':stale?'Needs refresh':'Up to date';
   const preview=<>
     {error && <RunError error={error} stale={Boolean(data)} retry={run}/>}
-    {ids.length>0 && !data && !busy && !error && !cancelled &&
-      <p className="muted preview-scope-note">Run preview to load rows.</p>}
-    {stale && data && !error && !cancelled && <p className="muted preview-scope-note">Showing the last successful run. Run Preview to update.</p>}
     {membership && <p className="membership-note">A source row can appear in multiple categories. Totals count each matching source row once.</p>}
     {ids.length>0 ? <div className="preview-table-wrap"><table ref={table} aria-label="Preview table"
       className={manual?'manual-widths':undefined}
@@ -159,15 +163,23 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
           moving.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,id,
             grip:e.clientX-e.currentTarget.getBoundingClientRect().left,motion:null};
           handle.setPointerCapture(e.pointerId);
+          onInteraction(id);
         }} onPointerMove={e=>trackHeader(e,true)} onPointerUp={e=>{
           const start=moving.current;
           if(!start || start.pointer!==e.pointerId)return;
           trackHeader(e,false);
-          const remove=objectsDrop.current!==null,slot=start.motion?.destination();
-          cancelMove();
-          if(remove)drop(start.id,'objects','preview');
-          else if(canMove && slot?.anchor)move(start.id,slot.anchor,slot.after);
-        }} onLostPointerCapture={cancelMove}>
+          const target=externalDrop.current;
+          const zone=target?.dataset.libraryZone;
+          const slot=start.motion?.destination();
+          cancelMove(false);
+          try {
+            if(zone==='objects' && target)drop(start.id,zone,'preview',{objectDrop:{target,x:e.clientX,y:e.clientY}});
+            else if(zone==='fields' || zone==='filters')drop(start.id,zone,'preview');
+            else if(canMove && slot?.anchor)move(start.id,slot.anchor,slot.after);
+          } finally {
+            onInteraction(null);
+          }
+        }} onLostPointerCapture={()=>cancelMove()}>
         <div className="preview-column-heading">
           <EditableColumnName name={label(id)} source={source} onRename={name=>rename(field,name)} dragged={dragged}
             onKeyDown={canMove?e=>{
@@ -203,28 +215,25 @@ export function PreviewPane({data,outputIds:ids,byId,catalog,columnNames,active,
           'Select a field in Objects or drag it here.'}</span>}</div>}
   </>;
   return <>
-    {active && <div className="preview-submenu" role="group" aria-label="Preview controls">
-      <div className="preview-submenu-status">
-        {manual && <button type="button" className="secondary-btn" title="Auto-fit columns"
-          aria-label="Auto-fit columns" onClick={()=>setWidths({})}><Icon name="resize" size={16}/></button>}
-        {ranAt && <RunTime ranAt={ranAt} stale={stale}/>}
-      </div>
+    <div className="preview-submenu" role="group" aria-label="Preview controls">
+      {manual && <div className="preview-submenu-status"><button type="button" className="secondary-btn" title="Auto-fit columns"
+        aria-label="Auto-fit columns" onClick={()=>setWidths({})}><Icon name="resize" size={16}/></button></div>}
       <div className="preview-submenu-actions">
         {timeout}
         <button type="button" className="primary-btn preview-run" data-current={!stale && !busy} data-running={busy}
-          aria-label={previewAction} aria-describedby="preview-run-status" aria-controls="report-preview"
+          aria-label={previewAction} data-help-topic="run" aria-describedby="preview-run-status" aria-controls="report-preview"
           title={previewAction+' · '+previewStatus} disabled={!busy && !canRun} onClick={busy?cancel:run}>
           <Icon key={busy?'stop':'play'} name={busy?'stop':'play'} size={16}/>
         </button>
         <span id="preview-run-status" className="sr-only" role="status">{previewStatus}</span>
-        <div className="editor-history" role="group" aria-label="Edit history">
+        <div className="editor-history" role="group" aria-label="Edit history" data-help-topic="history">
           <HistoryButton action="undo" onClick={onUndo}/>
           <HistoryButton action="redo" onClick={onRedo}/>
         </div>
       </div>
-    </div>}
-    <div ref={canvas} id="report-preview" className="preview" role="tabpanel" aria-labelledby="view-tab-preview"
-      hidden={!active} tabIndex={0} aria-busy={busy} data-library-zone="preview">
+    </div>
+    <div ref={canvas} id="report-preview" className="preview" role="region" aria-labelledby="preview-heading" data-help-topic="preview"
+      tabIndex={0} aria-busy={busy} data-library-zone="preview">
       {preview}
     </div>
   </>;

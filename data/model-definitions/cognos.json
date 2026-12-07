@@ -96,22 +96,170 @@
       "label": "Products",
       "fields": [
         { "column": "productnumber", "label": "Product Number" },
-        { "column": "productdesc", "label": "Product Description" },
+        { "column": "productfulldesc", "label": "Product Description" },
+        { "column": "productdesc", "label": "Product Description", "replacedBy": "product.productfulldesc" },
         { "column": "packaging", "label": "Packaging" },
         { "column": "productcompany", "label": "Product Company" },
-        { "column": "departmentdescription", "label": "Department" },
-        { "column": "commoditydescription", "label": "Commodity" },
-        { "column": "classdescription", "label": "Class" }
+        { "column": "product", "label": "Product Code" },
+        { "column": "brand", "label": "Brand" },
+        { "column": "buyer", "label": "Buyer Code" },
+        { "column": "buyername", "label": "Buyer Name" },
+        { "column": "pricinggroup", "label": "Pricing Group Code" },
+        { "column": "pricinggroupdescription", "label": "Pricing Group" },
+        { "column": "producttype", "label": "Product Type Code" },
+        { "column": "producttypedescription", "label": "Product Type" },
+        { "column": "productcategory1", "label": "Product Category 1 Code" },
+        { "column": "productcategory1description", "label": "Product Category 1" },
+        { "column": "productcategory2", "label": "Product Category 2 Code" },
+        { "column": "productcategory2description", "label": "Product Category 2" },
+        { "column": "productcategory3", "label": "Product Category 3 Code" },
+        { "column": "productcategory3description", "label": "Product Category 3" },
+        { "column": "productcategory4", "label": "Product Category 4 Code" },
+        { "column": "productcategory4description", "label": "Product Category 4" },
+        { "column": "productcategory5", "label": "Product Category 5 Code" },
+        { "column": "productcategory5description", "label": "Product Category 5" },
+        { "column": "productcategory6", "label": "Product Category 6 Code" },
+        { "column": "productcategory6description", "label": "Product Category 6" },
+        { "column": "productcategory7", "label": "Product Category 7 Code" },
+        { "column": "productcategory7description", "label": "Product Category 7" },
+        { "column": "productcategory8", "label": "Product Category 8 Code" },
+        { "column": "productcategory8description", "label": "Product Category 8" },
+        { "column": "productcategory9", "label": "Product Category 9 Code" },
+        { "column": "productcategory9description", "label": "Product Category 9" },
+        { "column": "productcategory10", "label": "Product Category 10 Code" },
+        { "column": "productcategory10description", "label": "Product Category 10" },
+        { "column": "productcategory11", "label": "Product Category 11 Code" },
+        { "column": "productcategory11description", "label": "Product Category 11" },
+        { "column": "productcategory12", "label": "Product Category 12 Code" },
+        { "column": "productcategory12description", "label": "Product Category 12" },
+        { "column": "productcategory13", "label": "Product Category 13 Code" },
+        { "column": "productcategory13description", "label": "Product Category 13" },
+        { "column": "productcategory14", "label": "Product Category 14 Code" },
+        { "column": "productcategory14description", "label": "Product Category 14" },
+        { "column": "productcategory15", "label": "Product Category 15 Code" },
+        { "column": "productcategory15description", "label": "Product Category 15" },
+        { "column": "productcategory16", "label": "Product Category 16 Code" },
+        { "column": "productcategory16description", "label": "Product Category 16" },
+        { "column": "productcategory17", "label": "Product Category 17 Code" },
+        { "column": "productcategory17description", "label": "Product Category 17" },
+        { "column": "productcategory18", "label": "Product Category 18 Code" },
+        { "column": "productcategory18description", "label": "Product Category 18" },
+        { "column": "upccode", "label": "UPC" },
+        { "column": "gs1upca", "label": "GS1 UPC-A" },
+        { "column": "gtin", "label": "GTIN" },
+        { "column": "plu", "label": "PLU" },
+        { "column": "manufacturerid", "label": "Manufacturer ID" },
+        { "column": "packagecount", "label": "Package Count", "aggregations": ["avg", "min", "max", "count", "unique"] },
+        { "column": "packagesize", "label": "Package Size", "aggregations": ["avg", "min", "max", "count", "unique"] },
+        { "column": "packageunit", "label": "Package Unit" },
+        { "column": "unit", "label": "Unit Code" },
+        { "column": "unitdescription", "label": "Unit Description" },
+        { "column": "productweight", "label": "Product Weight", "aggregations": ["avg", "min", "max", "count", "unique"] },
+        { "column": "caseequivalencefactor", "label": "Case Equivalence Factor", "aggregations": ["avg", "min", "max", "count", "unique"] },
+        { "column": "listprice", "label": "List Price", "aggregations": ["avg", "min", "max", "count", "unique"], "kind": "currency" },
+        { "column": "casesperpallet", "label": "Cases per Pallet", "aggregations": ["avg", "min", "max", "count", "unique"] },
+        { "column": "packagesperload", "label": "Packages per Load", "aggregations": ["avg", "min", "max", "count", "unique"] },
+        { "column": "inactive", "label": "Inactive Flag" },
+        { "column": "newitem", "label": "New Item Flag" },
+        { "column": "newitemexpires", "label": "New Item Expiration Date" },
+        { "column": "repackitem", "label": "Repack Item Flag" },
+        { "column": "variableweight", "label": "Variable Weight Flag" },
+        { "column": "organicclassification", "label": "Organic Classification Code" },
+        { "column": "organicclassificationdescription", "label": "Organic Classification" },
+        { "column": "specialorderitem", "label": "Special Order Item Code" },
+        { "column": "specialorderitemdescription", "label": "Special Order Item" },
+        { "column": "purchasingleadtimecode", "label": "Purchasing Lead Time Code" },
+        { "column": "purchasingleadtimedescription", "label": "Purchasing Lead Time" },
+        { "column": "departmentdescription", "label": "Department", "replacedBy": "department.departmentdescription" },
+        { "column": "commoditydescription", "label": "Commodity", "replacedBy": "commodity.commoditydescription" },
+        { "column": "classdescription", "label": "Class", "replacedBy": "class.classdescription" }
       ],
       "labels": {
         "productnumber": "Product Number",
         "productdesc": "Product Description",
+        "productfulldesc": "Product Description",
         "packaging": "Packaging",
         "productcompany": "Product Company",
         "departmentdescription": "Department",
         "commoditydescription": "Commodity",
         "classdescription": "Class"
       }
+    },
+    "departments": {
+      "schema": "public",
+      "name": "dim_departments",
+      "icon": "group",
+      "label": "Departments",
+      "fields": [
+        { "column": "department", "label": "Department Code" },
+        { "column": "departmentdescription", "label": "Department" }
+      ],
+      "labels": {
+        "department": "Department Code",
+        "departmentdescription": "Department"
+      }
+    },
+    "commodities": {
+      "schema": "public",
+      "name": "dim_commodities",
+      "icon": "group",
+      "label": "Commodities",
+      "fields": [
+        { "column": "commodity", "label": "Commodity Code" },
+        { "column": "commoditydescription", "label": "Commodity" }
+      ],
+      "labels": {
+        "commodity": "Commodity Code",
+        "commoditydescription": "Commodity"
+      }
+    },
+    "classes": {
+      "schema": "public",
+      "name": "dim_classes",
+      "icon": "group",
+      "label": "Classes",
+      "fields": [
+        { "column": "class", "label": "Class Code" },
+        { "column": "classdescription", "label": "Class" }
+      ],
+      "labels": {
+        "class": "Class Code",
+        "classdescription": "Class"
+      }
+    },
+    "customer_incentive_programs": {
+      "schema": "public",
+      "name": "dim_customer_incentive_programs",
+      "icon": "group",
+      "label": "Incentive Programs",
+      "fields": [
+        { "column": "customerincentiveprogram", "label": "Incentive Program Code" },
+        { "column": "customerincentiveprogramdescription", "label": "Incentive Program Description" }
+      ]
+    },
+    "sales_categories": {
+      "schema": "public",
+      "name": "dim_salescategories",
+      "icon": "group",
+      "label": "Sales Categories",
+      "fields": [
+        { "column": "salescategory", "label": "Sales Category Code" },
+        { "column": "salescategorydescription", "label": "Sales Category Description" }
+      ]
+    },
+    "subcustomers": {
+      "schema": "public",
+      "name": "dim_subcustomers",
+      "icon": "customer",
+      "label": "Subcustomers",
+      "fields": [
+        { "column": "subcustomer", "label": "Subcustomer Number" },
+        { "column": "subcustomername", "label": "Subcustomer Name" },
+        { "column": "subcustomercompany", "label": "Subcustomer Company" },
+        { "column": "subcustomershiptoname", "label": "Subcustomer Ship-to Name" },
+        { "column": "subcustomergroup", "label": "Subcustomer Group Code" },
+        { "column": "subcustomergroupdescription", "label": "Subcustomer Group" }
+      ]
     },
     "customer_categories": {
       "schema": "public",
@@ -133,6 +281,7 @@
       "icon": "document",
       "label": "Transactions",
       "fields": [
+        { "column": "transactionsource", "label": "Transaction Source" },
         { "column": "transactionreference", "label": "Transaction Reference" },
         { "column": "transactionline", "label": "Transaction Line" },
         { "column": "salesorder", "label": "Sales Order" }
@@ -279,7 +428,46 @@
             "count",
             "unique"
           ]
-        }
+        },
+        { "column": "quarternbr", "label": "Calendar Quarter Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "quartername", "label": "Calendar Quarter Name", "special": { "key": "time_key", "blankKeys": [-1], "values": [] } },
+        { "column": "monthnbr", "label": "Month Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "calmonthnbr", "label": "Calendar Month Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "weeknbr", "label": "Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "dayname", "label": "Day of Week Name", "special": { "key": "time_key", "blankKeys": [-1], "values": [] } },
+        { "column": "firstdayofmonth", "label": "First Day of Month Flag", "special": { "key": "time_key", "blankKeys": [-1], "values": [] } },
+        { "column": "lastdayofmonth", "label": "Last Day of Month Flag", "special": { "key": "time_key", "blankKeys": [-1], "values": [] } },
+        { "column": "firstdayofyear", "label": "First Day of Year Flag", "special": { "key": "time_key", "blankKeys": [-1], "values": [] } },
+        { "column": "lastdayofyear", "label": "Last Day of Year Flag", "special": { "key": "time_key", "blankKeys": [-1], "values": [] } },
+        { "column": "time_key", "label": "Time Key", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "sunday_saturdayweekstart", "label": "Sunday–Saturday Week Start", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "sunday_saturdayweekend", "label": "Sunday–Saturday Week End", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "sundayweeknumber", "label": "Sunday-Start Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "sundayweekday", "label": "Sunday-Start Day of Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "monday_sundayweekstart", "label": "Monday–Sunday Week Start", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "monday_sundayweekend", "label": "Monday–Sunday Week End", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "mondayweeknumber", "label": "Monday-Start Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "mondayweekday", "label": "Monday-Start Day of Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "tuesday_mondayweekstart", "label": "Tuesday–Monday Week Start", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "tuesday_mondayweekend", "label": "Tuesday–Monday Week End", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "tuesdayweeknumber", "label": "Tuesday-Start Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "tuesdayweekday", "label": "Tuesday-Start Day of Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "wednesday_tuesdayweekstart", "label": "Wednesday–Tuesday Week Start", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "wednesday_tuesdayweekend", "label": "Wednesday–Tuesday Week End", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "wednesdayweeknumber", "label": "Wednesday-Start Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "wednesdayweekday", "label": "Wednesday-Start Day of Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "thursday_wednesdayweekstart", "label": "Thursday–Wednesday Week Start", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "thursday_wednesdayweekend", "label": "Thursday–Wednesday Week End", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "thursdayweeknumber", "label": "Thursday-Start Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "thursdayweekday", "label": "Thursday-Start Day of Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "friday_thursdayweekstart", "label": "Friday–Thursday Week Start", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "friday_thursdayweekend", "label": "Friday–Thursday Week End", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "fridayweeknumber", "label": "Friday-Start Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "fridayweekday", "label": "Friday-Start Day of Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "saturday_fridayweekstart", "label": "Saturday–Friday Week Start", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "saturday_fridayweekend", "label": "Saturday–Friday Week End", "special": { "key": "time_key", "blankKeys": [-1], "values": [], "excludeFromRanges": [-1] } },
+        { "column": "saturdayweeknumber", "label": "Saturday-Start Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] },
+        { "column": "saturdayweekday", "label": "Saturday-Start Day of Week Number", "special": { "key": "time_key", "blankKeys": [-1], "values": [] }, "aggregations": ["count", "unique"] }
       ],
       "labels": {
         "date": "Date",
@@ -288,12 +476,133 @@
         "fiscalweek": "Fiscal Week"
       }
     },
+    "accounting_periods": {
+      "schema": "public",
+      "name": "dim_accounting_periods",
+      "icon": "date",
+      "label": "Accounting Periods",
+      "fields": [
+        { "column": "accountingperiod", "label": "Accounting Period" },
+        { "column": "accountingperiodcompany", "label": "Accounting Period Company" },
+        { "column": "begindate", "label": "Period Start Date" },
+        { "column": "enddate", "label": "Period End Date" },
+        { "column": "ap_monthname", "label": "Accounting Month" },
+        { "column": "ap_monthnbr", "label": "Accounting Month Number", "aggregations": ["count", "unique"] },
+        { "column": "ap_quarter", "label": "Accounting Quarter Number", "aggregations": ["count", "unique"] },
+        { "column": "ap_year", "label": "Accounting Year", "aggregations": ["count", "unique"] }
+      ]
+    },
+    "employees": {
+      "schema": "public",
+      "name": "dim_employees",
+      "icon": "badge",
+      "label": "Employees",
+      "fields": [
+        { "column": "employee", "label": "Employee Code" },
+        { "column": "employeename", "label": "Employee Name" },
+        { "column": "employeecompany", "label": "Employee Company" },
+        { "column": "salesperson_flag", "label": "Salesperson Flag" },
+        { "column": "inactive", "label": "Inactive Flag" },
+        { "column": "crew", "label": "Crew Code" },
+        { "column": "crewdescription", "label": "Crew" },
+        { "column": "team", "label": "Team Code" },
+        { "column": "teamdescription", "label": "Team" }
+      ]
+    },
+    "freight_codes": {
+      "schema": "public",
+      "name": "dim_freight_codes",
+      "icon": "document",
+      "label": "Freight Codes",
+      "fields": [
+        { "column": "freightcode", "label": "Freight Code" },
+        { "column": "freightcodedescription", "label": "Freight Description" },
+        { "column": "freighttype", "label": "Freight Type Code" },
+        { "column": "freightcodecompany", "label": "Freight Code Company" }
+      ]
+    },
+    "loads": {
+      "schema": "public",
+      "name": "dim_loads",
+      "icon": "trip",
+      "label": "Loads",
+      "fields": [
+        { "column": "loadnumber", "label": "Load Number" },
+        { "column": "loaddescription", "label": "Load Description" },
+        { "column": "company", "label": "Load Company" },
+        { "column": "issuedate", "label": "Load Issue Date" },
+        { "column": "shipdate", "label": "Load Ship Date" },
+        { "column": "expecteddate", "label": "Load Expected Date" },
+        { "column": "receivedate", "label": "Load Receive Date" },
+        { "column": "shipfromcity", "label": "Ship-from City" },
+        { "column": "shipfromstatename", "label": "Ship-from State" },
+        { "column": "carrier", "label": "Carrier Code" },
+        { "column": "carriername", "label": "Carrier Name" },
+        { "column": "loadtype", "label": "Load Type Code" },
+        { "column": "status", "label": "Load Status Code" }
+      ]
+    },
+    "lots": {
+      "schema": "public",
+      "name": "dim_lots",
+      "icon": "product",
+      "label": "Lots",
+      "fields": [
+        { "column": "lotnumber", "label": "Lot Number" },
+        { "column": "sublot", "label": "Sublot" },
+        { "column": "lotsource", "label": "Lot Source Code" },
+        { "column": "lotcompany", "label": "Lot Company" },
+        { "column": "lotwarehouse", "label": "Lot Warehouse Code" },
+        { "column": "lotwarehousename", "label": "Lot Warehouse Name" },
+        { "column": "lotbrand", "label": "Lot Brand" },
+        { "column": "parentlotnumber", "label": "Parent Lot Number" },
+        { "column": "parentsublot", "label": "Parent Sublot" },
+        { "column": "conditiondescription", "label": "Lot Condition" }
+      ]
+    },
+    "origins": {
+      "schema": "public",
+      "name": "dim_origins",
+      "icon": "schema",
+      "label": "Origins",
+      "fields": [
+        { "column": "origin", "label": "Origin Code" },
+        { "column": "origindescription", "label": "Origin Description" },
+        { "column": "origincompany", "label": "Origin Company" },
+        { "column": "originstate", "label": "Origin State Code" },
+        { "column": "originstatedescription", "label": "Origin State" },
+        { "column": "origincountry", "label": "Origin Country Code" },
+        { "column": "origincountrydescription", "label": "Origin Country" }
+      ]
+    },
+    "vendors": {
+      "schema": "public",
+      "name": "dim_vendors",
+      "icon": "customer",
+      "label": "Vendors",
+      "fields": [
+        { "column": "vendor", "label": "Vendor Number" },
+        { "column": "vendorname", "label": "Vendor Name" },
+        { "column": "vendorcompany", "label": "Vendor Company" },
+        { "column": "vendorregion", "label": "Vendor Region Code" },
+        { "column": "vendorregiondescription", "label": "Vendor Region" },
+        { "column": "vendorterms", "label": "Vendor Terms Code" },
+        { "column": "vendortermsdescription", "label": "Vendor Terms" },
+        { "column": "city", "label": "Vendor City" },
+        { "column": "statedescription", "label": "Vendor State" },
+        { "column": "zipcode", "label": "Vendor ZIP" },
+        { "column": "countrydescription", "label": "Vendor Country" }
+      ]
+    },
     "company_lookup": {
       "schema": "public",
       "name": "dim_companies",
-      "label": "Company Lookup",
-      "fields": [],
-      "internal": true
+      "icon": "schema",
+      "label": "Companies",
+      "fields": [
+        { "column": "company", "label": "Company Code" },
+        { "column": "companyname", "label": "Company Name" }
+      ]
     }
   },
   "models": [
@@ -348,6 +657,30 @@
               "product_key"
             ]
           ],
+          "kind": "one"
+        },
+        {
+          "id": "department",
+          "from": "product",
+          "table": "departments",
+          "label": "Departments",
+          "pairs": [["department_key", "department_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "commodity",
+          "from": "product",
+          "table": "commodities",
+          "label": "Commodities",
+          "pairs": [["commodity_key", "commodity_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "class",
+          "from": "product",
+          "table": "classes",
+          "label": "Classes",
+          "pairs": [["class_key", "class_key"]],
           "kind": "one"
         },
         {
@@ -482,6 +815,103 @@
           "kind": "one"
         },
         {
+          "id": "customer_incentive_program",
+          "from": "customer",
+          "table": "customer_incentive_programs",
+          "label": "Incentive Programs",
+          "pairs": [["customer_key", "customer_key"]],
+          "kind": "membership"
+        },
+        {
+          "id": "sales_category_1",
+          "from": "customer",
+          "table": "sales_categories",
+          "label": "Sales Category 1",
+          "pairs": [["customercompany", "salescategorycompany"], ["salescategory1", "salescategory"]],
+          "constants": {"salescategorysequence": 1},
+          "kind": "lookup"
+        },
+        {
+          "id": "sales_category_2",
+          "from": "customer",
+          "table": "sales_categories",
+          "label": "Sales Category 2",
+          "pairs": [["customercompany", "salescategorycompany"], ["salescategory2", "salescategory"]],
+          "constants": {"salescategorysequence": 2},
+          "kind": "lookup"
+        },
+        {
+          "id": "sales_category_3",
+          "from": "customer",
+          "table": "sales_categories",
+          "label": "Sales Category 3",
+          "pairs": [["customercompany", "salescategorycompany"], ["salescategory3", "salescategory"]],
+          "constants": {"salescategorysequence": 3},
+          "kind": "lookup"
+        },
+        {
+          "id": "sales_category_4",
+          "from": "customer",
+          "table": "sales_categories",
+          "label": "Sales Category 4",
+          "pairs": [["customercompany", "salescategorycompany"], ["salescategory4", "salescategory"]],
+          "constants": {"salescategorysequence": 4},
+          "kind": "lookup"
+        },
+        {
+          "id": "sales_category_5",
+          "from": "customer",
+          "table": "sales_categories",
+          "label": "Sales Category 5",
+          "pairs": [["customercompany", "salescategorycompany"], ["salescategory5", "salescategory"]],
+          "constants": {"salescategorysequence": 5},
+          "kind": "lookup"
+        },
+        {
+          "id": "sales_category_6",
+          "from": "customer",
+          "table": "sales_categories",
+          "label": "Sales Category 6",
+          "pairs": [["customercompany", "salescategorycompany"], ["salescategory6", "salescategory"]],
+          "constants": {"salescategorysequence": 6},
+          "kind": "lookup"
+        },
+        {
+          "id": "sales_category_7",
+          "from": "customer",
+          "table": "sales_categories",
+          "label": "Sales Category 7",
+          "pairs": [["customercompany", "salescategorycompany"], ["salescategory7", "salescategory"]],
+          "constants": {"salescategorysequence": 7},
+          "kind": "lookup"
+        },
+        {
+          "id": "sales_category_8",
+          "from": "customer",
+          "table": "sales_categories",
+          "label": "Sales Category 8",
+          "pairs": [["customercompany", "salescategorycompany"], ["salescategory8", "salescategory"]],
+          "constants": {"salescategorysequence": 8},
+          "kind": "lookup"
+        },
+        {
+          "id": "sales_category_9",
+          "from": "customer",
+          "table": "sales_categories",
+          "label": "Sales Category 9",
+          "pairs": [["customercompany", "salescategorycompany"], ["salescategory9", "salescategory"]],
+          "constants": {"salescategorysequence": 9},
+          "kind": "lookup"
+        },
+        {
+          "id": "subcustomer",
+          "from": "sales",
+          "table": "subcustomers",
+          "label": "Subcustomers",
+          "pairs": [["subcustomer_key", "subcustomer_key"]],
+          "kind": "one"
+        },
+        {
           "id": "customer_category",
           "from": "customer",
           "table": "customer_categories",
@@ -508,6 +938,65 @@
           "kind": "membership"
         },
         {
+          "id": "company",
+          "from": "sales",
+          "table": "company_lookup",
+          "label": "Companies",
+          "pairs": [["company_key", "company_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "accounting_period",
+          "from": "sales",
+          "table": "accounting_periods",
+          "label": "Accounting Periods",
+          "pairs": [["accounting_period_key", "accounting_period_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "entered_by",
+          "from": "sales",
+          "table": "employees",
+          "label": "Entered By",
+          "preserveFieldLabels": true,
+          "pairs": [["enteredby_key", "employee_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "purchaser",
+          "from": "sales",
+          "table": "employees",
+          "label": "Purchaser",
+          "pairs": [["purchaser_key", "employee_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "lot",
+          "from": "sales",
+          "table": "lots",
+          "label": "Lots",
+          "pairs": [["lot_key", "lot_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "origin",
+          "from": "sales",
+          "table": "origins",
+          "label": "Origin",
+          "preserveFieldLabels": true,
+          "pairs": [["origin_key", "origin_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "vendor",
+          "from": "sales",
+          "table": "vendors",
+          "label": "Vendor",
+          "preserveFieldLabels": true,
+          "pairs": [["vendor_key", "vendor_key"]],
+          "kind": "one"
+        },
+        {
           "id": "company_lookup",
           "from": "sales",
           "table": "company_lookup",
@@ -521,6 +1010,54 @@
           "kind": "one",
           "internal": true,
           "declared": true
+        },
+        {
+          "id": "salesperson",
+          "from": "sales",
+          "table": "employees",
+          "label": "Salesperson",
+          "pairs": [["salesperson_key", "employee_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "buyer",
+          "from": "sales",
+          "table": "employees",
+          "label": "Buyer",
+          "pairs": [["buyer_key", "employee_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "customer_salesperson_1",
+          "from": "customer",
+          "table": "employees",
+          "label": "Customer Salesperson 1",
+          "pairs": [["salesperson1_key", "employee_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "customer_salesperson_2",
+          "from": "customer",
+          "table": "employees",
+          "label": "Customer Salesperson 2",
+          "pairs": [["salesperson2_key", "employee_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "ship_to_salesperson_1",
+          "from": "ship_to_customer",
+          "table": "employees",
+          "label": "Ship-to Salesperson 1",
+          "pairs": [["salesperson1_key", "employee_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "ship_to_salesperson_2",
+          "from": "ship_to_customer",
+          "table": "employees",
+          "label": "Ship-to Salesperson 2",
+          "pairs": [["salesperson2_key", "employee_key"]],
+          "kind": "one"
         }
       ],
       "fields": [
@@ -528,7 +1065,8 @@
           "column": "company",
           "label": "Sales Company",
           "group": "sales",
-          "via": "company_lookup"
+          "via": "company_lookup",
+          "replacedBy": "company.company"
         },
         {
           "column": "date",
@@ -587,6 +1125,30 @@
           "kind": "one"
         },
         {
+          "id": "department",
+          "from": "product",
+          "table": "departments",
+          "label": "Departments",
+          "pairs": [["department_key", "department_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "commodity",
+          "from": "product",
+          "table": "commodities",
+          "label": "Commodities",
+          "pairs": [["commodity_key", "commodity_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "class",
+          "from": "product",
+          "table": "classes",
+          "label": "Classes",
+          "pairs": [["class_key", "class_key"]],
+          "kind": "one"
+        },
+        {
           "id": "warehouse",
           "from": "purchasing",
           "table": "warehouses",
@@ -597,6 +1159,105 @@
               "warehouse_key"
             ]
           ],
+          "kind": "one"
+        },
+        {
+          "id": "company",
+          "from": "purchasing",
+          "table": "company_lookup",
+          "label": "Companies",
+          "pairs": [["company_key", "company_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "accounting_period",
+          "from": "purchasing",
+          "table": "accounting_periods",
+          "label": "Accounting Periods",
+          "pairs": [["accounting_period_key", "accounting_period_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "entered_by",
+          "from": "purchasing",
+          "table": "employees",
+          "label": "Entered By",
+          "preserveFieldLabels": true,
+          "pairs": [["enteredby_key", "employee_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "purchaser",
+          "from": "purchasing",
+          "table": "employees",
+          "label": "Purchaser",
+          "pairs": [["purchaser_key", "employee_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "lot",
+          "from": "purchasing",
+          "table": "lots",
+          "label": "Lots",
+          "pairs": [["lot_key", "lot_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "origin",
+          "from": "purchasing",
+          "table": "origins",
+          "label": "Origin",
+          "preserveFieldLabels": true,
+          "pairs": [["origin_key", "origin_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "vendor",
+          "from": "purchasing",
+          "table": "vendors",
+          "label": "Vendor",
+          "preserveFieldLabels": true,
+          "pairs": [["vendor_key", "vendor_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "order_entered_by",
+          "from": "purchasing",
+          "table": "employees",
+          "label": "Order Entered By",
+          "pairs": [["orderenteredby_key", "employee_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "freight_code",
+          "from": "purchasing",
+          "table": "freight_codes",
+          "label": "Freight Codes",
+          "pairs": [["freight_code_key", "freight_code_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "load",
+          "from": "purchasing",
+          "table": "loads",
+          "label": "Loads",
+          "pairs": [["load_key", "load_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "processing_origin",
+          "from": "purchasing",
+          "table": "origins",
+          "label": "Processing Origin",
+          "pairs": [["processing_origin_key", "origin_key"]],
+          "kind": "one"
+        },
+        {
+          "id": "shipping_vendor",
+          "from": "purchasing",
+          "table": "vendors",
+          "label": "Shipping Vendor",
+          "pairs": [["shipping_vendor_key", "vendor_key"]],
           "kind": "one"
         },
         {

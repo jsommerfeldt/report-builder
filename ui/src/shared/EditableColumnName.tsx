@@ -37,7 +37,7 @@ export function EditableColumnName({name,itemType='Column',iconOnly=false,source
   </button> : <input className="column-name-input" type="text" aria-label={itemType+' name for '+name} title={source}
     autoFocus maxLength={80} value={draft} onFocus={e=>e.currentTarget.select()}
     onPointerDown={e=>e.stopPropagation()} onChange={e=>setDraft(e.target.value)}
-    onBlur={()=>finish(true,false)} onKeyDown={e=>{
+    onBlur={e=>{if(!(e.relatedTarget instanceof Element && e.relatedTarget.closest('[data-builder-help]')))finish(true,false);}} onKeyDown={e=>{
       if(e.nativeEvent.isComposing || (e.key!=='Enter' && e.key!=='Escape'))return;
       e.preventDefault();
       e.stopPropagation();

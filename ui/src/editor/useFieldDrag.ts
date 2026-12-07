@@ -4,14 +4,35 @@ import {showPreviewInsertionLine} from '../preview/previewInsertionLine';
 
 export type Destination='fields'|'filters';
 export type DragSource='objects'|'preview'|Destination;
-type DropOptions={anchor?:string;after?:boolean;copy?:boolean;filterIndex?:number};
+export type ObjectDrop={target:HTMLElement;x:number;y:number};
+type DropOptions={anchor?:string;after?:boolean;copy?:boolean;filterIndex?:number;objectDrop?:ObjectDrop};
 export type DropField=(id:string,zone:DragSource,source:DragSource,options?:DropOptions)=>void;
 
 export function fieldDropTarget(x:number,y:number) {
   return document.elementFromPoint(x,y)?.closest<HTMLElement>('[data-library-zone]')??null;
 }
 
-export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:(field:string|null)=>void) {
+export function sidebarDropPane(target:HTMLElement|null):Destination|null {
+  const zone=target?.dataset.libraryZone;
+  return (zone==='fields' || zone==='filters') && target?.matches('.builder-rail-tools > button')?zone:null;
+}
+
+function liftFieldRow(row:HTMLElement,width:number) {
+  // The copy stays above the pane's scrolling area while the source keeps its place in the list.
+  const image=row.cloneNode(true) as HTMLElement;
+  image.inert=true;
+  image.removeAttribute('data-column');
+  image.querySelectorAll('[id]').forEach(element=>element.removeAttribute('id'));
+  image.dataset.simple=row.closest<HTMLElement>('.query-controls')?.dataset.simple??'false';
+  image.classList.add('field-drag-image');
+  image.style.width=width+'px';
+  row.classList.add('field-drag-source');
+  document.body.appendChild(image);
+  return image;
+}
+
+export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:(field:string|null)=>void,
+  onHover:(panel:Destination|null)=>void) {
   const stop=useRef<(notify?:boolean)=>void>(()=>{});
   const moved=useRef(false);
   useEffect(()=>()=>stop.current(false),[]);
@@ -21,7 +42,10 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
     const x=e.clientX,y=e.clientY,pointer=e.pointerId;
     const source=e.currentTarget;
     const origin=e.currentTarget.closest<HTMLElement>('[data-column]');
-    const grip=origin?y-origin.getBoundingClientRect().top:null;
+    const bounds=origin?.getBoundingClientRect();
+    const grip=bounds?y-bounds.top:null;
+    const fieldRow=dragSource==='fields'?origin:null;
+    let image:HTMLElement|null=null;
     let zone:HTMLElement|null=null,motion:ReorderMotion|null=null;
     let scrollFrame=0;
     let insertion:HTMLDivElement|null=null;
@@ -45,6 +69,7 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
     function paint(x:number,y:number) {
       const target=fieldDropTarget(x,y);
       const hit=dragSource!=='fields' && target?.dataset.libraryZone===dragSource?null:target;
+      onHover(sidebarDropPane(hit));
       if(hit!==zone){
         leave(false);zone=hit;
         const list=zone?.dataset.libraryZone==='fields'?zone.querySelector<HTMLElement>('.field-stack'):null;
@@ -82,12 +107,19 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
     function track(p:PointerEvent) {
       if(p.pointerId!==pointer || (!moved.current && Math.hypot(p.clientX-x,p.clientY-y)<5))return;
       moved.current=true;
+      if(fieldRow && bounds){
+        image??=liftFieldRow(fieldRow,bounds.width);
+        image.style.translate=(bounds.left+p.clientX-x)+'px '+(bounds.top+p.clientY-y)+'px';
+      }
       paint(p.clientX,p.clientY);
       cancelAnimationFrame(scrollFrame);
       scrollFrame=requestAnimationFrame(()=>scrollTargets(p.clientX,p.clientY));
     }
     function cleanup(notify=true) {
       leave(true);
+      image?.remove();
+      fieldRow?.classList.remove('field-drag-source');
+      onHover(null);
       window.removeEventListener('pointermove',track);window.removeEventListener('pointerup',finish);
       window.removeEventListener('pointercancel',cancelPointer);window.removeEventListener('blur',cancel);
       source.removeEventListener('lostpointercapture',cancelPointer);
@@ -100,11 +132,14 @@ export function useFieldDrag(drop:DropField,dragSource:DragSource,onInteraction:
     function finish(p:PointerEvent) {
       if(p.pointerId!==pointer)return;
       track(p);
-      const name=zone?.dataset.libraryZone,slot=motion?.destination(),position=previewSlot;
+      const target=zone;
+      const name=target?.dataset.libraryZone,slot=motion?.destination(),position=previewSlot;
       const dropIntoColumns=name==='fields' && (!motion || slot || dragSource==='filters');
       cleanup(false);
       try {
-        if(name==='objects')drop(id,'objects',dragSource,{filterIndex});
+        if(name==='objects' && target)drop(id,'objects',dragSource,{
+          filterIndex,objectDrop:{target,x:p.clientX,y:p.clientY},
+        });
         if(name==='filters')drop(id,'filters',dragSource,{copy:p.ctrlKey && dragSource==='fields'});
         if(dropIntoColumns)drop(id,'fields',dragSource,{...slot,copy:p.ctrlKey && dragSource==='filters',filterIndex});
         if(name==='preview')drop(id,name,dragSource,{...position,copy:p.ctrlKey && dragSource==='filters',filterIndex});

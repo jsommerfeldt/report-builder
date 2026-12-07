@@ -105,9 +105,10 @@ class InvalidDefinition(ValueError):
 class ModelChanged(InvalidDefinition):
     """The requested data model and its current bindings differ."""
 
-    def __init__(self, message, *, fields=()):
+    def __init__(self, message, *, fields=(), formulas=None):
         super().__init__(message)
         self.fields = fields
+        self.formulas = formulas or {}
 
 
 class ModelUnavailable(RuntimeError):
@@ -120,6 +121,11 @@ class ModelUnavailable(RuntimeError):
 
 def measure_summarizes(measure):
     return measure.get("aggregate", True)
+
+
+def check_catalog_aggregation(allowed, method):
+    if allowed is not None and method not in allowed:
+        raise InvalidDefinition("Choose an aggregation supported by the source field.")
 
 
 def validate_measures(measures, source_fields=BY_ID, *, allow_sql=False):
@@ -135,8 +141,7 @@ def validate_measures(measures, source_fields=BY_ID, *, allow_sql=False):
         options = field.aggregations
         if options is None:
             options = MEASURE_AGGREGATIONS if field.measure else ("unique",)
-        if term["aggregation"] not in options:
-            raise InvalidDefinition("Choose an aggregation supported by the source field.")
+        check_catalog_aggregation(options, term["aggregation"])
 
     for key, measure in measures.items():
         if not isinstance(key, str) or not re.fullmatch(r"measure\.[a-zA-Z0-9_-]{1,80}", key):
@@ -148,7 +153,7 @@ def validate_measures(measures, source_fields=BY_ID, *, allow_sql=False):
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80 or re.search(r"[\x00-\x1f\x7f]", name):
             raise InvalidDefinition("Enter a measure name of 1 to 80 characters.")
         if "expression" in measure and allow_sql:
-            if (set(measure) != {"name", "format", "expression", "aggregate"}
+            if (set(measure) - {"sourceFields", "compatibleSources"} != {"name", "format", "expression", "aggregate"}
                     or measure["format"] not in ("currency", "quantity", "percent", "text", "date", "datetime")
                     or type(measure["aggregate"]) is not bool):
                 raise InvalidDefinition("Choose a valid name and result format for the custom field.")
@@ -168,7 +173,9 @@ def validate_measures(measures, source_fields=BY_ID, *, allow_sql=False):
                     raise InvalidDefinition("Enter a decimal number for the measure constant.")
             else:
                 validate_aggregate(right, numeric_only=True)
-    return {key: {**m, "name": m["name"].strip()} for key, m in measures.items()}
+    return {key: {**{name: value for name, value in m.items() if name not in ("sourceFields", "compatibleSources")},
+                  "name": m["name"].strip()}
+            for key, m in measures.items()}
 
 
 def dataset_fields(measures, source_fields=BY_ID):
@@ -198,15 +205,23 @@ def filter_operand(field, value, *, case_sensitive=False, allow_special=False):
     return value if case_sensitive else value.casefold()
 
 
+def relative_offsets(value):
+    """Half-open bounds from the run clock, in hours or calendar days."""
+    unit = value["unit"]
+    width = value["amount"] * (7 if unit == "weeks" else 1)
+    if value["direction"] == "next":
+        return 0, width
+    end = 0 if unit == "hours" else 1
+    return end - width, end
+
+
 def relative_range(field, value, now):
-    amount, unit, direction = value["amount"], value["unit"], value["direction"]
+    start_offset, end_offset = relative_offsets(value)
+    unit = value["unit"]
     if unit == "hours":
-        span = timedelta(hours=amount)
-        return (now - span, now) if direction == "last" else (now, now + span)
-    days = amount * (7 if unit == "weeks" else 1)
+        return now + timedelta(hours=start_offset), now + timedelta(hours=end_offset)
     today = now.date()
-    start = today - timedelta(days=days-1) if direction == "last" else today
-    end = start + timedelta(days=days)
+    start, end = today + timedelta(days=start_offset), today + timedelta(days=end_offset)
     if field.kind == "datetime":
         return datetime.combine(start, time.min), datetime.combine(end, time.min)
     return start.isoformat(), end.isoformat()
@@ -316,9 +331,10 @@ def validate_definition(value, source_fields=BY_ID, *, source="sales", versions=
         for key, method in aggregations.items():
             field = fields[key]
             allowed = NUMERIC_AGGREGATIONS if field.measure else DIMENSION_AGGREGATIONS
-            if method not in allowed or (field.aggregations is not None and method != "none"
-                                         and method not in field.aggregations):
+            if method not in allowed:
                 raise InvalidDefinition("Choose a supported aggregation for " + field.label + ".")
+            if method != "none":
+                check_catalog_aggregation(field.aggregations, method)
         if aggregations:
             if any(fields[key].measure and key in aggregations for key in result.get("groupBy", ())):
                 raise InvalidDefinition("A numeric column cannot be both grouped and aggregated.")

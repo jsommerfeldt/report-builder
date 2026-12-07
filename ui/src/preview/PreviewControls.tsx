@@ -1,4 +1,5 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {RequestError} from '../client';
 import {Icon} from '../shared/Icon';
 
@@ -28,15 +29,32 @@ export function RunTime({ranAt,stale=false}:{ranAt:string;stale?:boolean}) {
     {local.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'})}</time></span>;
 }
 
-export function PreviewTimeout({startedAt,seconds,running,onDismiss}:{
-  startedAt:number;seconds:number;running:boolean;onDismiss(startedAt:number):void;
+export function PreviewTimeout({startedAt,seconds,running,headingSlot,onDismiss}:{
+  startedAt:number;seconds:number;running:boolean;headingSlot:HTMLSpanElement|null;onDismiss(startedAt:number):void;
 }) {
   const tileRef=useRef<HTMLSpanElement>(null);
-  const trackRef=useRef<HTMLDivElement>(null);
+  const trackRef=useRef<HTMLSpanElement>(null);
+  const headingTrackRef=useRef<HTMLSpanElement>(null);
   const duration=seconds*1000;
   const deadline=startedAt+duration;
   const elapsedAtMount=useMemo(()=>Math.max(0,performance.now()-startedAt),[startedAt]);
   const [wholeSeconds,setWholeSeconds]=useState(()=>Math.max(0,Math.ceil((duration-elapsedAtMount)/1000)));
+  useLayoutEffect(()=>{
+    const toolbar=trackRef.current?.closest('.preview-submenu');
+    const track=headingTrackRef.current;
+    if(!toolbar || !headingSlot || !track)return;
+    // Clip the toolbar-width animation to the tab so both surfaces share one moving edge.
+    const align=()=>{
+      const bar=toolbar.getBoundingClientRect(),slot=headingSlot.getBoundingClientRect();
+      track.style.left=(bar.left-slot.left)+'px';
+      track.style.right=(slot.right-bar.right)+'px';
+    };
+    align();
+    const observer=new ResizeObserver(align);
+    observer.observe(toolbar);
+    observer.observe(headingSlot);
+    return ()=>observer.disconnect();
+  },[headingSlot]);
   useEffect(()=>{
     if(!running)return;
     let timer:number;
@@ -62,21 +80,26 @@ export function PreviewTimeout({startedAt,seconds,running,onDismiss}:{
     }
     const tile=exit(tileRef.current!,'translateY(5px) scale(.76)');
     const track=exit(trackRef.current!,'scaleX(0)');
+    const headingTrack=headingTrackRef.current && exit(headingTrackRef.current,'scaleX(0)');
     track.onfinish=dismiss;
     reduced.addEventListener('change',dismiss);
     return ()=>{
       reduced.removeEventListener('change',dismiss);
       track.onfinish=null;
-      tile.cancel();track.cancel();
+      tile.cancel();track.cancel();headingTrack?.cancel();
     };
-  },[running,startedAt,onDismiss]);
+  },[running,startedAt,onDismiss,headingSlot]);
   const description=wholeSeconds+' '+(wholeSeconds===1?'second':'seconds')+' remaining';
+  function renderTrack(ref:React.Ref<HTMLSpanElement>) {
+    return <span ref={ref} className="preview-timeout-track" aria-hidden="true"><span style={{
+      '--countdown-steps':seconds,animationDuration:duration+'ms',animationDelay:-elapsedAtMount+'ms',
+    } as React.CSSProperties}/></span>;
+  }
   return <div className="preview-timeout" role="progressbar" aria-hidden={running?undefined:true} aria-label="Preview timeout"
     aria-valuemin={0} aria-valuemax={seconds} aria-valuenow={wholeSeconds} aria-valuetext={description}
     title={description}>
     <span ref={tileRef} className="preview-timeout-countdown" aria-hidden="true">{wholeSeconds}s</span>
-    <div ref={trackRef} className="preview-timeout-track"><div style={{
-      '--countdown-steps':seconds,animationDuration:duration+'ms',animationDelay:-elapsedAtMount+'ms',
-    } as React.CSSProperties}/></div>
+    {renderTrack(trackRef)}
+    {headingSlot && createPortal(renderTrack(headingTrackRef),headingSlot)}
   </div>;
 }
