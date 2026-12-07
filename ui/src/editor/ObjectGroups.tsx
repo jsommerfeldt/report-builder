@@ -254,7 +254,7 @@ export function ObjectGroups({catalog,searchable,renderField,blockedFields,locke
     {subjects && <div className="object-views" role="group" aria-label="Object view" data-help-topic="groups">
       {objectViews.map(name=><button key={name} type="button" className="secondary-btn" aria-pressed={view===name}
         aria-controls="object-field-groups" data-object-view={name} onClick={()=>changeView(name)}>
-        <Icon name={name==='Measures'?'measure':'columns'} size={15}/>{name}
+        {name}
       </button>)}
     </div>}
     <div className="builder-pane-heading library-toolbar">
