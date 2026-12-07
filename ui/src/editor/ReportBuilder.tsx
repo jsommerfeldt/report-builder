@@ -220,8 +220,8 @@ export function ReportBuilder({catalog:initialCatalog,facts,client,initialReport
         (!definition.measures?.[id] && !measureAggregations(byId[id]).length))))return;
     fieldsListScroll.current=document.querySelector<HTMLElement>('#fields-pane > .query-scroll')?.scrollTop??0;
     const formula=id?definition.measures?.[id]:undefined;
-    if(!id)setMeasureEditor({custom:supportsCustom});
-    else if(formula)setMeasureEditor({id,custom:'expression' in formula});
+    if(!id)setMeasureEditor({custom:true});
+    else if(formula)setMeasureEditor({id,custom:'expression' in formula || !!formula.operator});
     else setMeasureEditor({source:id,replace:definition.fields.includes(id)});
     revealDestination('fields');
   }
@@ -483,8 +483,8 @@ export function ReportBuilder({catalog:initialCatalog,facts,client,initialReport
           fields:{visible:fieldsOpen,highlight:fieldsTarget,acceptsDrop:!measureEditor,content:<>
             {fieldsHint && <p className="query-drag-hint" role="status">{fieldsHint}</p>}
             {measureEditor?.custom?
-              <CustomFieldEditor catalog={sourceCatalog} client={client}
-                initial={editingFormula && 'expression' in editingFormula?editingFormula:undefined}
+              <CustomFieldEditor catalog={sourceCatalog} client={client} allowSql={supportsCustom}
+                initial={editingFormula}
                 formatLocked={!!measureEditor.id && !!definition.filters?.some(rule=>rule.field===measureEditor.id)}
                 onApply={applyMeasure} onCancel={()=>closeMeasureEditor()}/>:
               measureEditor?<MeasureEditor catalog={sourceCatalog}

@@ -578,12 +578,15 @@ test('Custom Column creates a multi-field aggregate independently of an existing
   await (await objectField(page, 'Sales Company')).click();
   await page.getByRole('button', { name: 'Fields', exact: true }).click();
   await page.getByRole('button', { name: 'Custom Column', exact: true }).click();
-  const form = page.getByRole('form', { name: 'Measure formula' });
-  await form.getByRole('textbox', { name: 'Measure name' }).fill('Sales per case');
+  const form = page.getByRole('form', { name: 'Custom column' });
+  await form.getByRole('textbox', { name: 'Field name' }).fill('Sales per case');
   await form.getByRole('combobox', { name: 'Field', exact: true }).selectOption({ label: 'Sales' });
+  assert.equal(await form.getByLabel('Operation').count(), 0);
+  assert.equal(await form.getByRole('button', { name: 'Write SQL' }).count(), 0);
+  await form.getByRole('button', { name: 'Add operation' }).click();
   await form.getByLabel('Operation').selectOption('/');
-  await form.getByLabel('Second field').selectOption({ label: 'Shipped Case Equivalents' });
-  await form.getByRole('button', { name: 'Add measure' }).click();
+  await form.getByRole('combobox', { name: 'Second field', exact: true }).selectOption({ label: 'Shipped Case Equivalents' });
+  await form.getByRole('button', { name: 'Add field' }).click();
   await page.getByRole('button', { name: 'Edit measure Sales per case', exact: true }).click();
   assert.equal(await form.getByRole('switch', { name: 'Summarize', exact: true }).count(), 0);
   assert.equal(await form.locator('output').count(), 0);
@@ -900,6 +903,55 @@ test('the snapshot SQL pane explains that the preview does not use SQL', async t
   await pane.getByRole('button', { name: 'Close Preview SQL' }).press('Escape');
   await pane.waitFor({ state: 'hidden' });
   assert.equal(await sql.getAttribute('aria-expanded'), 'false');
+});
+
+test('PostgreSQL Custom Column creates guided and SQL calculations through one editor', postgresOnly, async t => {
+  const page = await openWorkspace(t, 'postgres');
+  await page.getByRole('button', { name: 'New dataset' }).click();
+  await page.getByRole('button', { name: 'Work hours', exact: true }).click();
+  await (await objectField(page, 'Team')).click();
+  await page.getByRole('button', { name: 'Fields', exact: true }).click();
+  const add = page.getByRole('button', { name: 'Custom Column', exact: true });
+  await add.click();
+
+  const form = page.getByRole('form', { name: 'Custom column' });
+  const name = form.getByRole('textbox', { name: 'Field name', exact: true });
+  const expression = form.getByRole('textbox', { name: 'SQL expression' });
+  const field = form.getByRole('combobox', { name: 'Field', exact: true });
+  const operation = form.getByRole('combobox', { name: 'Operation' });
+  assert.equal(await expression.count(), 0);
+  assert.equal(await operation.count(), 0);
+  await name.fill('Hours less one');
+  await field.selectOption('work.hours');
+  await form.getByRole('combobox', { name: 'Summarize by', exact: true }).selectOption('sum');
+  await form.getByRole('button', { name: 'Add operation' }).click();
+  await operation.selectOption('-');
+  await form.getByRole('group', { name: 'Value type' }).getByRole('radio', { name: 'Number', exact: true }).press('Space');
+  await form.getByRole('textbox', { name: 'Number', exact: true }).fill('1');
+  await form.getByRole('button', { name: 'Write SQL' }).click();
+  await expression.waitFor();
+  assert.equal(await name.inputValue(), 'Hours less one');
+  await form.getByRole('button', { name: 'Build formula' }).click();
+  assert.equal(await field.inputValue(), 'work.hours');
+  assert.equal(await operation.inputValue(), '-');
+  assert.equal(await form.getByRole('textbox', { name: 'Number', exact: true }).inputValue(), '1');
+  await form.getByRole('button', { name: 'Add field' }).click();
+
+  await page.getByRole('button', { name: 'Edit measure Hours less one', exact: true }).click();
+  assert.equal(await operation.inputValue(), '-');
+  await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await add.click();
+  await form.getByRole('button', { name: 'Write SQL' }).click();
+  await name.fill('Hours from SQL');
+  await expression.fill('SUM("work"."hours")');
+  await form.getByRole('button', { name: 'Add field' }).click();
+  await page.getByRole('button', { name: 'Edit SQL Hours from SQL', exact: true }).waitFor();
+
+  await page.getByRole('button', { name: 'Close Fields', exact: true }).click();
+  await page.getByRole('button', { name: 'Run preview', exact: true }).click();
+  const preview = page.getByRole('table', { name: 'Preview table' });
+  await preview.getByRole('cell', { name: 'North', exact: true }).waitFor();
+  assert.deepEqual(await resultRows(preview), [['North', '9', '10'], ['South', '29', '30']]);
 });
 
 test('the SQL pane shows the preview query for an unsaved PostgreSQL draft', postgresOnly, async t => {
